@@ -64,11 +64,10 @@ export function searchProductSuggestionList(keyword: string): Product[] {
         return [];
     }
 
-    return PRODUCT_MOCK_LIST.filter((product) => {
-        const haystack = `${product.title} ${product.category} ${product.country} ${product.condition}`;
-
-        return haystack.toLowerCase().includes(query);
-    }).slice(0, 6);
+    return PRODUCT_MOCK_LIST.filter((product) => product.title.toLowerCase().includes(query)).slice(
+        0,
+        6,
+    );
 }
 
 export function getVisibleLikeCount(product: Product, wished: boolean): number {
