@@ -82,9 +82,7 @@ export function SellerPage({ profile }: SellerPageProps) {
                 <div className="flex items-center gap-4">
                     <Avatar initial={shopName} size="lg" />
                     <div>
-                        <Heading level="h2" className="text-3xl sm:text-4xl">
-                            {shopName}
-                        </Heading>
+                        <Heading level="h2">{shopName}</Heading>
                         <p className="mt-2 text-sm text-[#8A8178]">
                             {seller.handle} · {seller.city}
                         </p>
