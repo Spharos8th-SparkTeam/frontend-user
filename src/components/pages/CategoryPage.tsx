@@ -13,6 +13,7 @@ import {
     type CategorySort,
 } from "@/features/product/api/GetCategoryProductList";
 import { getVisibleLikeCount } from "@/features/product/api/GetHomeProductList";
+import { toggleProductWish, useWishedIds } from "@/features/product/model/WishList";
 import {
     CATEGORY_ALL_SLUG,
     SALE_STATUS,
@@ -103,8 +104,7 @@ export function CategoryPage({
     const [appliedMaxPrice, setAppliedMaxPrice] = useState("");
     const [sort, setSort] = useState<CategorySort>(initialSort);
     const [page, setPage] = useState(1);
-    const [wishedIdList, setWishedIdList] = useState<string[]>([]);
-    const wishedIds = useMemo(() => new Set(wishedIdList), [wishedIdList]);
+    const wishedIds = useWishedIds();
     const filteredProducts = useMemo(
         () =>
             getCategoryProductList(products, {
@@ -159,11 +159,7 @@ export function CategoryPage({
     }
 
     function toggleWish(productId: string) {
-        setWishedIdList((current) =>
-            current.includes(productId)
-                ? current.filter((id) => id !== productId)
-                : [...current, productId],
-        );
+        toggleProductWish(productId);
     }
 
     return (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { HeroSection } from "@/components/organisms/HeroSection";
 import { ProductSection, type ProductSectionItem } from "@/components/organisms/ProductSection";
 import { usePageLocale } from "@/components/templates/MainTemplate";
@@ -17,6 +17,7 @@ import {
     type SaleStatus,
 } from "@/features/product/model/Product";
 import { CATEGORY_SORT } from "@/features/product/api/GetCategoryProductList";
+import { toggleProductWish, useWishedIds } from "@/features/product/model/WishList";
 import { translate, type LocaleId } from "@/shared/config/Locale";
 import type { SaleBadgeStatus } from "@/components/atoms/Badge";
 
@@ -32,8 +33,7 @@ const STATUS_BADGE: Record<SaleStatus, SaleBadgeStatus> = {
 
 export function HomePage({ products }: HomePageProps) {
     const locale = usePageLocale();
-    const [wishedIdList, setWishedIdList] = useState<string[]>([]);
-    const wishedIds = useMemo(() => new Set(wishedIdList), [wishedIdList]);
+    const wishedIds = useWishedIds();
     const popularProducts = useMemo(
         () =>
             getPopularProductList(products, wishedIds).map((product) =>
@@ -46,14 +46,6 @@ export function HomePage({ products }: HomePageProps) {
             getNewProductList(products).map((product) => toSectionItem(product, wishedIds, locale)),
         [locale, products, wishedIds],
     );
-
-    function toggleWish(productId: string) {
-        setWishedIdList((current) =>
-            current.includes(productId)
-                ? current.filter((id) => id !== productId)
-                : [...current, productId],
-        );
-    }
 
     return (
         <>
@@ -71,7 +63,7 @@ export function HomePage({ products }: HomePageProps) {
                 actionLabel={translate(locale, "viewAll")}
                 emptyLabel={translate(locale, "emptyProducts")}
                 products={popularProducts}
-                onToggleWish={toggleWish}
+                onToggleWish={toggleProductWish}
             />
             <ProductSection
                 title={translate(locale, "newTitle")}
@@ -80,7 +72,7 @@ export function HomePage({ products }: HomePageProps) {
                 actionLabel={translate(locale, "viewAll")}
                 emptyLabel={translate(locale, "emptyProducts")}
                 products={newProducts}
-                onToggleWish={toggleWish}
+                onToggleWish={toggleProductWish}
             />
         </>
     );

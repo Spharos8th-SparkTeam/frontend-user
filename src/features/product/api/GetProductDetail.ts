@@ -16,6 +16,7 @@ const extraByProductId = new Map(EXTRA_LIST.map((extra) => [extra.id, extra]));
 export type ProductDetail = {
     product: Product;
     seller: Seller;
+    reviews: ProductReview[];
     reviewCount: number;
     shippingFee: number;
     location: string;
@@ -73,8 +74,8 @@ function getPostedLabel(product: Product, extra: ProductExtra | undefined): stri
     return `${age}일 전`;
 }
 
-function countReviews(sellerId: string): number {
-    return REVIEW_LIST.filter((review) => review.sellerId === sellerId).length;
+function getSellerReviews(sellerId: string): ProductReview[] {
+    return REVIEW_LIST.filter((review) => review.sellerId === sellerId);
 }
 
 export function getProductDetail(productId: string): ProductDetail | undefined {
@@ -86,11 +87,13 @@ export function getProductDetail(productId: string): ProductDetail | undefined {
 
     const extra = extraByProductId.get(product.id);
     const seller = resolveSeller(product);
+    const reviews = getSellerReviews(seller.id);
 
     return {
         product,
         seller,
-        reviewCount: countReviews(seller.id),
+        reviews,
+        reviewCount: reviews.length,
         shippingFee: extra?.shippingFee ?? 3,
         location: extra?.location ?? `${seller.city} · 택배`,
         postedLabel: getPostedLabel(product, extra),
@@ -113,6 +116,6 @@ export function getSellerProfile(sellerId: string): SellerProfile | undefined {
     return {
         seller,
         products,
-        reviews: REVIEW_LIST.filter((review) => review.sellerId === sellerId),
+        reviews: getSellerReviews(sellerId),
     };
 }

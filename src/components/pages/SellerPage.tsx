@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Avatar } from "@/components/atoms/Avatar";
 import { type SaleBadgeStatus } from "@/components/atoms/Badge";
 import { Heading } from "@/components/atoms/Heading";
@@ -8,6 +8,7 @@ import { Text } from "@/components/atoms/Text";
 import { ProductCard } from "@/components/organisms/ProductCard";
 import type { SellerProfile } from "@/features/product/api/GetProductDetail";
 import { getVisibleLikeCount } from "@/features/product/api/GetHomeProductList";
+import { toggleProductWish, useWishedIds } from "@/features/product/model/WishList";
 import {
     SALE_STATUS,
     formatUsd,
@@ -62,18 +63,13 @@ function averageRating(reviews: ProductReview[]): string {
 
 export function SellerPage({ profile }: SellerPageProps) {
     const [tab, setTab] = useState<SellerTab>(SELLER_TAB.LISTINGS);
-    const [wishedIdList, setWishedIdList] = useState<string[]>([]);
-    const wishedIds = useMemo(() => new Set(wishedIdList), [wishedIdList]);
+    const wishedIds = useWishedIds();
     const { seller, products, reviews } = profile;
     const listings = products.filter((product) => product.saleStatus !== SALE_STATUS.SOLD);
     const soldProducts = products.filter((product) => product.saleStatus === SALE_STATUS.SOLD);
 
     function toggleWish(productId: string) {
-        setWishedIdList((current) =>
-            current.includes(productId)
-                ? current.filter((id) => id !== productId)
-                : [...current, productId],
-        );
+        toggleProductWish(productId);
     }
 
     return (
@@ -85,8 +81,12 @@ export function SellerPage({ profile }: SellerPageProps) {
                         <Heading level="h2" className="text-3xl sm:text-4xl">
                             {seller.name}
                         </Heading>
+                        <p className="mt-2 text-sm text-[#8A8178]">
+                            {seller.handle} · {seller.city}
+                        </p>
                         <p className="mt-3 text-sm text-[#6F675F]">
-                            평균 평점 {averageRating(reviews)} · 거래{" "} {formatCount(seller.sales)} · 후기 {formatCount(reviews.length)}
+                            평균 평점 {averageRating(reviews)} · 거래 {formatCount(seller.sales)} ·
+                            후기 {formatCount(reviews.length)}
                         </p>
                     </div>
                 </div>

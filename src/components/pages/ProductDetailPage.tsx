@@ -12,7 +12,9 @@ import { LoginRequiredDialog } from "@/components/organisms/LoginRequiredDialog"
 import type { ProductDetail } from "@/features/product/api/GetProductDetail";
 import { getVisibleLikeCount } from "@/features/product/api/GetHomeProductList";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
+import { toggleProductWish, useWishedIds } from "@/features/product/model/WishList";
 import { SALE_STATUS, formatUsd, type SaleStatus } from "@/features/product/model/Product";
+import type { ProductReview } from "@/features/product/model/Seller";
 
 const STATUS_BADGE: Record<SaleStatus, SaleBadgeStatus> = {
     [SALE_STATUS.ON_SALE]: "onSale",
@@ -34,15 +36,26 @@ function formatCount(value: number): string {
     return new Intl.NumberFormat("ko-KR").format(value);
 }
 
+function averageReviewRating(reviews: ProductReview[]): string {
+    if (reviews.length === 0) {
+        return "0.0";
+    }
+
+    const total = reviews.reduce((sum, review) => sum + review.rating, 0);
+
+    return (total / reviews.length).toFixed(1);
+}
+
 export function ProductDetailPage({ detail }: ProductDetailPageProps) {
     const router = useRouter();
     const { member } = useMemberSession();
-    const [wished, setWished] = useState(false);
+    const wishedIds = useWishedIds();
     const [reportOpen, setReportOpen] = useState(false);
     const [reported, setReported] = useState(false);
     const [loginOpen, setLoginOpen] = useState(false);
     const [actionMessage, setActionMessage] = useState("");
     const { product, seller } = detail;
+    const wished = wishedIds.has(product.id);
     const sold = product.saleStatus === SALE_STATUS.SOLD;
     const reserved = product.saleStatus === SALE_STATUS.RESERVED;
     const wishCount = getVisibleLikeCount(product, wished);
@@ -106,7 +119,7 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                         <div>
                             <p className="text-sm font-medium text-[#1C1917]">{seller.name}</p>
                             <p className="text-xs text-[#8A8178]">
-                                {seller.handle} · 평점 {seller.rating.toFixed(1)} · 거래{" "}
+                                평점 {averageReviewRating(detail.reviews)} · 거래{" "}
                                 {formatCount(seller.sales)} · 후기 {formatCount(detail.reviewCount)}
                             </p>
                         </div>
@@ -156,7 +169,7 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                 <div className="mt-3 flex gap-4">
                     <button
                         type="button"
-                        onClick={() => requireMember(() => setWished((current) => !current))}
+                        onClick={() => requireMember(() => toggleProductWish(product.id))}
                         className="text-sm text-[#6F675F] underline-offset-4 hover:underline"
                     >
                         {wished ? "찜 해제" : "찜하기"}

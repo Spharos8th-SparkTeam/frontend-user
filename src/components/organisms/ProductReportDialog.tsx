@@ -47,8 +47,8 @@ export function ProductReportDialog({ productTitle, onClose, onSubmit }: Product
         const nextPhotos = Array.from(fileList)
             .filter((file) => file.type === "image/png" || file.type === "image/jpeg")
             .slice(0, room)
-            .map((file, index) => ({
-                id: `${file.name}-${file.lastModified}-${index}`,
+            .map((file) => ({
+                id: crypto.randomUUID(),
                 url: URL.createObjectURL(file),
             }));
 
