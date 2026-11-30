@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { MainTemplate } from "@/components/templates/MainTemplate";
+import { ProductCategoryShell } from "@/components/templates/ProductCategoryShell";
 
 export default function MainLayout({ children }: { children: ReactNode }) {
-    return <MainTemplate>{children}</MainTemplate>;
+    return <ProductCategoryShell>{children}</ProductCategoryShell>;
 }

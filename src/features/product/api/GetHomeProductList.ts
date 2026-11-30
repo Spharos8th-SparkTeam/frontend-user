@@ -70,6 +70,6 @@ export function searchProductSuggestionList(keyword: string): Product[] {
     );
 }
 
-export function getVisibleLikeCount(product: Product, wished: boolean): number {
+export function getVisibleLikeCount(product: { likes: number }, wished: boolean): number {
     return product.likes + (wished ? 1 : 0);
 }
