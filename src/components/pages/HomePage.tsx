@@ -1,19 +1,14 @@
 "use client";
 
-import { useMemo } from "react";
 import { HeroSection } from "@/components/organisms/HeroSection";
 import { ProductSection, type ProductSectionItem } from "@/components/organisms/ProductSection";
 import { usePageLocale } from "@/components/templates/MainTemplate";
-import {
-    getNewProductList,
-    getPopularProductList,
-    getVisibleLikeCount,
-} from "@/features/product/api/GetHomeProductList";
+import { getVisibleLikeCount } from "@/features/product/api/GetHomeProductList";
+import type { HomeProduct } from "@/features/product/api/GetProductApi";
 import {
     CATEGORY_ALL_SLUG,
     SALE_STATUS,
     formatUsd,
-    type Product,
     type SaleStatus,
 } from "@/features/product/model/Product";
 import { CATEGORY_SORT } from "@/features/product/api/GetCategoryProductList";
@@ -22,7 +17,9 @@ import { translate, type LocaleId } from "@/shared/config/Locale";
 import type { SaleBadgeStatus } from "@/components/atoms/Badge";
 
 type HomePageProps = {
-    products: Product[];
+    popularProducts: HomeProduct[];
+    newProducts: HomeProduct[];
+    loadError?: string;
 };
 
 const STATUS_BADGE: Record<SaleStatus, SaleBadgeStatus> = {
@@ -31,24 +28,17 @@ const STATUS_BADGE: Record<SaleStatus, SaleBadgeStatus> = {
     [SALE_STATUS.SOLD]: "sold",
 };
 
-export function HomePage({ products }: HomePageProps) {
+export function HomePage({ popularProducts, newProducts, loadError }: HomePageProps) {
     const locale = usePageLocale();
     const wishedIds = useWishedIds();
-    const popularProducts = useMemo(
-        () =>
-            getPopularProductList(products, wishedIds).map((product) =>
-                toSectionItem(product, wishedIds, locale),
-            ),
-        [locale, products, wishedIds],
+    const popularItems = popularProducts.map((product) =>
+        toSectionItem(product, wishedIds, locale),
     );
-    const newProducts = useMemo(
-        () =>
-            getNewProductList(products).map((product) => toSectionItem(product, wishedIds, locale)),
-        [locale, products, wishedIds],
-    );
+    const newItems = newProducts.map((product) => toSectionItem(product, wishedIds, locale));
 
     return (
         <>
+            {loadError ? <p className="text-sm text-[#BA5847]">{loadError}</p> : null}
             <HeroSection
                 eyebrow={translate(locale, "heroEyebrow")}
                 title={translate(locale, "heroTitle")}
@@ -62,7 +52,7 @@ export function HomePage({ products }: HomePageProps) {
                 href={`/c/${CATEGORY_ALL_SLUG}?sort=${CATEGORY_SORT.LIKES}`}
                 actionLabel={translate(locale, "viewAll")}
                 emptyLabel={translate(locale, "emptyProducts")}
-                products={popularProducts}
+                products={popularItems}
                 onToggleWish={toggleProductWish}
             />
             <ProductSection
@@ -71,7 +61,7 @@ export function HomePage({ products }: HomePageProps) {
                 href={`/c/${CATEGORY_ALL_SLUG}?sort=${CATEGORY_SORT.NEW}`}
                 actionLabel={translate(locale, "viewAll")}
                 emptyLabel={translate(locale, "emptyProducts")}
-                products={newProducts}
+                products={newItems}
                 onToggleWish={toggleProductWish}
             />
         </>
@@ -79,7 +69,7 @@ export function HomePage({ products }: HomePageProps) {
 }
 
 function toSectionItem(
-    product: Product,
+    product: HomeProduct,
     wishedIds: ReadonlySet<string>,
     locale: LocaleId,
 ): ProductSectionItem {
@@ -97,7 +87,7 @@ function toSectionItem(
         imageSrc: product.imageUrl,
         imageAlt: product.title,
         category: product.category,
-        country: product.country,
+        country: "",
         title: product.title,
         price: formatUsd(product.price),
         status: STATUS_BADGE[product.saleStatus],
