@@ -8,13 +8,15 @@ import { Button } from "@/components/atoms/Button";
 import { Text } from "@/components/atoms/Text";
 import { ProductGallery } from "@/components/organisms/ProductGallery";
 import { ProductReportDialog } from "@/components/organisms/ProductReportDialog";
+import { ConfirmDialog } from "@/components/organisms/ConfirmDialog";
 import { LoginRequiredDialog } from "@/components/organisms/LoginRequiredDialog";
+import { ProductManageSection } from "@/components/organisms/ProductManageSection";
 import type { ProductDetail } from "@/features/product/api/GetProductDetail";
 import { getVisibleLikeCount } from "@/features/product/api/GetHomeProductList";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 import { toggleProductWish, useWishedIds } from "@/features/product/model/WishList";
 import { SALE_STATUS, formatUsd, type SaleStatus } from "@/features/product/model/Product";
-import type { ProductReview } from "@/features/product/model/Seller";
+import { MY_SELLER_ID, type ProductReview } from "@/features/product/model/Seller";
 
 const STATUS_BADGE: Record<SaleStatus, SaleBadgeStatus> = {
     [SALE_STATUS.ON_SALE]: "onSale",
@@ -53,12 +55,15 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
     const [reportOpen, setReportOpen] = useState(false);
     const [reported, setReported] = useState(false);
     const [loginOpen, setLoginOpen] = useState(false);
+    const [deleteOpen, setDeleteOpen] = useState(false);
     const [actionMessage, setActionMessage] = useState("");
     const { product, seller } = detail;
     const wished = wishedIds.has(product.id);
     const sold = product.saleStatus === SALE_STATUS.SOLD;
     const reserved = product.saleStatus === SALE_STATUS.RESERVED;
     const wishCount = getVisibleLikeCount(product, wished);
+    // 로그인한 회원이 올린 상품이면 구매자용 버튼 대신 관리 영역을 보여 준다.
+    const isMine = member !== null && seller.id === MY_SELLER_ID;
 
     function requireMember(action: () => void) {
         if (!member) {
@@ -108,83 +113,101 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                         </dd>
                     </div>
                 </dl>
-                <Link
-                    href={`/sellers/${seller.id}`}
-                    className="mt-6 block rounded-2xl border border-[#E7DFD6] bg-white p-4 transition hover:-translate-y-0.5 hover:border-[#CDBFB2]"
-                >
-                    <div className="flex items-center gap-3">
-                        <span className="grid h-11 w-11 place-items-center rounded-full bg-[#49382F] text-sm font-semibold text-white">
-                            {seller.name.slice(0, 1)}
-                        </span>
-                        <div>
-                            <p className="text-sm font-medium text-[#1C1917]">{seller.name}</p>
-                            <p className="text-xs text-[#8A8178]">
-                                평점 {averageReviewRating(detail.reviews)} · 거래{" "}
-                                {formatCount(seller.sales)} · 후기 {formatCount(detail.reviewCount)}
-                            </p>
-                        </div>
-                    </div>
-                    <p className="mt-3 text-sm leading-6 text-[#6F675F]">{seller.bio}</p>
-                    <p className="mt-2 text-xs text-[#8A8178]">{seller.city} · 프로필 보기</p>
-                </Link>
-                {reserved ? (
-                    <p className="mt-4 text-sm text-[#8A5A12]">
-                        예약 중이에요. 판매자에게 먼저 메시지를 남겨 주세요.
-                    </p>
-                ) : null}
-                {sold ? (
-                    <p className="mt-4 text-sm text-[#6F675F]">판매가 완료된 매물이에요.</p>
-                ) : null}
-                <div className="mt-6 flex flex-wrap gap-2">
-                    <Button
-                        variant="secondary"
-                        onClick={() =>
-                            requireMember(() =>
-                                setActionMessage("판매자에게 1:1 채팅을 보냈습니다."),
-                            )
-                        }
-                    >
-                        1:1 채팅
-                    </Button>
-                    {sold ? null : (
-                        <Button
-                            onClick={() =>
-                                requireMember(() =>
-                                    setActionMessage("구매신청을 채팅으로 전달했습니다."),
-                                )
-                            }
+                {isMine ? (
+                    <ProductManageSection
+                        title="상품 관리"
+                        description="수정과 삭제는 여기서 관리해요."
+                        editHref={`/sell/${product.id}`}
+                        editLabel="수정"
+                        deleteLabel="삭제"
+                        onDelete={() => setDeleteOpen(true)}
+                    />
+                ) : (
+                    <>
+                        <Link
+                            href={`/sellers/${seller.id}`}
+                            className="mt-6 block rounded-2xl border border-[#E7DFD6] bg-white p-4 transition hover:-translate-y-0.5 hover:border-[#CDBFB2]"
                         >
-                            구매신청하기
-                        </Button>
-                    )}
-                </div>
-                {sold ? null : (
-                    <p className="mt-3 text-xs leading-5 text-[#8A8178]">
-                        구매신청은 채팅으로 전달됩니다.
-                    </p>
+                            <div className="flex items-center gap-3">
+                                <span className="grid h-11 w-11 place-items-center rounded-full bg-[#49382F] text-sm font-semibold text-white">
+                                    {seller.name.slice(0, 1)}
+                                </span>
+                                <div>
+                                    <p className="text-sm font-medium text-[#1C1917]">
+                                        {seller.name}
+                                    </p>
+                                    <p className="text-xs text-[#8A8178]">
+                                        평점 {averageReviewRating(detail.reviews)} · 거래{" "}
+                                        {formatCount(seller.sales)} · 후기{" "}
+                                        {formatCount(detail.reviewCount)}
+                                    </p>
+                                </div>
+                            </div>
+                            <p className="mt-3 text-sm leading-6 text-[#6F675F]">{seller.bio}</p>
+                            <p className="mt-2 text-xs text-[#8A8178]">
+                                {seller.city} · 프로필 보기
+                            </p>
+                        </Link>
+                        {reserved ? (
+                            <p className="mt-4 text-sm text-[#8A5A12]">
+                                예약 중이에요. 판매자에게 먼저 메시지를 남겨 주세요.
+                            </p>
+                        ) : null}
+                        {sold ? (
+                            <p className="mt-4 text-sm text-[#6F675F]">판매가 완료된 매물이에요.</p>
+                        ) : null}
+                        <div className="mt-6 flex flex-wrap gap-2">
+                            <Button
+                                variant="secondary"
+                                onClick={() =>
+                                    requireMember(() =>
+                                        setActionMessage("판매자에게 1:1 채팅을 보냈습니다."),
+                                    )
+                                }
+                            >
+                                1:1 채팅
+                            </Button>
+                            {sold ? null : (
+                                <Button
+                                    onClick={() =>
+                                        requireMember(() =>
+                                            setActionMessage("구매신청을 채팅으로 전달했습니다."),
+                                        )
+                                    }
+                                >
+                                    구매신청하기
+                                </Button>
+                            )}
+                        </div>
+                        {sold ? null : (
+                            <p className="mt-3 text-xs leading-5 text-[#8A8178]">
+                                구매신청은 채팅으로 전달됩니다.
+                            </p>
+                        )}
+                        {actionMessage ? (
+                            <p className="mt-3 text-sm text-[#49382F]">{actionMessage}</p>
+                        ) : null}
+                        <div className="mt-3 flex gap-4">
+                            <button
+                                type="button"
+                                onClick={() => requireMember(() => toggleProductWish(product.id))}
+                                className="text-sm text-[#6F675F] underline-offset-4 hover:underline"
+                            >
+                                {wished ? "찜 해제" : "찜하기"}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => requireMember(() => setReportOpen(true))}
+                                className="text-sm text-[#6F675F] underline-offset-4 hover:underline"
+                            >
+                                신고
+                            </button>
+                        </div>
+                        {reported ? (
+                            <p className="mt-3 text-sm text-[#49382F]">신고를 접수했습니다.</p>
+                        ) : null}
+                    </>
                 )}
-                {actionMessage ? (
-                    <p className="mt-3 text-sm text-[#49382F]">{actionMessage}</p>
-                ) : null}
-                <div className="mt-3 flex gap-4">
-                    <button
-                        type="button"
-                        onClick={() => requireMember(() => toggleProductWish(product.id))}
-                        className="text-sm text-[#6F675F] underline-offset-4 hover:underline"
-                    >
-                        {wished ? "찜 해제" : "찜하기"}
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => requireMember(() => setReportOpen(true))}
-                        className="text-sm text-[#6F675F] underline-offset-4 hover:underline"
-                    >
-                        신고
-                    </button>
-                </div>
-                {reported ? (
-                    <p className="mt-3 text-sm text-[#49382F]">신고를 접수했습니다.</p>
-                ) : null}
             </div>
             {reportOpen ? (
                 <ProductReportDialog
@@ -193,6 +216,19 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                     onSubmit={() => {
                         setReportOpen(false);
                         setReported(true);
+                    }}
+                />
+            ) : null}
+            {deleteOpen ? (
+                <ConfirmDialog
+                    message="상품을 삭제하시겠습니까?"
+                    cancelLabel="취소"
+                    confirmLabel="확인"
+                    onCancel={() => setDeleteOpen(false)}
+                    onConfirm={() => {
+                        // TODO: 상품 삭제 API가 열리면 DELETE /api/v1/products/{productUuid} 호출로 교체
+                        setDeleteOpen(false);
+                        router.push(`/sellers/${MY_SELLER_ID}`);
                     }}
                 />
             ) : null}

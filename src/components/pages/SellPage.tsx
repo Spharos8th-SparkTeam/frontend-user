@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { SellMediaItem } from "@/components/organisms/MediaUploader";
 import { SellTemplate } from "@/components/templates/SellTemplate";
+import type { ProductDetail } from "@/features/product/api/GetProductDetail";
 import {
     CATEGORY_LIST,
     SALE_STATUS,
@@ -35,16 +36,33 @@ function isAllowedFile(file: File): boolean {
     return isVideoFile(file) || file.type.startsWith("image/") || /\.(png|jpe?g)$/i.test(file.name);
 }
 
-export function SellPage() {
+type SellPageProps = {
+    // 값이 있으면 수정 모드로 열고, 등록해 둔 내용을 폼에 그대로 채운다.
+    editing?: ProductDetail;
+};
+
+export function SellPage({ editing }: SellPageProps) {
     const router = useRouter();
-    const [media, setMedia] = useState<SellMediaItem[]>([]);
-    const [name, setName] = useState("");
-    const [category, setCategory] = useState("");
-    const [country, setCountry] = useState("");
-    const [status, setStatus] = useState<string>(SALE_STATUS.ON_SALE);
-    const [price, setPrice] = useState("");
-    const [description, setDescription] = useState("");
-    const [shipping, setShipping] = useState(SHIPPING_INCLUDED);
+    const [media, setMedia] = useState<SellMediaItem[]>(() =>
+        editing
+            ? editing.images.map((src, index) => ({
+                  id: `${editing.product.id}-image-${index}`,
+                  src,
+                  alt: editing.product.title,
+              }))
+            : [],
+    );
+    const [name, setName] = useState(editing?.product.title ?? "");
+    const [category, setCategory] = useState(editing?.product.category ?? "");
+    const [country, setCountry] = useState(editing?.product.country ?? "");
+    const [status, setStatus] = useState<string>(
+        editing?.product.saleStatus ?? SALE_STATUS.ON_SALE,
+    );
+    const [price, setPrice] = useState(editing ? String(editing.product.price) : "");
+    const [description, setDescription] = useState(editing?.product.description ?? "");
+    const [shipping, setShipping] = useState(
+        editing && editing.shippingFee > 0 ? SHIPPING_SEPARATE : SHIPPING_INCLUDED,
+    );
     const [, setRegistered] = useState(false);
     const mediaRef = useRef(media);
 
@@ -146,15 +164,23 @@ export function SellPage() {
         }
 
         setRegistered(true);
+
+        if (editing) {
+            // TODO: 상품 수정 API가 열리면 PUT /api/v1/products/{productUuid} 호출로 교체
+            router.push(`/products/${editing.product.id}`);
+            return;
+        }
+
         router.push(getCategoryHref(category));
     }
 
     return (
         <SellTemplate
             intro={{
-                title: "상품 등록",
-                description:
-                    "사진첩에서 미디어를 올리고 판매 상태를 고르세요. 기본값은 판매중입니다.",
+                title: editing ? "상품 수정" : "상품 등록",
+                description: editing
+                    ? "등록해 둔 내용을 고쳐서 저장하세요. 판매 상태도 여기서 바꿀 수 있어요."
+                    : "사진첩에서 미디어를 올리고 판매 상태를 고르세요. 기본값은 판매중입니다.",
             }}
             form={{
                 mediaLabel: "사진 / 동영상",
@@ -234,7 +260,7 @@ export function SellPage() {
                     markDraft();
                     setShipping(value);
                 },
-                submitLabel: "매물 등록",
+                submitLabel: editing ? "수정 완료" : "매물 등록",
                 onSubmit: registerListing,
             }}
             aside={{
