@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { Button } from "@/components/atoms/Button";
 
 type ConfirmDialogProps = {
@@ -9,6 +9,15 @@ type ConfirmDialogProps = {
     onConfirm: () => void;
 };
 
+const FOCUSABLE_SELECTOR = [
+    "a[href]",
+    "button:not([disabled])",
+    "input:not([disabled])",
+    "select:not([disabled])",
+    "textarea:not([disabled])",
+    "[tabindex]:not([tabindex='-1'])",
+].join(", ");
+
 /* 삭제 확인처럼 취소와 확인 두 선택지만 묻는 팝업 */
 export function ConfirmDialog({
     message,
@@ -18,10 +27,86 @@ export function ConfirmDialog({
     onConfirm,
 }: ConfirmDialogProps) {
     const messageId = useId();
+    const dialogRef = useRef<HTMLDivElement>(null);
+    const onCancelRef = useRef(onCancel);
+    const restoreFocusRef = useRef(true);
+
+    useEffect(() => {
+        onCancelRef.current = onCancel;
+    }, [onCancel]);
+
+    useEffect(() => {
+        const dialog = dialogRef.current;
+        const previous =
+            document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        const releaseInert = dialog ? holdBackgroundInert(dialog) : undefined;
+
+        dialog?.querySelector<HTMLButtonElement>("button")?.focus();
+
+        function onKeyDown(event: KeyboardEvent) {
+            if (!dialog) {
+                return;
+            }
+
+            if (event.key === "Escape") {
+                event.preventDefault();
+                onCancelRef.current();
+                return;
+            }
+
+            if (event.key !== "Tab") {
+                return;
+            }
+
+            const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+
+            if (focusable.length === 0) {
+                return;
+            }
+
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            const active = document.activeElement;
+            const outside = !(active instanceof Node) || !dialog.contains(active);
+
+            if (event.shiftKey && (active === first || outside)) {
+                event.preventDefault();
+                last.focus();
+                return;
+            }
+
+            if (!event.shiftKey && (active === last || outside)) {
+                event.preventDefault();
+                first.focus();
+            }
+        }
+
+        document.addEventListener("keydown", onKeyDown);
+
+        return () => {
+            document.removeEventListener("keydown", onKeyDown);
+            releaseInert?.();
+
+            if (restoreFocusRef.current && previous?.isConnected) {
+                previous.focus();
+            }
+        };
+    }, []);
+
+    function cancel() {
+        restoreFocusRef.current = true;
+        onCancel();
+    }
+
+    function confirm() {
+        restoreFocusRef.current = false;
+        onConfirm();
+    }
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/40 px-4">
             <div
+                ref={dialogRef}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={messageId}
@@ -31,14 +116,43 @@ export function ConfirmDialog({
                     {message}
                 </p>
                 <div className="mt-6 flex gap-2">
-                    <Button variant="secondary" className="flex-1" onClick={onCancel}>
+                    <Button variant="secondary" className="flex-1" onClick={cancel}>
                         {cancelLabel}
                     </Button>
-                    <Button variant="accent" className="flex-1" onClick={onConfirm}>
+                    <Button variant="accent" className="flex-1" onClick={confirm}>
                         {confirmLabel}
                     </Button>
                 </div>
             </div>
         </div>
     );
+}
+
+// 확인창 뒤의 수정 링크처럼 배경이 포커스를 받지 않게 한다.
+function holdBackgroundInert(dialog: HTMLElement): () => void {
+    const locked: HTMLElement[] = [];
+
+    function visit(node: Element) {
+        if (node === dialog) {
+            return;
+        }
+
+        if (node.contains(dialog)) {
+            Array.from(node.children).forEach(visit);
+            return;
+        }
+
+        if (!(node instanceof HTMLElement) || node.hasAttribute("inert")) {
+            return;
+        }
+
+        node.setAttribute("inert", "");
+        locked.push(node);
+    }
+
+    Array.from(document.body.children).forEach(visit);
+
+    return () => {
+        locked.forEach((node) => node.removeAttribute("inert"));
+    };
 }

@@ -6,7 +6,7 @@ import { EMPTY_MY_PAGE_SUMMARY, getMyPageSummary } from "@/features/mypage/api/G
 import {
     PROFILE_EDIT_HREF,
     SETTING_MENU_LIST,
-    TRADE_MENU_LIST,
+    getTradeMenuList,
 } from "@/features/mypage/model/MyPageMenu";
 import { useWishedIds } from "@/features/product/model/WishList";
 
@@ -42,7 +42,7 @@ export function MyPage() {
                       },
             }}
             groups={[
-                { title: "거래", items: TRADE_MENU_LIST },
+                { title: "거래", items: getTradeMenuList(member !== null) },
                 { title: "설정", items: SETTING_MENU_LIST },
             ]}
         />

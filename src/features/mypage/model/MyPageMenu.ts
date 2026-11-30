@@ -7,8 +7,25 @@ export type MyPageMenuItem = {
 // 설정 메뉴와 닉네임 옆 연필이 같은 화면으로 가도록 한 곳에서 관리
 export const PROFILE_EDIT_HREF = "/mypage/profile";
 
+// 로그인한 회원의 상점. 비회원 메뉴는 로그인 후 이 주소로 돌아온다.
+export const MY_SHOP_HREF = "/sellers/me";
+
+export function getMyShopHref(isMember: boolean): string {
+    if (isMember) {
+        return MY_SHOP_HREF;
+    }
+
+    return `/login?next=${encodeURIComponent(MY_SHOP_HREF)}`;
+}
+
+export function getTradeMenuList(isMember: boolean): MyPageMenuItem[] {
+    return TRADE_MENU_LIST.map((item) =>
+        item.href === MY_SHOP_HREF ? { ...item, href: getMyShopHref(isMember) } : item,
+    );
+}
+
 export const TRADE_MENU_LIST: MyPageMenuItem[] = [
-    { href: "/sellers/me", label: "내 상점", description: "판매중·완료 상품과 리뷰" },
+    { href: MY_SHOP_HREF, label: "내 상점", description: "판매중·완료 상품과 리뷰" },
     { href: "/orders?tab=buy", label: "구매 내역", description: "결제, 배송, 구매확정" },
     { href: "/orders?tab=sale", label: "판매 내역", description: "배송, 거래완료" },
     { href: "/favorites", label: "찜한 상품", description: "관심 매물" },
