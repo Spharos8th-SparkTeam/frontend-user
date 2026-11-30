@@ -2,6 +2,8 @@ import { Text } from "@/components/atoms/Text";
 import { Textarea } from "@/components/atoms/Textarea";
 import { EditorToolbar, type EditorCommand } from "@/components/molecules/EditorToolbar";
 
+export type { EditorCommand };
+
 type DescriptionEditorProps = {
     id: string;
     value: string;
