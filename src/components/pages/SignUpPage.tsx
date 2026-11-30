@@ -1,9 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { SocialProvider } from "@/components/molecules/SocialAuthGroup";
-import type { SignUpAgreement } from "@/components/organisms/SignUpForm";
+import type { SignUpAgreement, SignUpStep } from "@/components/organisms/SignUpForm";
 import { SignUpTemplate } from "@/components/templates/SignUpTemplate";
 import {
     confirmSignupCode,
@@ -15,6 +15,7 @@ import { useMemberSession } from "@/features/auth/model/MemberSession";
 
 const PASSWORD_HINT = "10~20자, 숫자·대문자·소문자·특수기호(! ~ - * ^) 중 3종류 이상";
 const CODE_HINT = "인증번호는 6자리입니다.";
+const CODE_TTL_MS = 10 * 60 * 1000;
 const SOCIAL_NAME: Record<SocialProvider, string> = {
     line: "LINE",
     google: "Google",
@@ -57,25 +58,56 @@ function agreementLabel(term: SignupTerm): string {
     return `${term.required ? "[필수]" : "[선택]"} ${term.title}`;
 }
 
+function formatRemain(ms: number): string {
+    const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+    const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
+    const seconds = String(totalSeconds % 60).padStart(2, "0");
+
+    return `남은 시간 ${minutes}:${seconds}`;
+}
+
 export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
     const router = useRouter();
     const { loginWithProfile } = useMemberSession();
     const pending = useRef(false);
+    const [step, setStep] = useState<SignUpStep>(1);
     const [email, setEmail] = useState("");
     const [emailHint, setEmailHint] = useState<string>();
     const [sentTo, setSentTo] = useState("");
+    const [sentAt, setSentAt] = useState<number>();
+    const [remainMs, setRemainMs] = useState(0);
     const [code, setCode] = useState("");
     const [codeHint, setCodeHint] = useState(CODE_HINT);
     const [verificationToken, setVerificationToken] = useState("");
     const [password, setPassword] = useState("");
     const [passwordHint, setPasswordHint] = useState(PASSWORD_HINT);
+    const [passwordVisible, setPasswordVisible] = useState(false);
     const [passwordConfirm, setPasswordConfirm] = useState("");
     const [passwordConfirmHint, setPasswordConfirmHint] = useState<string>();
+    const [passwordConfirmVisible, setPasswordConfirmVisible] = useState(false);
     const [agreed, setAgreed] = useState<Record<string, boolean>>({});
     const [notice, setNotice] = useState<string>();
     const [socialId, setSocialId] = useState<SocialProvider>();
     const [socialError, setSocialError] = useState(false);
     const [previewId, setPreviewId] = useState<string>();
+
+    useEffect(() => {
+        if (sentAt === undefined) {
+            setRemainMs(0);
+            return;
+        }
+
+        const expiresAt = sentAt + CODE_TTL_MS;
+
+        function tick() {
+            setRemainMs(Math.max(0, expiresAt - Date.now()));
+        }
+
+        tick();
+        const timer = window.setInterval(tick, 1000);
+
+        return () => window.clearInterval(timer);
+    }, [sentAt]);
 
     function changeEmail(value: string) {
         setEmail(value);
@@ -86,6 +118,17 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
 
     function changeAgreement(termsId: string, checked: boolean) {
         setAgreed((current) => ({ ...current, [termsId]: checked }));
+        setNotice(undefined);
+    }
+
+    function changeAllAgreements(checked: boolean) {
+        const next: Record<string, boolean> = {};
+
+        for (const term of terms) {
+            next[term.termsId] = checked;
+        }
+
+        setAgreed(next);
         setNotice(undefined);
     }
 
@@ -111,12 +154,16 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
 
             if (!result.ok) {
                 setSentTo("");
-                setCodeHint(result.message);
+                setSentAt(undefined);
+                setEmailHint(result.message);
                 return;
             }
 
             setSentTo(email.trim());
+            setSentAt(Date.now());
+            setCode("");
             setCodeHint("인증번호를 이메일로 보냈습니다.");
+            setStep(2);
         } finally {
             pending.current = false;
         }
@@ -153,32 +200,17 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
 
             setVerificationToken(result.verificationToken);
             setCodeHint("인증 완료");
+            setStep(3);
         } finally {
             pending.current = false;
         }
     }
 
-    async function submit() {
-        const nextEmailError = emailError(email);
-
-        if (nextEmailError) {
-            setEmailHint(nextEmailError);
-            setNotice(undefined);
-            return;
-        }
-
-        setEmailHint(undefined);
-
-        if (verificationToken === "" || sentTo !== email.trim()) {
-            setNotice("이메일 인증을 완료해 주세요.");
-            return;
-        }
-
+    function goPasswordNext() {
         const nextPasswordError = passwordError(password);
 
         if (nextPasswordError) {
             setPasswordHint(nextPasswordError);
-            setNotice(undefined);
             return;
         }
 
@@ -186,17 +218,24 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
 
         if (!passwordConfirm) {
             setPasswordConfirmHint("비밀번호 확인을 입력해 주세요.");
-            setNotice(undefined);
             return;
         }
 
         if (passwordConfirm !== password) {
             setPasswordConfirmHint("비밀번호가 일치하지 않아요.");
-            setNotice(undefined);
             return;
         }
 
-        setPasswordConfirmHint(undefined);
+        setPasswordConfirmHint("비밀번호가 일치해요.");
+        setStep(4);
+    }
+
+    async function submit() {
+        if (verificationToken === "" || sentTo !== email.trim()) {
+            setNotice("이메일 인증을 완료해 주세요.");
+            setStep(2);
+            return;
+        }
 
         if (termsMessage || terms.length === 0) {
             setNotice(termsMessage ?? "시행 중인 약관이 없습니다.");
@@ -233,14 +272,13 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
                 return;
             }
 
-            // 가입 응답 프로필로 세션을 만든다. JWT 로그인 API는 후속이다.
             if (result.member) {
                 loginWithProfile(result.member);
             } else {
                 loginWithProfile({ email: email.trim(), name: email.trim() });
             }
 
-            router.push("/");
+            setStep("done");
         } finally {
             pending.current = false;
         }
@@ -268,7 +306,7 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
         id: term.termsId,
         label: agreementLabel(term),
         checked: agreed[term.termsId] === true,
-        viewLabel: "보기",
+        viewLabel: "보기 >",
         onChange: (checked) => changeAgreement(term.termsId, checked),
         onView: () => setPreviewId(term.termsId),
         content: term.content,
@@ -280,43 +318,55 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
 
         return term?.required === true;
     });
+    const allAgreed = terms.length > 0 && terms.every((term) => agreed[term.termsId] === true);
     const preview = agreements.find((agreement) => agreement.id === previewId);
     const previewTerm = terms.find((term) => term.termsId === previewId);
     const socialName = socialId ? SOCIAL_NAME[socialId] : "";
-    const shownNotice = notice ?? termsMessage;
+    const shownNotice = notice ?? (step === 4 ? termsMessage : undefined);
 
     return (
         <SignUpTemplate
-            intro={{
-                title: "ReSpark에 가입하기",
-                description: "이메일과 비밀번호만 있으면 돼요. 닉네임은 자동으로 만들어집니다.",
-            }}
             form={{
+                step,
                 emailLabel: "이메일",
                 email,
-                emailPlaceholder: "example@example.com",
+                emailPlaceholder: "이메일 주소를 입력해 주세요",
                 emailHint,
-                sendCodeLabel: "인증번호 발송",
+                sendCodeLabel: "인증번호 받기 →",
                 onEmailChange: changeEmail,
                 onSendCode: () => {
                     void sendCode();
                 },
                 codeLabel: "인증번호",
                 code,
-                codePlaceholder: "6자리",
                 codeHint,
-                confirmCodeLabel: "인증 확인",
+                codeRemainLabel: sentAt ? formatRemain(remainMs) : undefined,
+                confirmCodeLabel: "인증번호 확인 →",
                 onCodeChange: (value) => {
                     setCode(value);
                     setVerificationToken("");
+                    setCodeHint(CODE_HINT);
                 },
                 onConfirmCode: () => {
                     void confirmCode();
+                },
+                onResendCode: () => {
+                    void sendCode();
+                },
+                resendLabel: "다시 받기",
+                editEmailLabel: "이메일 수정",
+                onEditEmail: () => {
+                    setStep(1);
+                    setVerificationToken("");
+                    setCode("");
+                    setCodeHint(CODE_HINT);
                 },
                 passwordLabel: "비밀번호",
                 password,
                 passwordPlaceholder: "10~20자",
                 passwordHint,
+                passwordVisible,
+                onPasswordVisibleChange: setPasswordVisible,
                 onPasswordChange: (value) => {
                     setPassword(value);
                     setPasswordHint(PASSWORD_HINT);
@@ -326,16 +376,39 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
                 passwordConfirm,
                 passwordConfirmPlaceholder: "비밀번호를 한 번 더 입력",
                 passwordConfirmHint,
+                passwordConfirmVisible,
+                onPasswordConfirmVisibleChange: setPasswordConfirmVisible,
                 onPasswordConfirmChange: (value) => {
                     setPasswordConfirm(value);
                     setPasswordConfirmHint(undefined);
                     setNotice(undefined);
                 },
+                onPasswordNext: goPasswordNext,
+                passwordNextLabel: "다음으로 →",
                 agreements,
+                allAgreed,
+                onAllAgreeChange: changeAllAgreements,
+                allAgreeLabel: "전체 동의",
                 notice: shownNotice,
-                submitLabel: "완료",
+                submitLabel: "동의하고 가입하기 →",
                 onSubmit: () => {
                     void submit();
+                },
+                backLabel: "← 이전 단계",
+                onBack: () => {
+                    if (step === 2) {
+                        setStep(1);
+                        return;
+                    }
+
+                    if (step === 3) {
+                        setStep(2);
+                        return;
+                    }
+
+                    if (step === 4) {
+                        setStep(3);
+                    }
                 },
                 accountLabel: "이미 계정이 있으신가요?",
                 loginHref: "/login",
@@ -352,6 +425,13 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
                     setSocialError(false);
                     setSocialId(id);
                 },
+                doneTitle: "ReSpark에 오신 걸 환영해요!",
+                doneDescription:
+                    "회원가입이 완료되었어요. 이미 로그인되어 있으니 바로 취향을 만나보세요.",
+                doneEmailLabel: "가입한 이메일",
+                doneActionLabel: "마켓으로 가기 →",
+                doneCaption: "좋아하는 것들로 채워질 다음 이야기가 기다리고 있어요.",
+                onDone: () => router.push("/"),
             }}
             socialTerms={{
                 open: Boolean(socialId) || Boolean(preview),
