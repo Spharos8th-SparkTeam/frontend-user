@@ -17,6 +17,9 @@ export type SignUpAgreement = {
     onChange: (checked: boolean) => void;
     viewLabel?: string;
     onView?: () => void;
+    content?: string;
+    contentMessage?: string;
+    contentUrl?: string;
 };
 
 export type SignUpFormProps = {
@@ -159,15 +162,26 @@ export function SignUpForm({
             </FormField>
             <div className="space-y-3">
                 {agreements.map((agreement) => (
-                    <AgreementField
-                        key={agreement.id}
-                        id={`${idPrefix}-${agreement.id}`}
-                        label={agreement.label}
-                        checked={agreement.checked}
-                        viewLabel={agreement.viewLabel}
-                        onChange={agreement.onChange}
-                        onView={agreement.onView}
-                    />
+                    <div key={agreement.id} className="space-y-2">
+                        <AgreementField
+                            id={`${idPrefix}-${agreement.id}`}
+                            label={agreement.label}
+                            checked={agreement.checked}
+                            viewLabel={agreement.viewLabel}
+                            onChange={agreement.onChange}
+                            onView={agreement.onView}
+                        />
+                        {agreement.content ? (
+                            <div className="max-h-36 overflow-y-auto whitespace-pre-wrap rounded-2xl border border-[#E7DFD6] bg-[#FFF9F4] px-4 py-3 text-sm leading-6 text-[#6F675F]">
+                                {agreement.content}
+                            </div>
+                        ) : agreement.contentMessage ? (
+                            <p className="text-xs leading-5 text-[#BA5847]">
+                                {agreement.contentMessage}
+                                {agreement.contentUrl ? ` ${agreement.contentUrl}` : ""}
+                            </p>
+                        ) : null}
+                    </div>
                 ))}
             </div>
             {notice ? <p className="text-sm text-[#BA5847]">{notice}</p> : null}

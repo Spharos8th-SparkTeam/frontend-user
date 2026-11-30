@@ -10,6 +10,8 @@ export type SignupTerm = {
     required: boolean;
     versionLabel: string;
     contentUrl: string;
+    content: string;
+    contentMessage?: string;
 };
 
 export type SignupActionResult =
@@ -27,7 +29,7 @@ export async function getSignupTerms(): Promise<SignupTerm[]> {
         throw new Error("약관 응답 형식이 다릅니다.");
     }
 
-    return body.map((item) => toSignupTerm(item));
+    return Promise.all(body.map(async (item) => withTermContent(toSignupTerm(item))));
 }
 
 export async function sendSignupCode(email: string): Promise<SignupActionResult> {
@@ -193,7 +195,60 @@ function toSignupTerm(value: unknown): SignupTerm {
         required: value.required,
         versionLabel: typeof value.versionLabel === "string" ? value.versionLabel : "",
         contentUrl: typeof value.contentUrl === "string" ? value.contentUrl : "",
+        content: "",
     };
+}
+
+// 약관 API는 본문 대신 HTML 주소만 준다. 동의 화면에 보일 글은 그 주소에서 읽는다.
+async function withTermContent(term: SignupTerm): Promise<SignupTerm> {
+    if (term.contentUrl.trim() === "") {
+        return { ...term, contentMessage: "약관 본문 주소가 없습니다." };
+    }
+
+    try {
+        const response = await fetch(term.contentUrl, {
+            cache: "no-store",
+            signal: AbortSignal.timeout(USER_API_TIMEOUT_MS),
+        });
+
+        if (!response.ok) {
+            return { ...term, contentMessage: `약관 본문 응답 ${response.status}` };
+        }
+
+        const content = textFromHtml(await response.text());
+
+        if (content === "") {
+            return { ...term, contentMessage: "약관 본문이 비어 있습니다." };
+        }
+
+        return { ...term, content };
+    } catch {
+        return { ...term, contentMessage: "약관 본문을 불러오지 못했습니다." };
+    }
+}
+
+function textFromHtml(html: string): string {
+    const withoutBlocks = html
+        .replace(/<script[\s\S]*?<\/script>/gi, "")
+        .replace(/<style[\s\S]*?<\/style>/gi, "");
+    const withBreaks = withoutBlocks
+        .replace(/<br\s*\/?>/gi, "\n")
+        .replace(/<\/p>/gi, "\n\n")
+        .replace(/<\/h[1-6]>/gi, "\n\n")
+        .replace(/<\/li>/gi, "\n");
+    const text = withBreaks
+        .replace(/<[^>]+>/g, "")
+        .replace(/&nbsp;/g, " ")
+        .replace(/&amp;/g, "&")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'");
+
+    return text
+        .replace(/[ \t]+\n/g, "\n")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -262,6 +262,9 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
         viewLabel: "보기",
         onChange: (checked) => changeAgreement(term.termsId, checked),
         onView: () => setPreviewId(term.termsId),
+        content: term.content,
+        contentMessage: term.contentMessage,
+        contentUrl: term.contentUrl,
     }));
     const requiredAgreements = agreements.filter((agreement) => {
         const term = terms.find((item) => item.termsId === agreement.id);
@@ -345,7 +348,8 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
                 open: Boolean(socialId) || Boolean(preview),
                 title: preview ? preview.label : "소셜 회원가입 약관 동의",
                 description: previewTerm
-                    ? `${previewTerm.versionLabel}${previewTerm.contentUrl ? ` · ${previewTerm.contentUrl}` : ""}`
+                    ? previewTerm.content ||
+                      `${previewTerm.contentMessage ?? "약관 본문이 없습니다."}${previewTerm.contentUrl ? ` ${previewTerm.contentUrl}` : ""}`
                     : socialError
                       ? (termsMessage ?? "필수 약관에 동의해 주세요.")
                       : `${socialName} 계정으로 가입하려면 필수 약관에 동의해 주세요. 동의하기 전에는 계정이 만들어지지 않습니다.`,
