@@ -1,8 +1,14 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Image } from "@/components/atoms/Image";
 import { PriceStatus } from "@/components/molecules/PriceStatus";
 import { ProductMeta } from "@/components/molecules/ProductMeta";
 import { WishButton } from "@/components/molecules/WishButton";
+import { LoginRequiredDialog } from "@/components/organisms/LoginRequiredDialog";
+import { useMemberSession } from "@/features/auth/model/MemberSession";
 import type { SaleBadgeStatus } from "@/components/atoms/Badge";
 
 export type ProductCardProps = {
@@ -36,6 +42,19 @@ export function ProductCard({
     wishLabel,
     onToggleWish,
 }: ProductCardProps) {
+    const router = useRouter();
+    const { member } = useMemberSession();
+    const [loginOpen, setLoginOpen] = useState(false);
+
+    function toggleWish() {
+        if (!member) {
+            setLoginOpen(true);
+            return;
+        }
+
+        onToggleWish();
+    }
+
     return (
         <article className="relative flex h-full flex-col rounded-[28px] p-0.5">
             <Link href={href} className="flex h-full flex-col gap-3">
@@ -51,9 +70,22 @@ export function ProductCard({
                     wished={wished}
                     count={wishCount}
                     label={wishLabel}
-                    onToggle={onToggleWish}
+                    onToggle={toggleWish}
                 />
             </div>
+            {loginOpen ? (
+                <LoginRequiredDialog
+                    message="로그인이 필요한 서비스입니다."
+                    cancelLabel="취소"
+                    confirmLabel="확인"
+                    onCancel={() => setLoginOpen(false)}
+                    onConfirm={() => {
+                        const next = `${window.location.pathname}${window.location.search}`;
+
+                        router.push(`/login?next=${encodeURIComponent(next)}`);
+                    }}
+                />
+            ) : null}
         </article>
     );
 }

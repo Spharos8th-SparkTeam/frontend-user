@@ -1,6 +1,7 @@
 import {
     Bell,
     Bold,
+    Camera,
     Check,
     ChevronRight,
     Globe,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 
 const ICON_MAP = {
+    camera: Camera,
     check: Check,
     search: Search,
     bell: Bell,

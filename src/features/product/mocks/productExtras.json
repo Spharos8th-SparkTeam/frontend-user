@@ -1,0 +1,149 @@
+[
+    {
+        "id": "hq-hinata-nendo",
+        "sellerId": "haru",
+        "shippingFee": 3,
+        "location": "서울 마포 · 택배",
+        "postedLabel": "2시간 전"
+    },
+    {
+        "id": "hq-kageyama-scale",
+        "sellerId": "haru",
+        "shippingFee": 4,
+        "location": "서울 마포 · 직거래 가능",
+        "postedLabel": "5시간 전"
+    },
+    {
+        "id": "hq-karasuno-bgs",
+        "sellerId": "slab",
+        "shippingFee": 2.5,
+        "location": "서울 성동 · 택배",
+        "postedLabel": "어제"
+    },
+    {
+        "id": "bl-ichigo-figure",
+        "sellerId": "orange",
+        "shippingFee": 3,
+        "location": "서울 마포 · 택배",
+        "postedLabel": "어제"
+    },
+    {
+        "id": "bl-ichigo-sp",
+        "sellerId": "slab",
+        "shippingFee": 0,
+        "location": "서울 성동 · 안전결제",
+        "postedLabel": "2일 전"
+    },
+    {
+        "id": "bl-rukia-stand",
+        "sellerId": "me",
+        "shippingFee": 2.5,
+        "location": "서울 마포 · 택배",
+        "postedLabel": "2일 전"
+    },
+    {
+        "id": "sanrio-cinnamoroll",
+        "sellerId": "momo",
+        "shippingFee": 3,
+        "location": "경기 성남 · 택배",
+        "postedLabel": "3일 전"
+    },
+    {
+        "id": "sanrio-kitty-pouch",
+        "sellerId": "momo",
+        "shippingFee": 2.5,
+        "location": "경기 성남 · 택배",
+        "postedLabel": "3일 전"
+    },
+    {
+        "id": "sanrio-kuromi-set",
+        "sellerId": "momo",
+        "shippingFee": 3,
+        "location": "경기 성남 · 택배",
+        "postedLabel": "4일 전"
+    },
+    {
+        "id": "pkmn-charizard-psa10",
+        "sellerId": "slab",
+        "shippingFee": 0,
+        "location": "서울 성동 · 안전결제",
+        "postedLabel": "4일 전"
+    },
+    {
+        "id": "pkmn-pikachu-psa10",
+        "sellerId": "slab",
+        "shippingFee": 0,
+        "location": "서울 성동 · 직거래 가능",
+        "postedLabel": "5일 전"
+    },
+    {
+        "id": "pkmn-eevee-figure",
+        "sellerId": "chii",
+        "shippingFee": 3,
+        "location": "부산 수영 · 택배",
+        "postedLabel": "5일 전"
+    },
+    {
+        "id": "pkmn-eevee-promo",
+        "sellerId": "slab",
+        "shippingFee": 2,
+        "location": "서울 성동 · 택배",
+        "postedLabel": "지난주"
+    },
+    {
+        "id": "chii-secret-plush",
+        "sellerId": "chii",
+        "shippingFee": 3,
+        "location": "부산 수영 · 택배",
+        "postedLabel": "지난주"
+    },
+    {
+        "id": "chii-hachiware-key",
+        "sellerId": "chii",
+        "shippingFee": 2,
+        "location": "부산 수영 · 택배",
+        "postedLabel": "지난주"
+    },
+    {
+        "id": "chii-usagi-mini",
+        "sellerId": "chii",
+        "shippingFee": 2.5,
+        "location": "부산 수영 · 택배",
+        "postedLabel": "지난주"
+    },
+    {
+        "id": "lego-botanical",
+        "sellerId": "momo",
+        "shippingFee": 4,
+        "location": "경기 성남 · 택배",
+        "postedLabel": "3일 전"
+    },
+    {
+        "id": "cn-art-cat",
+        "sellerId": "orange",
+        "shippingFee": 3,
+        "location": "서울 마포 · 택배",
+        "postedLabel": "4일 전"
+    },
+    {
+        "id": "tw-tcg-pack",
+        "sellerId": "slab",
+        "shippingFee": 2,
+        "location": "서울 성동 · 택배",
+        "postedLabel": "4일 전"
+    },
+    {
+        "id": "cz-figure-glass",
+        "sellerId": "haru",
+        "shippingFee": 5,
+        "location": "서울 마포 · 택배",
+        "postedLabel": "5일 전"
+    },
+    {
+        "id": "de-fidget-cube",
+        "sellerId": "chii",
+        "shippingFee": 2,
+        "location": "부산 수영 · 택배",
+        "postedLabel": "5일 전"
+    }
+]

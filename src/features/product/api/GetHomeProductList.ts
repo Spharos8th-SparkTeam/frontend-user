@@ -1,7 +1,7 @@
 import { HOME_PRODUCT_LIMIT, SALE_STATUS, type Product } from "../model/Product";
 import { PRODUCT_MOCK_LIST } from "../mocks/ProductMock";
 
-function getViewCount(productId: string): number {
+export function getViewCount(productId: string): number {
     let hash = 0;
 
     for (let index = 0; index < productId.length; index += 1) {

@@ -1,0 +1,121 @@
+import { getViewCount } from "@/features/product/api/GetHomeProductList";
+import { PRODUCT_MOCK_LIST } from "@/features/product/mocks/ProductMock";
+import extraJson from "@/features/product/mocks/productExtras.json";
+import reviewJson from "@/features/product/mocks/reviews.json";
+import sellerJson from "@/features/product/mocks/sellers.json";
+import type { Product } from "@/features/product/model/Product";
+import type { ProductExtra, ProductReview, Seller } from "@/features/product/model/Seller";
+
+const SELLER_LIST = sellerJson as Seller[];
+const EXTRA_LIST = extraJson as ProductExtra[];
+const REVIEW_LIST = reviewJson as ProductReview[];
+
+const sellerById = new Map(SELLER_LIST.map((seller) => [seller.id, seller]));
+const extraByProductId = new Map(EXTRA_LIST.map((extra) => [extra.id, extra]));
+
+export type ProductDetail = {
+    product: Product;
+    seller: Seller;
+    reviews: ProductReview[];
+    reviewCount: number;
+    shippingFee: number;
+    location: string;
+    postedLabel: string;
+    viewCount: number;
+    images: string[];
+};
+
+export type SellerProfile = {
+    seller: Seller;
+    products: Product[];
+    reviews: ProductReview[];
+};
+
+function pickSeller(productId: string): Seller {
+    let hash = 0;
+
+    for (let index = 0; index < productId.length; index += 1) {
+        hash = (hash + productId.charCodeAt(index)) % SELLER_LIST.length;
+    }
+
+    return SELLER_LIST[hash];
+}
+
+function resolveSeller(product: Product): Seller {
+    const extra = extraByProductId.get(product.id);
+    const seller = extra ? sellerById.get(extra.sellerId) : undefined;
+
+    return seller ?? pickSeller(product.id);
+}
+
+function getPostedLabel(product: Product, extra: ProductExtra | undefined): string {
+    if (extra?.postedLabel) {
+        return extra.postedLabel;
+    }
+
+    const newest = PRODUCT_MOCK_LIST.reduce(
+        (maxOrder, item) => Math.max(maxOrder, item.postedOrder),
+        0,
+    );
+    const age = newest - product.postedOrder;
+
+    if (age <= 0) {
+        return "방금 전";
+    }
+
+    if (age < 6) {
+        return `${age}시간 전`;
+    }
+
+    if (age < 12) {
+        return "어제";
+    }
+
+    return `${age}일 전`;
+}
+
+function getSellerReviews(sellerId: string): ProductReview[] {
+    return REVIEW_LIST.filter((review) => review.sellerId === sellerId);
+}
+
+export function getProductDetail(productId: string): ProductDetail | undefined {
+    const product = PRODUCT_MOCK_LIST.find((item) => item.id === productId);
+
+    if (!product) {
+        return undefined;
+    }
+
+    const extra = extraByProductId.get(product.id);
+    const seller = resolveSeller(product);
+    const reviews = getSellerReviews(seller.id);
+
+    return {
+        product,
+        seller,
+        reviews,
+        reviewCount: reviews.length,
+        shippingFee: extra?.shippingFee ?? 3,
+        location: extra?.location ?? `${seller.city} · 택배`,
+        postedLabel: getPostedLabel(product, extra),
+        viewCount: getViewCount(product.id),
+        images: product.imageUrl ? [product.imageUrl] : [],
+    };
+}
+
+export function getSellerProfile(sellerId: string): SellerProfile | undefined {
+    const seller = sellerById.get(sellerId);
+
+    if (!seller) {
+        return undefined;
+    }
+
+    const products = PRODUCT_MOCK_LIST.filter(
+        (product) => resolveSeller(product).id === sellerId,
+    ).sort((left, right) => right.postedOrder - left.postedOrder);
+
+    return {
+        seller,
+        products,
+        reviews: getSellerReviews(sellerId),
+    };
+}
