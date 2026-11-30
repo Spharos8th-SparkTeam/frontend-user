@@ -14,8 +14,14 @@ export type SignupTerm = {
     contentMessage?: string;
 };
 
+export type SignupMember = {
+    email: string;
+    name: string;
+};
+
 export type SignupActionResult =
-    { ok: true; verificationToken?: string } | { ok: false; message: string };
+    | { ok: true; verificationToken?: string; member?: SignupMember }
+    | { ok: false; message: string };
 
 type SignupAgreementInput = {
     termsId: string;
@@ -83,7 +89,7 @@ export async function signupWithEmail(input: {
             return { ok: false, message: "이메일 인증을 완료해 주세요." };
         }
 
-        await requestUserApi("/api/v1/auth/signup", {
+        const body = await requestUserApi("/api/v1/auth/signup", {
             method: "POST",
             body: JSON.stringify({
                 email: input.email.trim(),
@@ -94,7 +100,7 @@ export async function signupWithEmail(input: {
             }),
         });
 
-        return { ok: true };
+        return { ok: true, member: toSignupMember(body, input.email) };
     });
 }
 
@@ -177,6 +183,19 @@ async function readErrorMessage(response: Response): Promise<string | undefined>
     }
 
     return undefined;
+}
+
+function toSignupMember(value: unknown, fallbackEmail: string): SignupMember {
+    const email =
+        isRecord(value) && typeof value.email === "string" && value.email.trim() !== ""
+            ? value.email.trim()
+            : fallbackEmail.trim();
+    const name =
+        isRecord(value) && typeof value.nickname === "string" && value.nickname.trim() !== ""
+            ? value.nickname.trim()
+            : email;
+
+    return { email, name };
 }
 
 function toSignupTerm(value: unknown): SignupTerm {

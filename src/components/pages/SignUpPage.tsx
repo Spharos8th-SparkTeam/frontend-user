@@ -11,6 +11,7 @@ import {
     signupWithEmail,
     type SignupTerm,
 } from "@/features/auth/api/SignUpApi";
+import { useMemberSession } from "@/features/auth/model/MemberSession";
 
 const PASSWORD_HINT = "10~20자, 숫자·대문자·소문자·특수기호(! ~ - * ^) 중 3종류 이상";
 const CODE_HINT = "인증번호는 6자리입니다.";
@@ -58,6 +59,7 @@ function agreementLabel(term: SignupTerm): string {
 
 export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
     const router = useRouter();
+    const { loginWithProfile } = useMemberSession();
     const pending = useRef(false);
     const [email, setEmail] = useState("");
     const [emailHint, setEmailHint] = useState<string>();
@@ -229,6 +231,13 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
             if (!result.ok) {
                 setNotice(result.message);
                 return;
+            }
+
+            // 가입 응답 프로필로 세션을 만든다. JWT 로그인 API는 후속이다.
+            if (result.member) {
+                loginWithProfile(result.member);
+            } else {
+                loginWithProfile({ email: email.trim(), name: email.trim() });
             }
 
             router.push("/");
