@@ -1,0 +1,37 @@
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { ProductDetailPage } from "@/components/pages/ProductDetailPage";
+import { getProductDetail } from "@/features/product/api/GetProductDetail";
+
+type ProductRouteProps = {
+    params: Promise<{ id: string }>;
+};
+
+export async function generateMetadata({ params }: ProductRouteProps): Promise<Metadata> {
+    const { id } = await params;
+    const detail = getProductDetail(id);
+
+    return {
+        title: detail ? `${detail.product.title} · ReSpark` : "상품 상세 · ReSpark",
+    };
+}
+
+export default function Page({ params }: ProductRouteProps) {
+    return (
+        <Suspense>
+            <ProductRoute params={params} />
+        </Suspense>
+    );
+}
+
+async function ProductRoute({ params }: ProductRouteProps) {
+    const { id } = await params;
+    const detail = getProductDetail(id);
+
+    if (!detail) {
+        notFound();
+    }
+
+    return <ProductDetailPage detail={detail} />;
+}
