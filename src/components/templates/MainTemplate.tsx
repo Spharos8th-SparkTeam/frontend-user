@@ -10,12 +10,8 @@ import { CategoryNav } from "@/components/organisms/CategoryNav";
 import { isMemberOnlyPath } from "@/features/auth/model/MemberPath";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 import { searchProductSuggestionList } from "@/features/product/api/GetHomeProductList";
-import {
-    CATEGORY_ALL_SLUG,
-    CATEGORY_LIST,
-    formatUsd,
-    getCategoryHref,
-} from "@/features/product/model/Product";
+import type { ProductCategoryLink } from "@/features/product/api/GetProductApi";
+import { CATEGORY_ALL_SLUG, formatUsd } from "@/features/product/model/Product";
 import { LOCALE_LIST, translate, type LocaleId } from "@/shared/config/Locale";
 
 const PageLocaleContext = createContext<LocaleId>("ko");
@@ -26,6 +22,8 @@ export function usePageLocale(): LocaleId {
 
 type MainTemplateProps = {
     children: ReactNode;
+    categories: ProductCategoryLink[];
+    categoryMessage?: string;
 };
 
 function MemberAccessGate({ children }: { children: ReactNode }) {
@@ -58,7 +56,15 @@ function MemberAccessGate({ children }: { children: ReactNode }) {
     return children;
 }
 
-function CategoryLinks({ label, pathname }: { label: string; pathname?: string }) {
+function CategoryLinks({
+    label,
+    pathname,
+    categories,
+}: {
+    label: string;
+    pathname?: string;
+    categories: ProductCategoryLink[];
+}) {
     return (
         <CategoryNav
             label={label}
@@ -68,23 +74,29 @@ function CategoryLinks({ label, pathname }: { label: string; pathname?: string }
                     label: "전체 상품",
                     current: pathname === `/c/${CATEGORY_ALL_SLUG}`,
                 },
-                ...CATEGORY_LIST.map((category) => {
-                    const href = getCategoryHref(category.label);
-
-                    return { href, label: category.label, current: pathname === href };
-                }),
+                ...categories.map((category) => ({
+                    href: category.href,
+                    label: category.label,
+                    current: pathname === category.href,
+                })),
             ]}
         />
     );
 }
 
-function CurrentCategoryLinks({ label }: { label: string }) {
+function CurrentCategoryLinks({
+    label,
+    categories,
+}: {
+    label: string;
+    categories: ProductCategoryLink[];
+}) {
     const pathname = usePathname();
 
-    return <CategoryLinks label={label} pathname={pathname} />;
+    return <CategoryLinks label={label} pathname={pathname} categories={categories} />;
 }
 
-export function MainTemplate({ children }: MainTemplateProps) {
+export function MainTemplate({ children, categories, categoryMessage }: MainTemplateProps) {
     const router = useRouter();
     const { member, logout } = useMemberSession();
     const [locale, setLocale] = useState<LocaleId>("ko");
@@ -171,11 +183,24 @@ export function MainTemplate({ children }: MainTemplateProps) {
                     }))}
                     onLanguageChange={(value) => setLocale(value as LocaleId)}
                     categoryNav={
-                        <Suspense
-                            fallback={<CategoryLinks label={translate(locale, "categoryNav")} />}
-                        >
-                            <CurrentCategoryLinks label={translate(locale, "categoryNav")} />
-                        </Suspense>
+                        <>
+                            {categoryMessage ? (
+                                <p className="pt-3 text-sm text-[#6F675F]">{categoryMessage}</p>
+                            ) : null}
+                            <Suspense
+                                fallback={
+                                    <CategoryLinks
+                                        label={translate(locale, "categoryNav")}
+                                        categories={categories}
+                                    />
+                                }
+                            >
+                                <CurrentCategoryLinks
+                                    label={translate(locale, "categoryNav")}
+                                    categories={categories}
+                                />
+                            </Suspense>
+                        </>
                     }
                 />
                 <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-16 px-4 pb-20 sm:px-6">
@@ -188,12 +213,10 @@ export function MainTemplate({ children }: MainTemplateProps) {
                     groups={[
                         {
                             title: translate(locale, "categoryNav"),
-                            links: [
-                                ...CATEGORY_LIST.map((category) => ({
-                                    href: getCategoryHref(category.label),
-                                    label: category.label,
-                                })),
-                            ],
+                            links: categories.map((category) => ({
+                                href: category.href,
+                                label: category.label,
+                            })),
                         },
                         {
                             title: translate(locale, "guide"),
