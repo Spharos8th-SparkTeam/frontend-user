@@ -1,6 +1,5 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { AuthBrandPanel } from "@/components/organisms/AuthBrandPanel";
 
 type AuthShellProps = {
     children: ReactNode;
@@ -14,14 +13,13 @@ export function AuthShell({ children }: AuthShellProps) {
                     ReSpark
                 </Link>
                 <Link href="/" className="text-sm font-medium text-[#6F675F] hover:text-[#BA5847]">
-                    마켓으로 돌아가기 ↗
+                    메인으로 돌아가기 ↗
                 </Link>
             </header>
-            <main className="mx-auto grid w-full max-w-6xl flex-1 gap-6 px-5 pb-10 sm:px-8 lg:grid-cols-2 lg:gap-10 lg:pb-14">
-                <div className="hidden lg:block">
-                    <AuthBrandPanel />
+            <main className="mx-auto flex min-h-screen w-full max-w-6xl flex-1 items-center justify-center px-5 pb-10 sm:px-8 lg:pb-14">
+                <div className="flex w-full max-w-md flex-col justify-center">
+                    {children}
                 </div>
-                <div className="flex flex-col justify-center">{children}</div>
             </main>
             <footer className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-5 py-6 text-xs text-[#8A7F74] sm:flex-row sm:items-center sm:justify-between sm:px-8">
                 <p>© ReSpark. All rights reserved.</p>

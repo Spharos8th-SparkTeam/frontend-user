@@ -75,7 +75,7 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
     const [emailHint, setEmailHint] = useState<string>();
     const [sentTo, setSentTo] = useState("");
     const [sentAt, setSentAt] = useState<number>();
-    const [remainMs, setRemainMs] = useState(0);
+    const [clockMs, setClockMs] = useState(0);
     const [code, setCode] = useState("");
     const [codeHint, setCodeHint] = useState(CODE_HINT);
     const [verificationToken, setVerificationToken] = useState("");
@@ -93,21 +93,18 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
 
     useEffect(() => {
         if (sentAt === undefined) {
-            setRemainMs(0);
             return;
         }
 
-        const expiresAt = sentAt + CODE_TTL_MS;
-
-        function tick() {
-            setRemainMs(Math.max(0, expiresAt - Date.now()));
-        }
-
-        tick();
-        const timer = window.setInterval(tick, 1000);
+        const timer = window.setInterval(() => {
+            setClockMs(Date.now());
+        }, 1000);
 
         return () => window.clearInterval(timer);
     }, [sentAt]);
+
+    const remainMs =
+        sentAt === undefined ? 0 : Math.max(0, sentAt + CODE_TTL_MS - (clockMs || sentAt));
 
     function changeEmail(value: string) {
         setEmail(value);
@@ -159,8 +156,10 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
                 return;
             }
 
+            const sentMs = Date.now();
             setSentTo(email.trim());
-            setSentAt(Date.now());
+            setSentAt(sentMs);
+            setClockMs(sentMs);
             setCode("");
             setCodeHint("인증번호를 이메일로 보냈습니다.");
             setStep(2);
