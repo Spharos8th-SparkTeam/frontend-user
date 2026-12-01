@@ -16,6 +16,7 @@ import {
     sendPurchaseRequestMessage,
     translateChatMessage,
     updatePurchasePhase,
+    useChatStoreSnapshot,
 } from "@/features/chat/api/GetChatList";
 import {
     CHAT_MEDIA_MAX,
@@ -41,7 +42,7 @@ export function ChatPage({ roomId }: ChatPageProps) {
 
 function ChatPageSession({ roomId }: ChatPageProps) {
     const router = useRouter();
-    const [storeTick, setStoreTick] = useState(0);
+    const chatStoreSnapshot = useChatStoreSnapshot();
     const [draft, setDraft] = useState("");
     const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
     const [translatedIds, setTranslatedIds] = useState<Set<string>>(new Set());
@@ -54,57 +55,66 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     const freezeTimerRef = useRef<number | null>(null);
 
     useEffect(() => {
+        // 다른 탭의 저장소 변경을 목록·스레드에 바로 반영한다.
+        setMessageOverrides({});
+    }, [chatStoreSnapshot]);
+
+    useEffect(() => {
         if (!roomId || typeof window === "undefined") {
             return;
         }
 
         markChatRoomAsRead(roomId);
-        setStoreTick((value) => value + 1);
-    }, [roomId]);
+    }, [roomId, chatStoreSnapshot]);
+
+    useEffect(() => {
+        return () => {
+            if (freezeTimerRef.current !== null) {
+                window.clearInterval(freezeTimerRef.current);
+                freezeTimerRef.current = null;
+            }
+        };
+    }, []);
 
     const rooms = useMemo(() => {
-        void storeTick;
+        void chatStoreSnapshot;
 
         if (typeof window === "undefined") {
             return [];
         }
 
         return getChatRoomList(roomId);
-    }, [storeTick, roomId]);
+    }, [chatStoreSnapshot, roomId]);
 
     const activeRoom = useMemo(() => {
-        void storeTick;
+        void chatStoreSnapshot;
 
         if (!roomId || typeof window === "undefined") {
             return null;
         }
 
         return getChatRoomById(roomId);
-    }, [roomId, storeTick]);
+    }, [roomId, chatStoreSnapshot]);
 
     const messages = useMemo(() => {
-        void storeTick;
+        void chatStoreSnapshot;
 
         if (!roomId || typeof window === "undefined") {
             return [];
         }
 
         return messageOverrides[roomId] ?? getChatMessages(roomId);
-    }, [roomId, storeTick, messageOverrides]);
+    }, [roomId, chatStoreSnapshot, messageOverrides]);
 
-    const freezeLeftMs = Math.max(0, freezeUntil - (clockTick || freezeUntil));
+    const freezeLeftMs = Math.max(0, freezeUntil - clockTick);
     const freezeMessage =
         freezeLeftMs > 0
             ? `메시지를 너무 빠르게 보내 10초 동안 전송이 멈춰 있어요. (${Math.ceil(freezeLeftMs / 1000)}초)`
             : undefined;
 
-    function refreshStore() {
-        setStoreTick((value) => value + 1);
-    }
-
     function startFreeze(until: number) {
         setFreezeUntil(until);
-        setClockTick(until);
+        setClockTick(Date.now());
 
         if (freezeTimerRef.current !== null) {
             window.clearInterval(freezeTimerRef.current);
@@ -155,7 +165,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     }
 
     function handleSend() {
-        if (!roomId || freezeLeftMs > 0) {
+        if (!roomId || Date.now() < freezeUntil) {
             return;
         }
 
@@ -193,7 +203,6 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             delete next[roomId];
             return next;
         });
-        refreshStore();
     }
 
     function handleToggleTranslate(messageId: string) {
@@ -241,9 +250,13 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             message.purchaseId,
             CHAT_PURCHASE_PHASE.ACCEPTED,
         );
+
+        if (!next) {
+            return;
+        }
+
         setMessageOverrides((prev) => ({ ...prev, [roomId]: next }));
         setNotice("판매를 승인했어요. 구매자에게 결제 요청을 보냈습니다.");
-        refreshStore();
     }
 
     function handleReject(message: ChatMessage) {
@@ -256,9 +269,13 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             message.purchaseId,
             CHAT_PURCHASE_PHASE.REJECTED,
         );
+
+        if (!next) {
+            return;
+        }
+
         setMessageOverrides((prev) => ({ ...prev, [roomId]: next }));
         setNotice("구매 신청을 거절했어요. 상품은 판매중으로 유지됩니다.");
-        refreshStore();
     }
 
     function handlePurchaseRequest() {
@@ -277,7 +294,6 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             return next;
         });
         setNotice("구매신청을 채팅으로 전달했습니다.");
-        refreshStore();
     }
 
     function confirmLeave() {
@@ -291,7 +307,6 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         setDraft("");
         setAttachments([]);
         setTranslatedIds(new Set());
-        refreshStore();
         router.push(getChatHref());
     }
 
@@ -325,7 +340,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             />
             {leaveOpen ? (
                 <ConfirmDialog
-                    message="정말 채팅방을 나가시겠습니까? 대화 내용이 정리됩니다."
+                    message="정말 채팅방에서 나가시겠습니까? 대화 내용이 정리됩니다."
                     cancelLabel="닫기"
                     confirmLabel="나가기"
                     onCancel={() => setLeaveOpen(false)}

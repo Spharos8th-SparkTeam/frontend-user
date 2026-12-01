@@ -16,9 +16,10 @@ import {
 const CHAT_ROOM_LIST = chatRoomsJson as ChatRoom[];
 const CHAT_MESSAGE_MAP = chatMessagesJson as Record<string, ChatMessage[]>;
 
-const LEFT_ROOM_KEY = "respark-chat-left";
-const MESSAGE_OVERRIDE_KEY = "respark-chat-messages";
-const CREATED_ROOM_KEY = "respark-chat-rooms";
+const LEFT_ROOM_KEY_PREFIX = "respark-chat-left";
+const MESSAGE_OVERRIDE_KEY_PREFIX = "respark-chat-messages";
+const CREATED_ROOM_KEY_PREFIX = "respark-chat-rooms";
+const MEMBER_SESSION_KEY = "respark-member";
 const chatListeners = new Set<() => void>();
 
 function emitChatChange() {
@@ -27,12 +28,58 @@ function emitChatChange() {
 
 function subscribeChat(onStoreChange: () => void) {
     chatListeners.add(onStoreChange);
-    window.addEventListener("storage", onStoreChange);
+
+    function onStorage(event: StorageEvent) {
+        if (
+            event.key === MEMBER_SESSION_KEY ||
+            event.key?.startsWith("respark-chat-") ||
+            event.key === null
+        ) {
+            onStoreChange();
+        }
+    }
+
+    window.addEventListener("storage", onStorage);
 
     return () => {
         chatListeners.delete(onStoreChange);
-        window.removeEventListener("storage", onStoreChange);
+        window.removeEventListener("storage", onStorage);
     };
+}
+
+function getChatMemberScope(): string {
+    if (typeof window === "undefined") {
+        return "guest";
+    }
+
+    try {
+        const raw = window.localStorage.getItem(MEMBER_SESSION_KEY);
+        const parsed = raw ? (JSON.parse(raw) as { memberId?: unknown; email?: unknown }) : null;
+
+        if (typeof parsed?.memberId === "string" && parsed.memberId.trim() !== "") {
+            return parsed.memberId.trim();
+        }
+
+        if (typeof parsed?.email === "string" && parsed.email.trim() !== "") {
+            return parsed.email.trim();
+        }
+    } catch {
+        return "guest";
+    }
+
+    return "guest";
+}
+
+function leftRoomKey() {
+    return `${LEFT_ROOM_KEY_PREFIX}:${getChatMemberScope()}`;
+}
+
+function messageOverrideKey() {
+    return `${MESSAGE_OVERRIDE_KEY_PREFIX}:${getChatMemberScope()}`;
+}
+
+function createdRoomKey() {
+    return `${CREATED_ROOM_KEY_PREFIX}:${getChatMemberScope()}`;
 }
 
 export type CreateProductChatRoomInput = {
@@ -52,7 +99,7 @@ function readLeftRoomIds(): Set<string> {
     }
 
     try {
-        const raw = window.localStorage.getItem(LEFT_ROOM_KEY);
+        const raw = window.localStorage.getItem(leftRoomKey());
         const parsed = raw ? (JSON.parse(raw) as unknown) : [];
 
         return new Set(Array.isArray(parsed) ? parsed.filter((id) => typeof id === "string") : []);
@@ -62,7 +109,7 @@ function readLeftRoomIds(): Set<string> {
 }
 
 function saveLeftRoomIds(ids: Set<string>) {
-    window.localStorage.setItem(LEFT_ROOM_KEY, JSON.stringify([...ids]));
+    window.localStorage.setItem(leftRoomKey(), JSON.stringify([...ids]));
     emitChatChange();
 }
 
@@ -72,7 +119,7 @@ function readMessageOverrides(): Record<string, ChatMessage[]> {
     }
 
     try {
-        const raw = window.localStorage.getItem(MESSAGE_OVERRIDE_KEY);
+        const raw = window.localStorage.getItem(messageOverrideKey());
         const parsed = raw ? (JSON.parse(raw) as unknown) : {};
 
         return parsed && typeof parsed === "object" ? (parsed as Record<string, ChatMessage[]>) : {};
@@ -82,7 +129,7 @@ function readMessageOverrides(): Record<string, ChatMessage[]> {
 }
 
 function saveMessageOverrides(overrides: Record<string, ChatMessage[]>) {
-    window.localStorage.setItem(MESSAGE_OVERRIDE_KEY, JSON.stringify(overrides));
+    window.localStorage.setItem(messageOverrideKey(), JSON.stringify(overrides));
     emitChatChange();
 }
 
@@ -92,7 +139,7 @@ function readCreatedRooms(): ChatRoom[] {
     }
 
     try {
-        const raw = window.localStorage.getItem(CREATED_ROOM_KEY);
+        const raw = window.localStorage.getItem(createdRoomKey());
         const parsed = raw ? (JSON.parse(raw) as unknown) : [];
 
         return Array.isArray(parsed) ? (parsed as ChatRoom[]) : [];
@@ -102,7 +149,7 @@ function readCreatedRooms(): ChatRoom[] {
 }
 
 function saveCreatedRooms(rooms: ChatRoom[]) {
-    window.localStorage.setItem(CREATED_ROOM_KEY, JSON.stringify(rooms));
+    window.localStorage.setItem(createdRoomKey(), JSON.stringify(rooms));
     emitChatChange();
 }
 
@@ -189,8 +236,31 @@ export function markChatRoomAsRead(roomId: string) {
     upsertCreatedRoom({ ...room, unreadCount: 0 });
 }
 
+function getChatStoreSnapshot(): string {
+    if (typeof window === "undefined") {
+        return "server";
+    }
+
+    const scope = getChatMemberScope();
+
+    return [
+        scope,
+        window.localStorage.getItem(leftRoomKey()) ?? "",
+        window.localStorage.getItem(messageOverrideKey()) ?? "",
+        window.localStorage.getItem(createdRoomKey()) ?? "",
+    ].join("\u0000");
+}
+
+export function useChatStoreSnapshot(): string {
+    return useSyncExternalStore(subscribeChat, getChatStoreSnapshot, () => "server");
+}
+
 export function useUnreadChatCount(): number {
-    return useSyncExternalStore(subscribeChat, getUnreadChatCount, () => 0);
+    const snapshot = useChatStoreSnapshot();
+
+    void snapshot;
+
+    return getUnreadChatCount();
 }
 
 function isSameSellerRoom(room: ChatRoom, input: CreateProductChatRoomInput): boolean {
@@ -198,15 +268,17 @@ function isSameSellerRoom(room: ChatRoom, input: CreateProductChatRoomInput): bo
         return false;
     }
 
-    if (room.sellerId && input.sellerId && room.sellerId === input.sellerId) {
-        return true;
+    // 양쪽에 판매자 ID가 있으면 ID만으로 판정한다.
+    if (room.sellerId && input.sellerId) {
+        return room.sellerId === input.sellerId;
     }
 
-    if (room.peerHandle && input.sellerHandle && room.peerHandle === input.sellerHandle) {
-        return true;
+    // ID가 없는 목업 데이터만 고유 핸들로 비교한다.
+    if (room.peerHandle && input.sellerHandle) {
+        return room.peerHandle === input.sellerHandle;
     }
 
-    return room.peerName === input.sellerName;
+    return false;
 }
 
 function upsertCreatedRoom(room: ChatRoom) {
@@ -344,8 +416,19 @@ export function updatePurchasePhase(
     roomId: string,
     purchaseId: string,
     phase: ChatPurchasePhase,
-): ChatMessage[] {
-    const messages = getChatMessages(roomId).map((message) => {
+): ChatMessage[] | null {
+    const current = getChatMessages(roomId);
+    const request = current.find(
+        (message) =>
+            message.purchaseId === purchaseId &&
+            message.systemCode === CHAT_SYSTEM_CODE.PURCHASE_REQUEST,
+    );
+
+    if (!request || request.purchasePhase !== CHAT_PURCHASE_PHASE.AWAITING_ACCEPT) {
+        return null;
+    }
+
+    const messages = current.map((message) => {
         if (message.purchaseId !== purchaseId) {
             return message;
         }
