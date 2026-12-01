@@ -1,5 +1,5 @@
 // 요구사항 정의서의 회원 전용 화면 중 헤더와 상품 등록이 쓰는 경로
-const MEMBER_ONLY_PREFIXES = ["/sell", "/chat", "/mypage"] as const;
+const MEMBER_ONLY_PREFIXES = ["/sell", "/chat", "/mypage", "/orders"] as const;
 
 // 마이페이지 첫 화면은 비회원에게 로그인·회원가입 버튼을 보여 주므로 막지 않는다.
 const MEMBER_OPEN_PATHS = ["/mypage"] as const;

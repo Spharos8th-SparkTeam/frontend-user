@@ -4,11 +4,12 @@ type SortTabsProps = {
     value: string;
     options: ChipOption[];
     onChange: (value: string) => void;
+    ariaLabel?: string;
 };
 
-export function SortTabs({ value, options, onChange }: SortTabsProps) {
+export function SortTabs({ value, options, onChange, ariaLabel = "정렬" }: SortTabsProps) {
     return (
-        <div className="flex flex-wrap items-center gap-3" role="radiogroup" aria-label="정렬">
+        <div className="flex flex-wrap items-center gap-3" role="radiogroup" aria-label={ariaLabel}>
             {options.map((option) => {
                 const selected = option.value === value;
 
