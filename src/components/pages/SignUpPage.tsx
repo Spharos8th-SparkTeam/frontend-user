@@ -1,19 +1,29 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { SocialProvider } from "@/components/molecules/SocialAuthGroup";
 import type { SignUpAgreement } from "@/components/organisms/SignUpForm";
 import { SignUpTemplate } from "@/components/templates/SignUpTemplate";
+import {
+    confirmSignupCode,
+    sendSignupCode,
+    signupWithEmail,
+    type SignupTerm,
+} from "@/features/auth/api/SignUpApi";
 
-const TEST_CODE = "5825";
 const PASSWORD_HINT = "10~20자, 숫자·대문자·소문자·특수기호(! ~ - * ^) 중 3종류 이상";
-const CODE_HINT = "인증번호는 4~6자리입니다.";
+const CODE_HINT = "인증번호는 6자리입니다.";
 const SOCIAL_NAME: Record<SocialProvider, string> = {
     line: "LINE",
     google: "Google",
     x: "X",
     apple: "Apple",
+};
+
+type SignUpPageProps = {
+    terms: SignupTerm[];
+    termsMessage?: string;
 };
 
 function emailError(email: string): string | undefined {
@@ -42,22 +52,24 @@ function passwordError(password: string): string | undefined {
     return undefined;
 }
 
-export function SignUpPage() {
+function agreementLabel(term: SignupTerm): string {
+    return `${term.required ? "[필수]" : "[선택]"} ${term.title}`;
+}
+
+export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
     const router = useRouter();
+    const pending = useRef(false);
     const [email, setEmail] = useState("");
     const [emailHint, setEmailHint] = useState<string>();
     const [sentTo, setSentTo] = useState("");
     const [code, setCode] = useState("");
     const [codeHint, setCodeHint] = useState(CODE_HINT);
-    const [verifiedEmail, setVerifiedEmail] = useState("");
+    const [verificationToken, setVerificationToken] = useState("");
     const [password, setPassword] = useState("");
     const [passwordHint, setPasswordHint] = useState(PASSWORD_HINT);
     const [passwordConfirm, setPasswordConfirm] = useState("");
     const [passwordConfirmHint, setPasswordConfirmHint] = useState<string>();
-    const [terms, setTerms] = useState(false);
-    const [privacy, setPrivacy] = useState(false);
-    const [age, setAge] = useState(false);
-    const [marketing, setMarketing] = useState(false);
+    const [agreed, setAgreed] = useState<Record<string, boolean>>({});
     const [notice, setNotice] = useState<string>();
     const [socialId, setSocialId] = useState<SocialProvider>();
     const [socialError, setSocialError] = useState(false);
@@ -66,11 +78,16 @@ export function SignUpPage() {
     function changeEmail(value: string) {
         setEmail(value);
         setEmailHint(undefined);
-        setVerifiedEmail("");
+        setVerificationToken("");
         setNotice(undefined);
     }
 
-    function sendCode() {
+    function changeAgreement(termsId: string, checked: boolean) {
+        setAgreed((current) => ({ ...current, [termsId]: checked }));
+        setNotice(undefined);
+    }
+
+    async function sendCode() {
         const message = emailError(email);
 
         if (message) {
@@ -78,38 +95,68 @@ export function SignUpPage() {
             return;
         }
 
+        if (pending.current) {
+            return;
+        }
+
+        pending.current = true;
         setEmailHint(undefined);
-        setSentTo(email);
-        setVerifiedEmail("");
-        setCodeHint(`인증번호가 발송되었습니다. (테스트 번호: ${TEST_CODE})`);
+        setVerificationToken("");
         setNotice(undefined);
+
+        try {
+            const result = await sendSignupCode(email);
+
+            if (!result.ok) {
+                setSentTo("");
+                setCodeHint(result.message);
+                return;
+            }
+
+            setSentTo(email.trim());
+            setCodeHint("인증번호를 이메일로 보냈습니다.");
+        } finally {
+            pending.current = false;
+        }
     }
 
-    function confirmCode() {
-        if (sentTo !== email) {
-            setVerifiedEmail("");
+    async function confirmCode() {
+        if (sentTo !== email.trim()) {
+            setVerificationToken("");
             setCodeHint("인증번호를 먼저 발송해 주세요.");
             return;
         }
 
-        if (!/^\d{4,6}$/.test(code)) {
-            setVerifiedEmail("");
-            setCodeHint("인증번호는 4~6자리 숫자로 입력해 주세요.");
+        if (!/^\d{6}$/.test(code)) {
+            setVerificationToken("");
+            setCodeHint("인증번호는 6자리 숫자로 입력해 주세요.");
             return;
         }
 
-        if (code !== TEST_CODE) {
-            setVerifiedEmail("");
-            setCodeHint("인증번호가 올바르지 않습니다.");
+        if (pending.current) {
             return;
         }
 
-        setVerifiedEmail(email);
-        setCodeHint("인증 완료");
+        pending.current = true;
         setNotice(undefined);
+
+        try {
+            const result = await confirmSignupCode(email, code);
+
+            if (!result.ok || !result.verificationToken) {
+                setVerificationToken("");
+                setCodeHint(result.ok ? "이메일 인증 응답에 증표가 없습니다." : result.message);
+                return;
+            }
+
+            setVerificationToken(result.verificationToken);
+            setCodeHint("인증 완료");
+        } finally {
+            pending.current = false;
+        }
     }
 
-    function submit() {
+    async function submit() {
         const nextEmailError = emailError(email);
 
         if (nextEmailError) {
@@ -120,7 +167,7 @@ export function SignUpPage() {
 
         setEmailHint(undefined);
 
-        if (verifiedEmail !== email) {
+        if (verificationToken === "" || sentTo !== email.trim()) {
             setNotice("이메일 인증을 완료해 주세요.");
             return;
         }
@@ -149,17 +196,56 @@ export function SignUpPage() {
 
         setPasswordConfirmHint(undefined);
 
-        if (!terms || !privacy || !age) {
+        if (termsMessage || terms.length === 0) {
+            setNotice(termsMessage ?? "시행 중인 약관이 없습니다.");
+            return;
+        }
+
+        const requiredTerms = terms.filter((term) => term.required);
+
+        if (requiredTerms.some((term) => agreed[term.termsId] !== true)) {
             setNotice("필수 약관에 동의해 주세요.");
             return;
         }
 
+        if (pending.current) {
+            return;
+        }
+
+        pending.current = true;
         setNotice(undefined);
-        router.push("/");
+
+        try {
+            const result = await signupWithEmail({
+                email,
+                password,
+                verificationToken,
+                agreements: terms.map((term) => ({
+                    termsId: term.termsId,
+                    agreed: agreed[term.termsId] === true,
+                })),
+            });
+
+            if (!result.ok) {
+                setNotice(result.message);
+                return;
+            }
+
+            router.push("/");
+        } finally {
+            pending.current = false;
+        }
     }
 
     function submitSocial() {
-        if (!terms || !privacy || !age) {
+        if (termsMessage || terms.length === 0) {
+            setSocialError(true);
+            return;
+        }
+
+        const requiredTerms = terms.filter((term) => term.required);
+
+        if (requiredTerms.some((term) => agreed[term.termsId] !== true)) {
             setSocialError(true);
             return;
         }
@@ -169,39 +255,23 @@ export function SignUpPage() {
         router.push("/");
     }
 
-    const agreements: SignUpAgreement[] = [
-        {
-            id: "terms",
-            label: "[필수] 서비스 이용약관 동의",
-            checked: terms,
-            viewLabel: "보기",
-            onChange: setTerms,
-            onView: () => setPreviewId("terms"),
-        },
-        {
-            id: "privacy",
-            label: "[필수] 개인정보 수집 및 이용 동의",
-            checked: privacy,
-            viewLabel: "보기",
-            onChange: setPrivacy,
-            onView: () => setPreviewId("privacy"),
-        },
-        {
-            id: "age",
-            label: "[필수] 만 14세 이상입니다",
-            checked: age,
-            onChange: setAge,
-        },
-        {
-            id: "marketing",
-            label: "[선택] 마케팅 정보 수신 동의",
-            checked: marketing,
-            onChange: setMarketing,
-        },
-    ];
-    const requiredAgreements = agreements.filter((agreement) => agreement.id !== "marketing");
+    const agreements: SignUpAgreement[] = terms.map((term) => ({
+        id: term.termsId,
+        label: agreementLabel(term),
+        checked: agreed[term.termsId] === true,
+        viewLabel: "보기",
+        onChange: (checked) => changeAgreement(term.termsId, checked),
+        onView: () => setPreviewId(term.termsId),
+    }));
+    const requiredAgreements = agreements.filter((agreement) => {
+        const term = terms.find((item) => item.termsId === agreement.id);
+
+        return term?.required === true;
+    });
     const preview = agreements.find((agreement) => agreement.id === previewId);
+    const previewTerm = terms.find((term) => term.termsId === previewId);
     const socialName = socialId ? SOCIAL_NAME[socialId] : "";
+    const shownNotice = notice ?? termsMessage;
 
     return (
         <SignUpTemplate
@@ -216,17 +286,21 @@ export function SignUpPage() {
                 emailHint,
                 sendCodeLabel: "인증번호 발송",
                 onEmailChange: changeEmail,
-                onSendCode: sendCode,
+                onSendCode: () => {
+                    void sendCode();
+                },
                 codeLabel: "인증번호",
                 code,
-                codePlaceholder: "4~6자리",
+                codePlaceholder: "6자리",
                 codeHint,
                 confirmCodeLabel: "인증 확인",
                 onCodeChange: (value) => {
                     setCode(value);
-                    setVerifiedEmail("");
+                    setVerificationToken("");
                 },
-                onConfirmCode: confirmCode,
+                onConfirmCode: () => {
+                    void confirmCode();
+                },
                 passwordLabel: "비밀번호",
                 password,
                 passwordPlaceholder: "10~20자",
@@ -246,9 +320,11 @@ export function SignUpPage() {
                     setNotice(undefined);
                 },
                 agreements,
-                notice,
+                notice: shownNotice,
                 submitLabel: "완료",
-                onSubmit: submit,
+                onSubmit: () => {
+                    void submit();
+                },
                 accountLabel: "이미 계정이 있으신가요?",
                 loginHref: "/login",
                 loginLabel: "로그인",
@@ -268,10 +344,10 @@ export function SignUpPage() {
             socialTerms={{
                 open: Boolean(socialId) || Boolean(preview),
                 title: preview ? preview.label : "소셜 회원가입 약관 동의",
-                description: preview
-                    ? "확인한 뒤 가입 화면에서 동의할 수 있어요."
+                description: previewTerm
+                    ? `${previewTerm.versionLabel}${previewTerm.contentUrl ? ` · ${previewTerm.contentUrl}` : ""}`
                     : socialError
-                      ? "필수 약관에 동의해 주세요."
+                      ? (termsMessage ?? "필수 약관에 동의해 주세요.")
                       : `${socialName} 계정으로 가입하려면 필수 약관에 동의해 주세요. 동의하기 전에는 계정이 만들어지지 않습니다.`,
                 agreements: preview ? [preview] : requiredAgreements,
                 submitLabel: preview ? "확인" : "동의하고 가입하기",
