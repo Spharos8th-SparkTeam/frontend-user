@@ -1,3 +1,6 @@
+// 로그인한 회원의 상점을 가리키는 목 판매자 ID
+export const MY_SELLER_ID = "me";
+
 export type Seller = {
     id: string;
     name: string;
