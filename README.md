@@ -91,6 +91,8 @@ npm run dev
 
 개발 서버 주소는 `http://localhost:3000`입니다.
 
+로컬 목업 로그인 테스트 계정은 `src/features/auth/model/TestAccount.ts`에 있습니다. 로그인 화면의 테스트 계정 버튼으로도 같은 계정에 들어갈 수 있습니다. 비밀번호는 README에 적지 않습니다.
+
 상품 서비스 주소는 `.env`의 `PRODUCT_API_URL`, 회원 서비스 주소는 `USER_API_URL`입니다. `.env.example`을 복사해 로컬 값을 넣습니다. 두 값은 서버에서만 읽고, 브라우저 번들에 넣지 않습니다.
 
 ```
