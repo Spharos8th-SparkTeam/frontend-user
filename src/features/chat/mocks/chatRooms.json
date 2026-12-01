@@ -1,0 +1,47 @@
+[
+    {
+        "id": "room-hinata",
+        "productId": "hq-hinata-nendo",
+        "productTitle": "하이큐!! 히나타 쇼요 넨도로이드",
+        "productImageUrl": "https://images.goodsmile.info/cgm/images/product/20140929/4644/30706/large/dfcccc79f269b2f3ec5f58a60226a2ef.jpg",
+        "productPrice": 92,
+        "productStatus": "판매중",
+        "sellerId": "slab",
+        "peerName": "카드서랍",
+        "peerHandle": "@slab.drawer",
+        "myRole": "buyer",
+        "lastMessage": "배송은 등기로 보내 드릴게요.",
+        "lastMessageAt": "2026.11.30 14:22",
+        "unreadCount": 2
+    },
+    {
+        "id": "room-pokemon",
+        "productId": "pk-151-box",
+        "productTitle": "포켓몬 카드 151 확장팩 박스 일본판 미개봉",
+        "productImageUrl": "https://assets.tcgdex.net/en/base/base1/4/high.webp",
+        "productPrice": 95,
+        "productStatus": "예약중",
+        "sellerId": "me",
+        "peerName": "레고창고",
+        "peerHandle": "@legostore",
+        "myRole": "seller",
+        "lastMessage": "하이큐!! 히나타 쇼요 넨도로이드 · $92 구매를 신청합니다. 판매 승인을 부탁드려요.",
+        "lastMessageAt": "2026.11.30 11:05",
+        "unreadCount": 1
+    },
+    {
+        "id": "room-lego",
+        "productId": "lg-falcon",
+        "productTitle": "레고 스타워즈 밀레니엄 팔콘 75192 미개봉",
+        "productImageUrl": "https://images.brickset.com/sets/images/75192-1.jpg",
+        "productPrice": 780,
+        "productStatus": "판매중",
+        "sellerId": "chii",
+        "peerName": "피규어골목",
+        "peerHandle": "@figurealley",
+        "myRole": "buyer",
+        "lastMessage": "판매자가 구매를 승인했어요. 결제를 진행해 주세요.",
+        "lastMessageAt": "2026.11.29 19:40",
+        "unreadCount": 0
+    }
+]

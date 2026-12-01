@@ -14,6 +14,11 @@ import { ProductManageSection } from "@/components/organisms/ProductManageSectio
 import type { ProductDetail } from "@/features/product/api/GetProductDetail";
 import { getVisibleLikeCount } from "@/features/product/api/GetHomeProductList";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
+import {
+    openOrCreateProductChatRoom,
+    sendPurchaseRequestMessage,
+} from "@/features/chat/api/GetChatList";
+import { getChatHref } from "@/features/chat/model/Chat";
 import { toggleProductWish, useWishedIds } from "@/features/product/model/WishList";
 import { SALE_STATUS, formatUsd, type SaleStatus } from "@/features/product/model/Product";
 import { MY_SELLER_ID, type ProductReview } from "@/features/product/model/Seller";
@@ -160,9 +165,21 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                             <Button
                                 variant="secondary"
                                 onClick={() =>
-                                    requireMember(() =>
-                                        setActionMessage("판매자에게 1:1 채팅을 보냈습니다."),
-                                    )
+                                    requireMember(() => {
+                                        const room = openOrCreateProductChatRoom({
+                                            productId: product.id,
+                                            productTitle: product.title,
+                                            productImageUrl: product.imageUrl,
+                                            productPrice: product.price,
+                                            productStatus: STATUS_LABEL[product.saleStatus],
+                                            sellerId: seller.id,
+                                            sellerName: seller.name,
+                                            sellerHandle: seller.handle,
+                                        });
+
+                                        setActionMessage("해당 상품 채팅방으로 이동합니다.");
+                                        router.push(getChatHref(room.id));
+                                    })
                                 }
                             >
                                 1:1 채팅
@@ -170,9 +187,29 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                             {sold ? null : (
                                 <Button
                                     onClick={() =>
-                                        requireMember(() =>
-                                            setActionMessage("구매신청을 채팅으로 전달했습니다."),
-                                        )
+                                        requireMember(() => {
+                                            const room = openOrCreateProductChatRoom({
+                                                productId: product.id,
+                                                productTitle: product.title,
+                                                productImageUrl: product.imageUrl,
+                                                productPrice: product.price,
+                                                productStatus: STATUS_LABEL[product.saleStatus],
+                                                sellerId: seller.id,
+                                                sellerName: seller.name,
+                                                sellerHandle: seller.handle,
+                                            });
+
+                                            sendPurchaseRequestMessage(room.id, {
+                                                productId: product.id,
+                                                productTitle: product.title,
+                                                productPrice: product.price,
+                                            });
+
+                                            setActionMessage(
+                                                "구매신청을 채팅으로 전달했습니다.",
+                                            );
+                                            router.push(getChatHref(room.id));
+                                        })
                                     }
                                 >
                                     구매신청하기
