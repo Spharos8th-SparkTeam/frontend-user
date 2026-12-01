@@ -1,0 +1,97 @@
+export const CHAT_SYSTEM_CODE = {
+    PURCHASE_REQUEST: "PURCHASE_REQUEST",
+    PAYMENT_REQUEST: "PAYMENT_REQUEST",
+    PURCHASE_REJECTED: "PURCHASE_REJECTED",
+} as const;
+
+export type ChatSystemCode = (typeof CHAT_SYSTEM_CODE)[keyof typeof CHAT_SYSTEM_CODE];
+
+export const CHAT_PURCHASE_PHASE = {
+    AWAITING_ACCEPT: "AWAITING_ACCEPT",
+    ACCEPTED: "ACCEPTED",
+    REJECTED: "REJECTED",
+    PAID: "PAID",
+} as const;
+
+export type ChatPurchasePhase = (typeof CHAT_PURCHASE_PHASE)[keyof typeof CHAT_PURCHASE_PHASE];
+
+export const CHAT_ROLE = {
+    BUYER: "buyer",
+    SELLER: "seller",
+} as const;
+
+export type ChatRole = (typeof CHAT_ROLE)[keyof typeof CHAT_ROLE];
+
+export type ChatAttachment = {
+    id: string;
+    name: string;
+    kind: "image" | "video";
+};
+
+export type ChatMessage = {
+    id: string;
+    roomId: string;
+    sender: "me" | "peer" | "system";
+    content: string;
+    createdAt: string;
+    translatedContent?: string;
+    attachments?: ChatAttachment[];
+    systemCode?: ChatSystemCode;
+    purchaseId?: string;
+    purchasePhase?: ChatPurchasePhase;
+};
+
+export type ChatRoom = {
+    id: string;
+    productId: string;
+    productTitle: string;
+    productImageUrl: string;
+    productPrice: number;
+    productStatus: string;
+    sellerId: string;
+    peerName: string;
+    peerHandle: string;
+    myRole: ChatRole;
+    lastMessage: string;
+    lastMessageAt: string;
+    unreadCount: number;
+};
+
+export const CHAT_MEDIA_ACCEPT = ".png,.jpg,.jpeg,.mp4,.mov";
+export const CHAT_MEDIA_MAX = 10;
+export const CHAT_RATE_LIMIT_COUNT = 5;
+export const CHAT_RATE_LIMIT_WINDOW_MS = 1_000;
+export const CHAT_RATE_LIMIT_FREEZE_MS = 10_000;
+
+export function isAllowedChatMedia(file: File): boolean {
+    const name = file.name.toLowerCase();
+    return (
+        name.endsWith(".png") ||
+        name.endsWith(".jpg") ||
+        name.endsWith(".jpeg") ||
+        name.endsWith(".mp4") ||
+        name.endsWith(".mov")
+    );
+}
+
+export function toChatAttachmentKind(file: File): ChatAttachment["kind"] {
+    const name = file.name.toLowerCase();
+
+    if (name.endsWith(".mp4") || name.endsWith(".mov")) {
+        return "video";
+    }
+
+    return "image";
+}
+
+export function getChatHref(roomId?: string): string {
+    return roomId ? `/chat/${roomId}` : "/chat";
+}
+
+export function canShowPurchaseActions(message: ChatMessage, myRole: ChatRole): boolean {
+    return (
+        myRole === CHAT_ROLE.SELLER &&
+        message.systemCode === CHAT_SYSTEM_CODE.PURCHASE_REQUEST &&
+        message.purchasePhase === CHAT_PURCHASE_PHASE.AWAITING_ACCEPT
+    );
+}

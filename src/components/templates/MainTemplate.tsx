@@ -9,6 +9,7 @@ import type { HeaderAccountActions } from "@/components/organisms/HeaderMain";
 import { CategoryNav } from "@/components/organisms/CategoryNav";
 import { isMemberOnlyPath } from "@/features/auth/model/MemberPath";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
+import { useUnreadChatCount } from "@/features/chat/api/GetChatList";
 import { searchProductSuggestionList } from "@/features/product/api/GetHomeProductList";
 import type { ProductCategoryLink } from "@/features/product/api/GetProductApi";
 import { CATEGORY_ALL_SLUG, formatUsd } from "@/features/product/model/Product";
@@ -99,6 +100,7 @@ function CurrentCategoryLinks({
 export function MainTemplate({ children, categories, categoryMessage }: MainTemplateProps) {
     const router = useRouter();
     const { member, logout } = useMemberSession();
+    const unreadChatCount = useUnreadChatCount();
     const [locale, setLocale] = useState<LocaleId>("ko");
     const [query, setQuery] = useState("");
     const [suggestionsOpen, setSuggestionsOpen] = useState(false);
@@ -137,7 +139,7 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
               notificationCount: 3,
               notificationHref: "/mypage/notifications",
               chatLabel: translate(locale, "chat"),
-              chatCount: 7,
+              chatCount: unreadChatCount,
               chatHref: "/chat",
               userName: member.name,
               onUserMenuClick: () => router.push("/mypage"),
