@@ -22,6 +22,17 @@ export type TradePhase =
     | "CANCEL_REQUESTED"
     | "CANCELED";
 
+const PAYMENT_STATUS_LABEL: Record<string, string> = {
+    PAID: "결제 완료",
+    PENDING: "결제 대기",
+    AWAITING: "결제 대기",
+    AWAITING_PAYMENT: "결제 대기",
+    FAILED: "결제 실패",
+    CANCELED: "결제 취소",
+    CANCELLED: "결제 취소",
+    REFUNDED: "환불 완료",
+};
+
 function readTradeApiUrl(): string {
     const url = process.env.TRADE_API_URL?.trim().replace(/\/$/, "");
 
@@ -30,6 +41,17 @@ function readTradeApiUrl(): string {
     }
 
     return url;
+}
+
+// Gateway 연동 전: 브라우저가 넘긴 UUID를 쓰지 않고 서버 환경변수만 조회 주체로 쓴다.
+function readTradeMemberUuid(): string {
+    const memberId = process.env.TRADE_MEMBER_UUID?.trim();
+
+    if (!memberId) {
+        throw new Error("TRADE_MEMBER_UUID가 없습니다. 서버 환경변수에 조회 회원 UUID를 설정해 주세요.");
+    }
+
+    return memberId;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -56,6 +78,14 @@ function readString(value: unknown): string | undefined {
     return typeof value === "string" ? value : undefined;
 }
 
+function toPaymentStatusLabel(value: string | undefined): string | undefined {
+    if (!value) {
+        return undefined;
+    }
+
+    return PAYMENT_STATUS_LABEL[value] ?? value;
+}
+
 async function readErrorMessage(response: Response): Promise<string | undefined> {
     try {
         const body: unknown = await response.json();
@@ -70,7 +100,8 @@ async function readErrorMessage(response: Response): Promise<string | undefined>
     return undefined;
 }
 
-async function requestTradeApi(path: string, memberId: string): Promise<unknown> {
+async function requestTradeApi(path: string): Promise<unknown> {
+    const memberId = readTradeMemberUuid();
     let response: Response;
 
     try {
@@ -94,13 +125,18 @@ async function requestTradeApi(path: string, memberId: string): Promise<unknown>
     return response.json() as Promise<unknown>;
 }
 
-function mapTradePhaseToStatus(phase: TradePhase, tab: OrderTab): TradeStatus {
+function mapTradePhaseToStatus(phase: TradePhase): TradeStatus {
     if (phase === "CANCELED") {
         return TRADE_STATUS.CANCELLED;
     }
 
+    if (phase === "CANCEL_REQUESTED") {
+        return TRADE_STATUS.CANCEL_REQUESTED;
+    }
+
     if (phase === "CONFIRMED") {
-        return tab === ORDER_TAB.SALE ? TRADE_STATUS.SETTLED : TRADE_STATUS.CONFIRMED;
+        // 정산 API 연동 전에는 구매 확정까지만 표시한다. SETTLED는 정산 데이터가 있을 때 쓴다.
+        return TRADE_STATUS.CONFIRMED;
     }
 
     if (phase === "DELIVERED") {
@@ -111,7 +147,7 @@ function mapTradePhaseToStatus(phase: TradePhase, tab: OrderTab): TradeStatus {
         return TRADE_STATUS.SHIPPING;
     }
 
-    // REQUESTED, AWAITING_PAYMENT, PAID, CANCEL_REQUESTED 등
+    // REQUESTED, AWAITING_PAYMENT, PAID 등
     return TRADE_STATUS.IN_PROGRESS;
 }
 
@@ -205,7 +241,7 @@ function parseSummary(value: unknown, tab: OrderTab): Order {
     return {
         id: tradeId,
         tab,
-        status: mapTradePhaseToStatus(phase, tab),
+        status: mapTradePhaseToStatus(phase),
         phase,
         orderedAt: formatDate(createdAt),
         productId,
@@ -214,7 +250,6 @@ function parseSummary(value: unknown, tab: OrderTab): Order {
         productDescription: "",
         quantity: 1,
         price,
-        paymentMethod: "-",
         shippingAddress: "-",
         customsCode: "-",
         shippingFee: 0,
@@ -258,14 +293,28 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
     const buyerNickname = readString(value.buyerNickname) ?? "구매자";
     const paidAtRaw = readString(value.paidAt);
     const paidAt = formatDateTime(paidAtRaw ?? null);
-    const confirmedAt = formatDateTime(readString(value.confirmedAt) ?? null);
+    const paymentMethod = readString(value.paymentMethod);
+    const paymentStatus = toPaymentStatusLabel(readString(value.paymentStatus));
+    const settlementAmount = readNumber(value.settlementAmount);
+    const settlementStatus = readString(value.settlementStatus);
+    const settlementCompletedAt = formatDateTime(readString(value.settlementCompletedAt) ?? null);
 
     if (!tradeId || !productId || !productTitle || price === undefined || !phase) {
         throw new Error("거래 상세 응답에 필수 값이 없습니다.");
     }
 
     const tab = resolveDetailTab(preferredTab, memberId, buyerId, sellerId);
-    const status = mapTradePhaseToStatus(phase, tab);
+    let status = mapTradePhaseToStatus(phase);
+
+    // 정산 결과가 응답에 있을 때만 정산 완료로 올린다.
+    if (
+        tab === ORDER_TAB.SALE &&
+        phase === "CONFIRMED" &&
+        (settlementAmount !== undefined || Boolean(settlementStatus) || Boolean(settlementCompletedAt))
+    ) {
+        status = TRADE_STATUS.SETTLED;
+    }
+
     const shippingAddress = buildAddress(
         readString(value.buyerAddressLine) ?? null,
         readString(value.buyerAddressDetail) ?? null,
@@ -284,20 +333,15 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
         productDescription: "",
         quantity: 1,
         price,
-        paymentMethod: readString(value.paymentStatus) ?? "-",
+        paymentMethod,
+        paymentStatus,
         paidAt,
         shippingAddress,
         customsCode: "-",
         shippingFee: deliveryFee,
-        settlementAmount: tab === ORDER_TAB.SALE ? price : undefined,
-        settlementStatus:
-            tab === ORDER_TAB.SALE
-                ? status === TRADE_STATUS.SETTLED
-                    ? "정산 완료"
-                    : "정산대기"
-                : undefined,
-        settlementCompletedAt:
-            tab === ORDER_TAB.SALE && status === TRADE_STATUS.SETTLED ? confirmedAt : undefined,
+        settlementAmount,
+        settlementStatus,
+        settlementCompletedAt,
         counterparty:
             tab === ORDER_TAB.BUY
                 ? toParty(sellerId, sellerNickname)
@@ -319,8 +363,8 @@ function parseSummaryList(body: unknown[], tab: OrderTab): Order[] {
     return orders;
 }
 
-export async function fetchPurchaseTradeList(memberId: string): Promise<Order[]> {
-    const body = await requestTradeApi("/api/v1/orders", memberId);
+export async function fetchPurchaseTradeList(): Promise<Order[]> {
+    const body = await requestTradeApi("/api/v1/orders");
 
     if (!Array.isArray(body)) {
         throw new Error("구매 내역 응답 형식이 다릅니다.");
@@ -329,8 +373,8 @@ export async function fetchPurchaseTradeList(memberId: string): Promise<Order[]>
     return parseSummaryList(body, ORDER_TAB.BUY);
 }
 
-export async function fetchSellTradeList(memberId: string): Promise<Order[]> {
-    const body = await requestTradeApi("/api/v1/orders/sell", memberId);
+export async function fetchSellTradeList(): Promise<Order[]> {
+    const body = await requestTradeApi("/api/v1/orders/sell");
 
     if (!Array.isArray(body)) {
         throw new Error("판매 내역 응답 형식이 다릅니다.");
@@ -339,12 +383,9 @@ export async function fetchSellTradeList(memberId: string): Promise<Order[]> {
     return parseSummaryList(body, ORDER_TAB.SALE);
 }
 
-export async function fetchTradeDetail(
-    tradeId: string,
-    memberId: string,
-    tab: OrderTab,
-): Promise<Order> {
-    const body = await requestTradeApi(`/api/v1/orders/${tradeId}`, memberId);
+export async function fetchTradeDetail(tradeId: string, tab: OrderTab): Promise<Order> {
+    const memberId = readTradeMemberUuid();
+    const body = await requestTradeApi(`/api/v1/orders/${tradeId}`);
 
     return parseDetail(body, tab, memberId);
 }

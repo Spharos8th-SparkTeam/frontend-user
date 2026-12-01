@@ -50,11 +50,11 @@ export function OrdersPage({ tab, filter }: OrdersPageProps) {
         let cancelled = false;
 
         async function loadOrders() {
-            if (!member?.memberId) {
+            if (!member) {
                 setItems([]);
                 setTotal(0);
                 setHasMore(false);
-                setLoadError("거래 조회에 필요한 회원 UUID가 없습니다. 테스트 계정으로 다시 로그인해 주세요.");
+                setLoadError("로그인이 필요합니다.");
                 setLoading(false);
                 return;
             }
@@ -63,7 +63,7 @@ export function OrdersPage({ tab, filter }: OrdersPageProps) {
             setLoadError("");
 
             try {
-                const result = await getOrderPage(tab, filter, page, member.memberId);
+                const result = await getOrderPage(tab, filter, page);
 
                 if (cancelled) {
                     return;
@@ -97,7 +97,7 @@ export function OrdersPage({ tab, filter }: OrdersPageProps) {
         return () => {
             cancelled = true;
         };
-    }, [tab, filter, page, member?.memberId]);
+    }, [tab, filter, page, member]);
 
     const description =
         tab === ORDER_TAB.BUY

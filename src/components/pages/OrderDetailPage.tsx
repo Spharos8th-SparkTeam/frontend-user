@@ -45,11 +45,9 @@ export function OrderDetailPage({
         let cancelled = false;
 
         async function loadDetail() {
-            if (!member?.memberId) {
+            if (!member) {
                 setOrder(null);
-                setLoadError(
-                    "거래 조회에 필요한 회원 UUID가 없습니다. 테스트 계정으로 다시 로그인해 주세요.",
-                );
+                setLoadError("로그인이 필요합니다.");
                 setLoading(false);
                 return;
             }
@@ -58,7 +56,7 @@ export function OrderDetailPage({
             setLoadError("");
 
             try {
-                const detail = await getOrderById(orderId, member.memberId, tab);
+                const detail = await getOrderById(orderId, tab);
 
                 if (cancelled) {
                     return;
@@ -94,7 +92,7 @@ export function OrderDetailPage({
         return () => {
             cancelled = true;
         };
-    }, [orderId, tab, member?.memberId]);
+    }, [orderId, tab, member]);
 
     if (loading) {
         return (

@@ -93,19 +93,20 @@ npm run dev
 
 로컬 목업 로그인 테스트 계정은 `src/features/auth/model/TestAccount.ts`에 있습니다. 로그인 화면의 테스트 계정 버튼으로도 같은 계정에 들어갈 수 있습니다. 비밀번호는 README에 적지 않습니다.
 
-상품 서비스 주소는 `.env`의 `PRODUCT_API_URL`, 회원 서비스는 `USER_API_URL`, 구매/배송 서비스는 `TRADE_API_URL`입니다. `.env.example`을 복사해 로컬 값을 넣습니다. 세 값은 서버에서만 읽고, 브라우저 번들에 넣지 않습니다.
+상품 서비스 주소는 `.env`의 `PRODUCT_API_URL`, 회원 서비스는 `USER_API_URL`, 구매/배송 서비스는 `TRADE_API_URL`입니다. Gateway 연동 전 거래 조회 주체는 `TRADE_MEMBER_UUID`로 서버에서만 고정합니다. `.env.example`을 복사해 로컬 값을 넣습니다. 네 값은 서버에서만 읽고, 브라우저 번들에 넣지 않습니다.
 
 ```
 PRODUCT_API_URL=http://localhost:8080
 USER_API_URL=http://localhost:8081
 TRADE_API_URL=http://localhost:8082
+TRADE_MEMBER_UUID=11111111-1111-1111-1111-111111111111
 ```
 
 상품 서비스(`backend-product`)를 `8080`에서 실행하고, 메인 목록을 보려면 그 저장소의 `docs/dummy-data.sql`을 넣어 둡니다. 상품 서비스가 꺼져 있으면 메인은 목업 상품 대신 연결 실패 문구를 보여 줍니다.
 
 회원 서비스(`backend-user`의 `feature/4-emailSignUp`)는 상품 서비스와 포트가 겹치지 않게 `8081`에서 실행합니다. 회원가입 약관, 인증번호, 가입은 이 주소로 확인합니다. 회원 서비스가 꺼져 있거나 약관 조회가 실패하면 가입 화면은 그 메시지를 보여 줍니다. 인증번호 메일은 회원 서비스에 `MAIL_HOST`가 있을 때만 발송됩니다.
 
-구매/배송 서비스(`backend-purchase-delivery`)는 `8082`에서 실행합니다(`SERVER_PORT=8082`). 주문 목록·상세는 `X-Member-UUID` 헤더로 조회하며, 테스트 계정의 `memberId`는 `TestAccount.ts`에 있습니다. trade DB의 buyer/seller UUID와 같아야 목록이 보입니다. 구매/배송 서비스가 꺼져 있으면 주문 화면에 연결 실패 문구를 보여 줍니다.
+구매/배송 서비스(`backend-purchase-delivery`)는 `8082`에서 실행합니다(`SERVER_PORT=8082`). 주문 목록·상세는 서버의 `TRADE_MEMBER_UUID`를 `X-Member-UUID`로 넣어 조회합니다. 브라우저에서 회원 UUID를 넘기지 않습니다. `TRADE_MEMBER_UUID`는 trade DB의 buyer/seller UUID와 같아야 목록이 보입니다. 구매/배송 서비스가 꺼져 있으면 주문 화면에 연결 실패 문구를 보여 줍니다.
 
 ```bash
 npm run lint

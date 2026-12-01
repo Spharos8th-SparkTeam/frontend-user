@@ -15,11 +15,12 @@ export const ORDER_FILTER = {
 export type OrderFilter = (typeof ORDER_FILTER)[keyof typeof ORDER_FILTER];
 
 // 구매: 진행 중 / 구매확정 / 거래 취소
-// 판매: 배송중·배송 완료(진행중), 정산 완료(거래완료), 거래 취소
+// 판매: 배송중·배송 완료(진행중), 구매확정·정산 완료(거래완료), 거래 취소
 export const TRADE_STATUS = {
     IN_PROGRESS: "진행 중",
     CONFIRMED: "구매확정",
     CANCELLED: "거래 취소",
+    CANCEL_REQUESTED: "취소 요청 중",
     SHIPPING: "배송중",
     DELIVERED: "배송 완료",
     SETTLED: "정산 완료",
@@ -55,7 +56,8 @@ export type Order = {
     productDescription: string;
     quantity: number;
     price: number;
-    paymentMethod: string;
+    paymentMethod?: string;
+    paymentStatus?: string;
     paidAt?: string;
     shippingAddress: string;
     returnAddress?: string;
@@ -97,14 +99,17 @@ const BUY_IN_PROGRESS = new Set<TradeStatus>([
     TRADE_STATUS.IN_PROGRESS,
     TRADE_STATUS.SHIPPING,
     TRADE_STATUS.DELIVERED,
+    TRADE_STATUS.CANCEL_REQUESTED,
 ]);
 const BUY_COMPLETED = new Set<TradeStatus>([TRADE_STATUS.CONFIRMED]);
 const SALE_IN_PROGRESS = new Set<TradeStatus>([
     TRADE_STATUS.IN_PROGRESS,
     TRADE_STATUS.SHIPPING,
     TRADE_STATUS.DELIVERED,
+    TRADE_STATUS.CANCEL_REQUESTED,
 ]);
-const SALE_COMPLETED = new Set<TradeStatus>([TRADE_STATUS.SETTLED]);
+// 구매 확정은 거래완료 필터에 포함하고, 정산 완료는 정산 데이터가 있을 때만 SETTLED로 둔다.
+const SALE_COMPLETED = new Set<TradeStatus>([TRADE_STATUS.CONFIRMED, TRADE_STATUS.SETTLED]);
 
 export function getFilterOptions(tab: OrderTab) {
     return tab === ORDER_TAB.SALE ? SALE_FILTER_OPTIONS : BUY_FILTER_OPTIONS;
@@ -148,7 +153,12 @@ export function canCancelTrade(order: Order): boolean {
         return false;
     }
 
-    if (order.status === TRADE_STATUS.CANCELLED || order.phase === "CANCELED") {
+    if (
+        order.status === TRADE_STATUS.CANCELLED ||
+        order.status === TRADE_STATUS.CANCEL_REQUESTED ||
+        order.phase === "CANCELED" ||
+        order.phase === "CANCEL_REQUESTED"
+    ) {
         return false;
     }
 
