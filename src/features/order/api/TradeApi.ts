@@ -1,0 +1,391 @@
+"use server";
+
+// 구매/배송 서비스는 브라우저 CORS를 열지 않는다. 주문 화면은 이 서버 함수로만 호출한다.
+import {
+    ORDER_TAB,
+    TRADE_STATUS,
+    type Order,
+    type OrderParty,
+    type OrderTab,
+    type TradeStatus,
+} from "@/features/order/model/Order";
+
+const TRADE_API_TIMEOUT_MS = 60_000;
+
+export type TradePhase =
+    | "REQUESTED"
+    | "AWAITING_PAYMENT"
+    | "PAID"
+    | "SHIPPING"
+    | "DELIVERED"
+    | "CONFIRMED"
+    | "CANCEL_REQUESTED"
+    | "CANCELED";
+
+const PAYMENT_STATUS_LABEL: Record<string, string> = {
+    PAID: "결제 완료",
+    PENDING: "결제 대기",
+    AWAITING: "결제 대기",
+    AWAITING_PAYMENT: "결제 대기",
+    FAILED: "결제 실패",
+    CANCELED: "결제 취소",
+    CANCELLED: "결제 취소",
+    REFUNDED: "환불 완료",
+};
+
+function readTradeApiUrl(): string {
+    const url = process.env.TRADE_API_URL?.trim().replace(/\/$/, "");
+
+    if (!url) {
+        throw new Error("TRADE_API_URL이 없습니다.");
+    }
+
+    return url;
+}
+
+// Gateway 연동 전: 브라우저가 넘긴 UUID를 쓰지 않고 서버 환경변수만 조회 주체로 쓴다.
+function readTradeMemberUuid(): string {
+    const memberId = process.env.TRADE_MEMBER_UUID?.trim();
+
+    if (!memberId) {
+        throw new Error("TRADE_MEMBER_UUID가 없습니다. 서버 환경변수에 조회 회원 UUID를 설정해 주세요.");
+    }
+
+    return memberId;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null;
+}
+
+function readNumber(value: unknown): number | undefined {
+    if (typeof value === "number" && Number.isFinite(value)) {
+        return value;
+    }
+
+    if (typeof value === "string" && value.trim() !== "") {
+        const parsed = Number(value);
+
+        if (Number.isFinite(parsed)) {
+            return parsed;
+        }
+    }
+
+    return undefined;
+}
+
+function readString(value: unknown): string | undefined {
+    return typeof value === "string" ? value : undefined;
+}
+
+function toPaymentStatusLabel(value: string | undefined): string | undefined {
+    if (!value) {
+        return undefined;
+    }
+
+    return PAYMENT_STATUS_LABEL[value] ?? value;
+}
+
+async function readErrorMessage(response: Response): Promise<string | undefined> {
+    try {
+        const body: unknown = await response.json();
+
+        if (isRecord(body) && typeof body.message === "string" && body.message.trim() !== "") {
+            return body.message;
+        }
+    } catch {
+        return undefined;
+    }
+
+    return undefined;
+}
+
+async function requestTradeApi(path: string): Promise<unknown> {
+    const memberId = readTradeMemberUuid();
+    let response: Response;
+
+    try {
+        response = await fetch(`${readTradeApiUrl()}${path}`, {
+            headers: {
+                "X-Member-UUID": memberId,
+            },
+            signal: AbortSignal.timeout(TRADE_API_TIMEOUT_MS),
+            cache: "no-store",
+        });
+    } catch {
+        throw new Error(`구매/배송 서비스에 연결하지 못했습니다. ${path}`);
+    }
+
+    if (!response.ok) {
+        const detail = await readErrorMessage(response);
+
+        throw new Error(detail ?? `구매/배송 서비스 응답 ${response.status}. ${path}`);
+    }
+
+    return response.json() as Promise<unknown>;
+}
+
+function mapTradePhaseToStatus(phase: TradePhase): TradeStatus {
+    if (phase === "CANCELED") {
+        return TRADE_STATUS.CANCELLED;
+    }
+
+    if (phase === "CANCEL_REQUESTED") {
+        return TRADE_STATUS.CANCEL_REQUESTED;
+    }
+
+    if (phase === "CONFIRMED") {
+        // 정산 API 연동 전에는 구매 확정까지만 표시한다. SETTLED는 정산 데이터가 있을 때 쓴다.
+        return TRADE_STATUS.CONFIRMED;
+    }
+
+    if (phase === "DELIVERED") {
+        return TRADE_STATUS.DELIVERED;
+    }
+
+    if (phase === "SHIPPING") {
+        return TRADE_STATUS.SHIPPING;
+    }
+
+    // REQUESTED, AWAITING_PAYMENT, PAID 등
+    return TRADE_STATUS.IN_PROGRESS;
+}
+
+function resolveProductImageUrl(thumbnailKey: string): string {
+    const key = thumbnailKey.trim();
+
+    if (key.startsWith("http://") || key.startsWith("https://")) {
+        return key;
+    }
+
+    return "";
+}
+
+function formatDateTime(value: string | null | undefined): string | undefined {
+    if (!value) {
+        return undefined;
+    }
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+        return value;
+    }
+
+    const yyyy = date.getFullYear();
+    const mm = String(date.getMonth() + 1).padStart(2, "0");
+    const dd = String(date.getDate()).padStart(2, "0");
+    const hh = String(date.getHours()).padStart(2, "0");
+    const mi = String(date.getMinutes()).padStart(2, "0");
+
+    return `${yyyy}.${mm}.${dd} ${hh}:${mi}`;
+}
+
+function formatDate(value: string | null | undefined): string {
+    if (!value) {
+        return "-";
+    }
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+        return value;
+    }
+
+    const yyyy = date.getFullYear();
+    const mm = String(date.getMonth() + 1).padStart(2, "0");
+    const dd = String(date.getDate()).padStart(2, "0");
+
+    return `${yyyy}.${mm}.${dd}`;
+}
+
+function buildAddress(
+    line: string | null | undefined,
+    detail: string | null | undefined,
+    postcode: string | null | undefined,
+): string {
+    const parts = [line, detail, postcode ? `(${postcode})` : ""].filter(
+        (part) => typeof part === "string" && part.trim() !== "",
+    );
+
+    return parts.length > 0 ? parts.join(" ") : "-";
+}
+
+function toParty(id: string, name: string): OrderParty {
+    return {
+        id,
+        name: name.trim() || "회원",
+        handle: "",
+        city: "",
+    };
+}
+
+function parseSummary(value: unknown, tab: OrderTab): Order {
+    if (!isRecord(value)) {
+        throw new Error("거래 목록 응답 형식이 다릅니다.");
+    }
+
+    const tradeId = readString(value.tradeId);
+    const productId = readString(value.productId);
+    const productTitle = readString(value.productTitle);
+    const thumbnailKey = readString(value.productThumbnailKey) ?? "";
+    const price = readNumber(value.productPriceAmount);
+    const phase = readString(value.phase) as TradePhase | undefined;
+    // 백엔드 스냅샷에 createdAt이 null인 시드 데이터가 있어 날짜는 선택 값으로 둔다.
+    const createdAt = readString(value.createdAt);
+
+    if (!tradeId || !productId || !productTitle || price === undefined || !phase) {
+        throw new Error("거래 목록 응답에 필수 값이 없습니다.");
+    }
+
+    return {
+        id: tradeId,
+        tab,
+        status: mapTradePhaseToStatus(phase),
+        phase,
+        orderedAt: formatDate(createdAt),
+        productId,
+        productTitle,
+        productImageUrl: resolveProductImageUrl(thumbnailKey),
+        productDescription: "",
+        quantity: 1,
+        price,
+        shippingAddress: "-",
+        customsCode: "-",
+        shippingFee: 0,
+        counterparty: toParty("", tab === ORDER_TAB.BUY ? "판매자" : "구매자"),
+    };
+}
+
+function resolveDetailTab(
+    preferredTab: OrderTab,
+    memberId: string,
+    buyerId: string,
+    sellerId: string,
+): OrderTab {
+    if (memberId && sellerId && memberId === sellerId && memberId !== buyerId) {
+        return ORDER_TAB.SALE;
+    }
+
+    if (memberId && buyerId && memberId === buyerId) {
+        return ORDER_TAB.BUY;
+    }
+
+    return preferredTab;
+}
+
+function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): Order {
+    if (!isRecord(value)) {
+        throw new Error("거래 상세 응답 형식이 다릅니다.");
+    }
+
+    const tradeId = readString(value.tradeId);
+    const productId = readString(value.productId);
+    const sellerId = readString(value.sellerId) ?? "";
+    const buyerId = readString(value.buyerId) ?? "";
+    const productTitle = readString(value.productTitle);
+    const thumbnailKey = readString(value.productThumbnailKey) ?? "";
+    const price = readNumber(value.productPriceAmount);
+    const deliveryFee = readNumber(value.deliveryFeeAmount) ?? 0;
+    const phase = readString(value.phase) as TradePhase | undefined;
+    const createdAt = readString(value.createdAt);
+    const sellerNickname = readString(value.sellerNickname) ?? "판매자";
+    const buyerNickname = readString(value.buyerNickname) ?? "구매자";
+    const paidAtRaw = readString(value.paidAt);
+    const paidAt = formatDateTime(paidAtRaw ?? null);
+    const paymentMethod = readString(value.paymentMethod);
+    const paymentStatus = toPaymentStatusLabel(readString(value.paymentStatus));
+    const settlementAmount = readNumber(value.settlementAmount);
+    const settlementStatus = readString(value.settlementStatus);
+    const settlementCompletedAt = formatDateTime(readString(value.settlementCompletedAt) ?? null);
+
+    if (!tradeId || !productId || !productTitle || price === undefined || !phase) {
+        throw new Error("거래 상세 응답에 필수 값이 없습니다.");
+    }
+
+    const tab = resolveDetailTab(preferredTab, memberId, buyerId, sellerId);
+    let status = mapTradePhaseToStatus(phase);
+
+    // 정산 결과가 응답에 있을 때만 정산 완료로 올린다.
+    if (
+        tab === ORDER_TAB.SALE &&
+        phase === "CONFIRMED" &&
+        (settlementAmount !== undefined || Boolean(settlementStatus) || Boolean(settlementCompletedAt))
+    ) {
+        status = TRADE_STATUS.SETTLED;
+    }
+
+    const shippingAddress = buildAddress(
+        readString(value.buyerAddressLine) ?? null,
+        readString(value.buyerAddressDetail) ?? null,
+        readString(value.buyerPostcode) ?? null,
+    );
+
+    return {
+        id: tradeId,
+        tab,
+        status,
+        phase,
+        orderedAt: formatDate(createdAt ?? paidAtRaw),
+        productId,
+        productTitle,
+        productImageUrl: resolveProductImageUrl(thumbnailKey),
+        productDescription: "",
+        quantity: 1,
+        price,
+        paymentMethod,
+        paymentStatus,
+        paidAt,
+        shippingAddress,
+        customsCode: "-",
+        shippingFee: deliveryFee,
+        settlementAmount,
+        settlementStatus,
+        settlementCompletedAt,
+        counterparty:
+            tab === ORDER_TAB.BUY
+                ? toParty(sellerId, sellerNickname)
+                : toParty(buyerId, buyerNickname),
+    };
+}
+
+function parseSummaryList(body: unknown[], tab: OrderTab): Order[] {
+    const orders: Order[] = [];
+
+    for (const item of body) {
+        try {
+            orders.push(parseSummary(item, tab));
+        } catch {
+            // 시드/스냅샷 한 건이 깨져도 목록 전체가 실패하지 않게 건너뛴다.
+        }
+    }
+
+    return orders;
+}
+
+export async function fetchPurchaseTradeList(): Promise<Order[]> {
+    const body = await requestTradeApi("/api/v1/orders");
+
+    if (!Array.isArray(body)) {
+        throw new Error("구매 내역 응답 형식이 다릅니다.");
+    }
+
+    return parseSummaryList(body, ORDER_TAB.BUY);
+}
+
+export async function fetchSellTradeList(): Promise<Order[]> {
+    const body = await requestTradeApi("/api/v1/orders/sell");
+
+    if (!Array.isArray(body)) {
+        throw new Error("판매 내역 응답 형식이 다릅니다.");
+    }
+
+    return parseSummaryList(body, ORDER_TAB.SALE);
+}
+
+export async function fetchTradeDetail(tradeId: string, tab: OrderTab): Promise<Order> {
+    const memberId = readTradeMemberUuid();
+    const body = await requestTradeApi(`/api/v1/orders/${tradeId}`);
+
+    return parseDetail(body, tab, memberId);
+}

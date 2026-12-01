@@ -49,13 +49,15 @@ export function OrderCard({ order, listFilter, onAction }: OrderCardProps) {
                 href={detailHref}
                 className="relative aspect-square w-full overflow-hidden rounded-[18px] bg-[#F4EFE9]"
             >
-                <NextImage
-                    src={order.productImageUrl}
-                    alt={order.productTitle}
-                    fill
-                    sizes="(max-width: 640px) 50vw, 180px"
-                    className="object-cover"
-                />
+                {order.productImageUrl ? (
+                    <NextImage
+                        src={order.productImageUrl}
+                        alt={order.productTitle}
+                        fill
+                        sizes="(max-width: 640px) 50vw, 180px"
+                        className="object-cover"
+                    />
+                ) : null}
             </Link>
             <div className="mt-3 flex flex-wrap items-center gap-2">
                 <TradeStatusBadge status={order.status} />
