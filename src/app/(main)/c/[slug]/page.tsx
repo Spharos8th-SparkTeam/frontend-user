@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CategoryPage } from "@/components/pages/CategoryPage";
 import { CATEGORY_SORT, type CategorySort } from "@/features/product/api/GetCategoryProductList";
-import { getHomeCatalog } from "@/features/product/api/GetHomeProductList";
+import { getTopProductCategories } from "@/features/product/api/GetProductApi";
 import { CATEGORY_ALL_SLUG, getCategoryBySlug } from "@/features/product/model/Product";
 
 type CategoryRouteProps = {
@@ -56,12 +56,34 @@ async function CategoryRoute({ params, searchParams }: CategoryRouteProps) {
         notFound();
     }
 
+    let categoryUuid: string | undefined;
+    let categoryLoadError: string | undefined;
+
+    if (slug !== CATEGORY_ALL_SLUG) {
+        try {
+            const categories = await getTopProductCategories();
+            const matched = categories.find((item) => item.slug === slug);
+
+            if (!matched) {
+                notFound();
+            }
+
+            categoryUuid = matched.uuid;
+        } catch (error) {
+            categoryLoadError =
+                error instanceof Error
+                    ? error.message
+                    : "상품 카테고리를 불러오지 못했습니다.";
+        }
+    }
+
     return (
         <CategoryPage
             key={`${slug}-${initialSort}`}
             slug={category.slug}
             label={category.label}
-            products={getHomeCatalog()}
+            categoryUuid={categoryUuid}
+            categoryLoadError={categoryLoadError}
             initialSort={initialSort}
         />
     );
