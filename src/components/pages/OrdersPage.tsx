@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/atoms/Button";
 import { FilterChipGroup } from "@/components/molecules/FilterChipGroup";
@@ -8,10 +8,12 @@ import { SortTabs } from "@/components/molecules/SortTabs";
 import { ConfirmDialog } from "@/components/organisms/ConfirmDialog";
 import { OrderCard } from "@/components/organisms/OrderCard";
 import { OrdersTemplate } from "@/components/templates/OrdersTemplate";
+import { useMemberSession } from "@/features/auth/model/MemberSession";
 import { getOrderPage } from "@/features/order/api/GetOrderList";
 import {
     ORDER_FILTER,
     ORDER_LIST_ACTION,
+    ORDER_PAGE_SIZE,
     ORDER_TAB,
     ORDER_TAB_OPTIONS,
     getFilterOptions,
@@ -34,13 +36,68 @@ type DialogState =
 
 export function OrdersPage({ tab, filter }: OrdersPageProps) {
     const router = useRouter();
+    const { member } = useMemberSession();
     const [page, setPage] = useState(1);
+    const [items, setItems] = useState<Order[]>([]);
+    const [total, setTotal] = useState(0);
+    const [hasMore, setHasMore] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState("");
     const [dialog, setDialog] = useState<DialogState>(null);
     const [message, setMessage] = useState("");
-    const { items, hasMore, total } = useMemo(
-        () => getOrderPage(tab, filter, page),
-        [tab, filter, page],
-    );
+
+    useEffect(() => {
+        let cancelled = false;
+
+        async function loadOrders() {
+            if (!member?.memberId) {
+                setItems([]);
+                setTotal(0);
+                setHasMore(false);
+                setLoadError("거래 조회에 필요한 회원 UUID가 없습니다. 테스트 계정으로 다시 로그인해 주세요.");
+                setLoading(false);
+                return;
+            }
+
+            setLoading(true);
+            setLoadError("");
+
+            try {
+                const result = await getOrderPage(tab, filter, page, member.memberId);
+
+                if (cancelled) {
+                    return;
+                }
+
+                setItems(result.items);
+                setTotal(result.total);
+                setHasMore(result.hasMore);
+            } catch (error) {
+                if (cancelled) {
+                    return;
+                }
+
+                setItems([]);
+                setTotal(0);
+                setHasMore(false);
+                setLoadError(
+                    error instanceof Error
+                        ? error.message
+                        : "거래 내역을 불러오지 못했습니다.",
+                );
+            } finally {
+                if (!cancelled) {
+                    setLoading(false);
+                }
+            }
+        }
+
+        void loadOrders();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [tab, filter, page, member?.memberId]);
 
     const description =
         tab === ORDER_TAB.BUY
@@ -79,11 +136,11 @@ export function OrdersPage({ tab, filter }: OrdersPageProps) {
 
         if (dialog.kind === "confirm") {
             setMessage(
-                `${dialog.order.productTitle} 구매 확정을 요청했어요. 아직 서버에는 반영하지 않아요.`,
+                `${dialog.order.productTitle} 구매 확정 API는 아직 준비 중입니다.`,
             );
         } else {
             setMessage(
-                `${dialog.order.productTitle} 거래 취소 요청을 접수했어요. 취소 사유 입력 화면은 곧 연결해요.`,
+                `${dialog.order.productTitle} 거래 취소 API는 아직 준비 중입니다.`,
             );
         }
 
@@ -112,13 +169,20 @@ export function OrdersPage({ tab, filter }: OrdersPageProps) {
                 }
             >
                 {message ? <p className="text-sm text-[#2F7D4A]">{message}</p> : null}
-                {items.length === 0 ? (
+                {loadError ? <p className="text-sm text-[#BA5847]">{loadError}</p> : null}
+                {loading ? (
+                    <p className="rounded-2xl border border-dashed border-[#E7DFD6] bg-white px-5 py-10 text-center text-sm text-[#8A8178]">
+                        거래 내역을 불러오는 중이에요.
+                    </p>
+                ) : null}
+                {!loading && !loadError && items.length === 0 ? (
                     <p className="rounded-2xl border border-dashed border-[#E7DFD6] bg-white px-5 py-10 text-center text-sm text-[#8A8178]">
                         {filter === ORDER_FILTER.ALL
                             ? "아직 거래 내역이 없어요."
                             : "이 조건에 맞는 거래가 없어요."}
                     </p>
-                ) : (
+                ) : null}
+                {!loading && items.length > 0 ? (
                     <>
                         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
                             {items.map((order) => (
@@ -131,17 +195,20 @@ export function OrdersPage({ tab, filter }: OrdersPageProps) {
                             ))}
                         </div>
                         <p className="text-center text-xs text-[#8A8178]">
-                            {items.length}/{total}건
+                            {items.length}/{total}건 · {ORDER_PAGE_SIZE}개씩 더 보기
                         </p>
                         {hasMore ? (
                             <div className="flex justify-center">
-                                <Button variant="secondary" onClick={() => setPage((prev) => prev + 1)}>
+                                <Button
+                                    variant="secondary"
+                                    onClick={() => setPage((prev) => prev + 1)}
+                                >
                                     더 보기
                                 </Button>
                             </div>
                         ) : null}
                     </>
-                )}
+                ) : null}
             </OrdersTemplate>
             {dialog?.kind === "confirm" ? (
                 <ConfirmDialog

@@ -47,6 +47,7 @@ export type Order = {
     id: string;
     tab: OrderTab;
     status: TradeStatus;
+    phase?: string;
     orderedAt: string;
     productId: string;
     productTitle: string;
@@ -92,9 +93,14 @@ export const SALE_FILTER_OPTIONS = [
     { value: ORDER_FILTER.CANCELLED, label: "거래취소" },
 ] as const;
 
-const BUY_IN_PROGRESS = new Set<TradeStatus>([TRADE_STATUS.IN_PROGRESS]);
+const BUY_IN_PROGRESS = new Set<TradeStatus>([
+    TRADE_STATUS.IN_PROGRESS,
+    TRADE_STATUS.SHIPPING,
+    TRADE_STATUS.DELIVERED,
+]);
 const BUY_COMPLETED = new Set<TradeStatus>([TRADE_STATUS.CONFIRMED]);
 const SALE_IN_PROGRESS = new Set<TradeStatus>([
+    TRADE_STATUS.IN_PROGRESS,
     TRADE_STATUS.SHIPPING,
     TRADE_STATUS.DELIVERED,
 ]);
@@ -129,7 +135,12 @@ export function matchesOrderFilter(order: Order, filter: OrderFilter): boolean {
 }
 
 export function canConfirmPurchase(order: Order): boolean {
-    return order.tab === ORDER_TAB.BUY && order.status === TRADE_STATUS.IN_PROGRESS;
+    if (order.tab !== ORDER_TAB.BUY) {
+        return false;
+    }
+
+    // 배송 완료 이후에만 구매 확정 UI를 보여 준다.
+    return order.phase === "DELIVERED" || order.status === TRADE_STATUS.DELIVERED;
 }
 
 export function canCancelTrade(order: Order): boolean {
@@ -137,11 +148,11 @@ export function canCancelTrade(order: Order): boolean {
         return false;
     }
 
-    if (order.status === TRADE_STATUS.CANCELLED) {
+    if (order.status === TRADE_STATUS.CANCELLED || order.phase === "CANCELED") {
         return false;
     }
 
-    // 구매확정 전 / 판매 진행중·배송완료까지 취소 요청 가능(목업)
+    // 구매확정 전 / 판매 진행중·배송완료까지 취소 요청 가능
     return (
         order.status === TRADE_STATUS.IN_PROGRESS ||
         order.status === TRADE_STATUS.SHIPPING ||

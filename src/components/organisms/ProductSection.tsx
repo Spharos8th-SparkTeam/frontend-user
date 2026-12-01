@@ -33,8 +33,8 @@ export function ProductSection({
                 </Text>
             ) : (
                 <ul className="scroll-clean mt-5 flex gap-3 overflow-x-auto pb-1 lg:grid lg:grid-cols-5 lg:overflow-visible">
-                    {products.map((product) => (
-                        <li key={product.id} className="w-44 shrink-0 lg:w-auto">
+                    {products.map((product, index) => (
+                        <li key={`${product.id}-${index}`} className="w-44 shrink-0 lg:w-auto">
                             <ProductCard
                                 href={product.href}
                                 imageSrc={product.imageSrc}

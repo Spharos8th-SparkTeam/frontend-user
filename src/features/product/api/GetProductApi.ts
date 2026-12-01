@@ -110,7 +110,9 @@ function toHomeProduct(value: unknown): HomeProduct {
     return {
         id: value.productUuid,
         title: value.title,
-        imageUrl: typeof value.thumbnailFileName === "string" ? value.thumbnailFileName : "",
+        imageUrl: resolveProductImageUrl(
+            typeof value.thumbnailFileName === "string" ? value.thumbnailFileName : "",
+        ),
         category: value.categoryName,
         price,
         saleStatus,
@@ -118,12 +120,37 @@ function toHomeProduct(value: unknown): HomeProduct {
     };
 }
 
+// 시드 썸네일이 상대 경로만 오면 Next/Image가 public에서 404를 내므로 절대 URL만 쓴다.
+function resolveProductImageUrl(thumbnailFileName: string): string {
+    const value = thumbnailFileName.trim();
+
+    if (value.startsWith("http://") || value.startsWith("https://")) {
+        return value;
+    }
+
+    return "";
+}
+
 function readHomeProducts(value: unknown): HomeProduct[] {
     if (!Array.isArray(value)) {
         throw new Error("상품 목록 응답 형식이 다릅니다.");
     }
 
-    return value.map((item) => toHomeProduct(item));
+    const products = value.map((item) => toHomeProduct(item));
+    const uniqueProducts: HomeProduct[] = [];
+    const seenIds = new Set<string>();
+
+    // 인기/신규 API가 같은 productUuid를 여러 번 내려보내 React key 충돌이 난다.
+    for (const product of products) {
+        if (seenIds.has(product.id)) {
+            continue;
+        }
+
+        seenIds.add(product.id);
+        uniqueProducts.push(product);
+    }
+
+    return uniqueProducts;
 }
 
 export async function getMainPopularProducts(): Promise<HomeProduct[]> {

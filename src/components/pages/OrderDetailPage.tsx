@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/atoms/Button";
 import { ConfirmDialog } from "@/components/organisms/ConfirmDialog";
 import { OrderPaymentSection } from "@/components/organisms/OrderPaymentSection";
@@ -8,6 +8,8 @@ import { OrderProductSection } from "@/components/organisms/OrderProductSection"
 import { OrderReviewForm } from "@/components/organisms/OrderReviewForm";
 import { TrackingDialog } from "@/components/organisms/TrackingDialog";
 import { OrderDetailTemplate } from "@/components/templates/OrderDetailTemplate";
+import { useMemberSession } from "@/features/auth/model/MemberSession";
+import { getOrderById } from "@/features/order/api/GetOrderList";
 import {
     ORDER_FILTER,
     ORDER_TAB,
@@ -16,24 +18,101 @@ import {
     canWriteReview,
     type Order,
     type OrderFilter,
+    type OrderTab,
 } from "@/features/order/model/Order";
 
 type OrderDetailPageProps = {
-    order: Order;
+    orderId: string;
+    tab: OrderTab;
     listFilter?: OrderFilter;
 };
 
 export function OrderDetailPage({
-    order,
+    orderId,
+    tab,
     listFilter = ORDER_FILTER.ALL,
 }: OrderDetailPageProps) {
+    const { member } = useMemberSession();
+    const [order, setOrder] = useState<Order | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState("");
     const [cancelOpen, setCancelOpen] = useState(false);
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [trackOpen, setTrackOpen] = useState(false);
     const [message, setMessage] = useState("");
-    // 구매 상세는 모든 과정에서 배송 조회·채팅하기를 둔다. 판매는 운송장이 있을 때만 조회한다.
-    const showTrack =
-        order.tab === ORDER_TAB.BUY || Boolean(order.trackingNumber);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        async function loadDetail() {
+            if (!member?.memberId) {
+                setOrder(null);
+                setLoadError(
+                    "거래 조회에 필요한 회원 UUID가 없습니다. 테스트 계정으로 다시 로그인해 주세요.",
+                );
+                setLoading(false);
+                return;
+            }
+
+            setLoading(true);
+            setLoadError("");
+
+            try {
+                const detail = await getOrderById(orderId, member.memberId, tab);
+
+                if (cancelled) {
+                    return;
+                }
+
+                if (!detail) {
+                    setOrder(null);
+                    setLoadError("거래를 찾을 수 없어요.");
+                    return;
+                }
+
+                setOrder(detail);
+            } catch (error) {
+                if (cancelled) {
+                    return;
+                }
+
+                setOrder(null);
+                setLoadError(
+                    error instanceof Error
+                        ? error.message
+                        : "거래 상세를 불러오지 못했습니다.",
+                );
+            } finally {
+                if (!cancelled) {
+                    setLoading(false);
+                }
+            }
+        }
+
+        void loadDetail();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [orderId, tab, member?.memberId]);
+
+    if (loading) {
+        return (
+            <p className="mx-auto max-w-4xl pt-10 text-sm text-[#8A8178]">
+                거래 상세를 불러오는 중이에요.
+            </p>
+        );
+    }
+
+    if (!order) {
+        return (
+            <p className="mx-auto max-w-4xl pt-10 text-sm text-[#BA5847]">
+                {loadError || "거래를 찾을 수 없어요."}
+            </p>
+        );
+    }
+
+    const showTrack = order.tab === ORDER_TAB.BUY || Boolean(order.trackingNumber);
     const showChat = order.tab === ORDER_TAB.BUY;
     const showCancel = canCancelTrade(order);
     const showConfirm = canConfirmPurchase(order);
@@ -100,25 +179,25 @@ export function OrderDetailPage({
             </OrderDetailTemplate>
             {cancelOpen ? (
                 <ConfirmDialog
-                    message="거래를 취소할까요? 취소 사유 입력 화면은 곧 연결하고, 지금은 요청만 접수해요."
+                    message="거래를 취소할까요? 취소 API는 아직 준비 중입니다."
                     cancelLabel="닫기"
                     confirmLabel="거래 취소"
                     onCancel={() => setCancelOpen(false)}
                     onConfirm={() => {
                         setCancelOpen(false);
-                        setMessage("거래 취소 요청을 접수했어요. 목업 안내입니다.");
+                        setMessage("거래 취소 API는 아직 준비 중입니다.");
                     }}
                 />
             ) : null}
             {confirmOpen ? (
                 <ConfirmDialog
-                    message="구매를 확정할까요? 확정 뒤에는 거래 취소할 수 없어요."
+                    message="구매를 확정할까요? 확정 API는 아직 준비 중입니다."
                     cancelLabel="닫기"
                     confirmLabel="구매 확정"
                     onCancel={() => setConfirmOpen(false)}
                     onConfirm={() => {
                         setConfirmOpen(false);
-                        setMessage("구매 확정을 요청했어요. 아직 서버에는 반영하지 않아요.");
+                        setMessage("구매 확정 API는 아직 준비 중입니다.");
                     }}
                 />
             ) : null}

@@ -1,13 +1,11 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { OrderDetailPage } from "@/components/pages/OrderDetailPage";
-import { getOrderById } from "@/features/order/api/GetOrderList";
-import { parseOrderFilter } from "@/features/order/model/Order";
+import { parseOrderFilter, parseOrderTab } from "@/features/order/model/Order";
 
 type OrderDetailRouteProps = {
     params: Promise<{ id: string }>;
-    searchParams: Promise<{ filter?: string | string[] }>;
+    searchParams: Promise<{ tab?: string | string[]; filter?: string | string[] }>;
 };
 
 function readParam(value: string | string[] | undefined): string | undefined {
@@ -16,10 +14,10 @@ function readParam(value: string | string[] | undefined): string | undefined {
 
 export async function generateMetadata({ params }: OrderDetailRouteProps): Promise<Metadata> {
     const { id } = await params;
-    const order = getOrderById(id);
 
     return {
-        title: order ? `${order.productTitle} · ReSpark` : "주문 상세 · ReSpark",
+        title: `주문 상세 · ReSpark`,
+        description: `거래 ${id}`,
     };
 }
 
@@ -34,13 +32,8 @@ export default function Page({ params, searchParams }: OrderDetailRouteProps) {
 async function OrderDetailRoute({ params, searchParams }: OrderDetailRouteProps) {
     const { id } = await params;
     const query = await searchParams;
-    const order = getOrderById(id);
+    const tab = parseOrderTab(readParam(query.tab));
+    const listFilter = parseOrderFilter(readParam(query.filter));
 
-    if (!order) {
-        notFound();
-    }
-
-    return (
-        <OrderDetailPage order={order} listFilter={parseOrderFilter(readParam(query.filter))} />
-    );
+    return <OrderDetailPage orderId={id} tab={tab} listFilter={listFilter} />;
 }

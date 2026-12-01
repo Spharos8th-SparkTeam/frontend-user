@@ -32,22 +32,32 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function PartyCard({ order }: { order: Order }) {
     const partyLabel = order.tab === ORDER_TAB.BUY ? "판매자" : "구매자";
+    const profile = (
+        <>
+            <Avatar initial={order.counterparty.name} />
+            <div>
+                <p className="text-sm font-semibold text-[#1C1917]">{order.counterparty.name}</p>
+                {order.counterparty.handle || order.counterparty.city ? (
+                    <p className="mt-1 text-sm text-[#6F675F]">
+                        {[order.counterparty.handle, order.counterparty.city]
+                            .filter(Boolean)
+                            .join(" · ")}
+                    </p>
+                ) : null}
+            </div>
+        </>
+    );
 
     return (
         <section className="rounded-2xl border border-[#E7DFD6] bg-white p-5 sm:p-6">
             <h2 className="text-sm font-semibold text-[#8A8178]">{partyLabel}</h2>
-            <Link
-                href={`/sellers/${order.counterparty.id}`}
-                className="mt-4 flex items-center gap-3"
-            >
-                <Avatar initial={order.counterparty.name} />
-                <div>
-                    <p className="text-sm font-semibold text-[#1C1917]">{order.counterparty.name}</p>
-                    <p className="mt-1 text-sm text-[#6F675F]">
-                        {order.counterparty.handle} · {order.counterparty.city}
-                    </p>
-                </div>
-            </Link>
+            {order.counterparty.id ? (
+                <Link href={`/sellers/${order.counterparty.id}`} className="mt-4 flex items-center gap-3">
+                    {profile}
+                </Link>
+            ) : (
+                <div className="mt-4 flex items-center gap-3">{profile}</div>
+            )}
         </section>
     );
 }

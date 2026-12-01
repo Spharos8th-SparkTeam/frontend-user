@@ -9,6 +9,7 @@ const SESSION_KEY = "respark-member";
 export type MemberProfile = {
     email: string;
     name: string;
+    memberId?: string;
 };
 
 type MemberSessionValue = {
@@ -54,7 +55,14 @@ function parseMember(raw: string | null): MemberProfile | null {
             typeof parsed.name === "string" &&
             parsed.name.trim() !== ""
         ) {
-            return { email: parsed.email.trim(), name: parsed.name.trim() };
+            return {
+                email: parsed.email.trim(),
+                name: parsed.name.trim(),
+                memberId:
+                    typeof parsed.memberId === "string" && parsed.memberId.trim() !== ""
+                        ? parsed.memberId.trim()
+                        : undefined,
+            };
         }
     } catch {
         return null;
@@ -98,7 +106,11 @@ export function loginMember(email: string, password: string): boolean {
         return false;
     }
 
-    saveMember({ email: TEST_ACCOUNT.email, name: TEST_ACCOUNT.name });
+    saveMember({
+        email: TEST_ACCOUNT.email,
+        name: TEST_ACCOUNT.name,
+        memberId: TEST_ACCOUNT.memberId,
+    });
     return true;
 }
 
@@ -108,7 +120,11 @@ export function loginWithProfile(member: MemberProfile) {
         return;
     }
 
-    saveMember({ email: member.email.trim(), name: member.name.trim() });
+    saveMember({
+        email: member.email.trim(),
+        name: member.name.trim(),
+        memberId: member.memberId?.trim() || undefined,
+    });
 }
 
 // POST /api/v1/auth/social/login 이 열리기 전까지 테스트 회원으로 세션을 만든다.
@@ -122,7 +138,11 @@ export function loginWithSocial(provider: SocialProvider) {
         return;
     }
 
-    saveMember({ email: TEST_ACCOUNT.email, name: TEST_ACCOUNT.name });
+    saveMember({
+        email: TEST_ACCOUNT.email,
+        name: TEST_ACCOUNT.name,
+        memberId: TEST_ACCOUNT.memberId,
+    });
 }
 
 export function logoutMember() {

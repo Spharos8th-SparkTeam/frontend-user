@@ -1,26 +1,39 @@
-import orderList from "@/features/order/mocks/orders.json";
+"use server";
+
+import {
+    fetchPurchaseTradeList,
+    fetchSellTradeList,
+    fetchTradeDetail,
+} from "@/features/order/api/TradeApi";
 import {
     ORDER_PAGE_SIZE,
+    ORDER_TAB,
     matchesOrderFilter,
     type Order,
     type OrderFilter,
     type OrderTab,
 } from "@/features/order/model/Order";
 
-const ORDER_MOCK_LIST = orderList as Order[];
+export async function getOrderList(
+    tab: OrderTab,
+    filter: OrderFilter,
+    memberId: string,
+): Promise<Order[]> {
+    const list =
+        tab === ORDER_TAB.SALE
+            ? await fetchSellTradeList(memberId)
+            : await fetchPurchaseTradeList(memberId);
 
-export function getOrderList(tab: OrderTab, filter: OrderFilter): Order[] {
-    return ORDER_MOCK_LIST.filter(
-        (order) => order.tab === tab && matchesOrderFilter(order, filter),
-    );
+    return list.filter((order) => matchesOrderFilter(order, filter));
 }
 
-export function getOrderPage(
+export async function getOrderPage(
     tab: OrderTab,
     filter: OrderFilter,
     page: number,
-): { items: Order[]; hasMore: boolean; total: number } {
-    const filtered = getOrderList(tab, filter);
+    memberId: string,
+): Promise<{ items: Order[]; hasMore: boolean; total: number }> {
+    const filtered = await getOrderList(tab, filter, memberId);
     const end = Math.max(page, 1) * ORDER_PAGE_SIZE;
 
     return {
@@ -30,6 +43,18 @@ export function getOrderPage(
     };
 }
 
-export function getOrderById(orderId: string): Order | null {
-    return ORDER_MOCK_LIST.find((order) => order.id === orderId) ?? null;
+export async function getOrderById(
+    orderId: string,
+    memberId: string,
+    tab: OrderTab,
+): Promise<Order | null> {
+    try {
+        return await fetchTradeDetail(orderId, memberId, tab);
+    } catch (error) {
+        if (error instanceof Error && /404|찾을 수 없|NOT_FOUND/i.test(error.message)) {
+            return null;
+        }
+
+        throw error;
+    }
 }

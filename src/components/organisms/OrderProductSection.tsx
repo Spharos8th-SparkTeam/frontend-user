@@ -15,13 +15,15 @@ export function OrderProductSection({ order }: OrderProductSectionProps) {
                     href={`/products/${order.productId}`}
                     className="relative h-28 w-28 shrink-0 overflow-hidden rounded-[18px] bg-[#F4EFE9]"
                 >
-                    <NextImage
-                        src={order.productImageUrl}
-                        alt={order.productTitle}
-                        fill
-                        sizes="112px"
-                        className="object-cover"
-                    />
+                    {order.productImageUrl ? (
+                        <NextImage
+                            src={order.productImageUrl}
+                            alt={order.productTitle}
+                            fill
+                            sizes="112px"
+                            className="object-cover"
+                        />
+                    ) : null}
                 </Link>
                 <div className="min-w-0">
                     <Link
@@ -31,9 +33,11 @@ export function OrderProductSection({ order }: OrderProductSectionProps) {
                         {order.productTitle}
                     </Link>
                     <p className="mt-2 text-sm text-[#6F675F]">수량 {order.quantity}</p>
-                    <p className="mt-3 text-sm leading-6 text-[#58473B]">
-                        {order.productDescription}
-                    </p>
+                    {order.productDescription ? (
+                        <p className="mt-3 text-sm leading-6 text-[#58473B]">
+                            {order.productDescription}
+                        </p>
+                    ) : null}
                 </div>
             </div>
         </section>
