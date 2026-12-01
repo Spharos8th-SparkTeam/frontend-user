@@ -1,6 +1,6 @@
 import { SALE_STATUS, type Product, type SaleStatus } from "@/features/product/model/Product";
 
-export const CATEGORY_PAGE_SIZE = 20;
+export const CATEGORY_PAGE_SIZE = 25;
 export const CATEGORY_FILTER_ALL = "all";
 export const CATEGORY_STATUS_OPEN = "open";
 

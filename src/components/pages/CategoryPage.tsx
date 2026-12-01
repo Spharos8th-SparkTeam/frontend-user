@@ -1,24 +1,23 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import type { SaleBadgeStatus } from "@/components/atoms/Badge";
 import type { ProductSectionItem } from "@/components/organisms/ProductSection";
 import { CategoryTemplate } from "@/components/templates/CategoryTemplate";
 import { usePageLocale } from "@/components/templates/MainTemplate";
 import {
     CATEGORY_FILTER_ALL,
-    CATEGORY_PAGE_SIZE,
     CATEGORY_SORT,
-    getCategoryProductList,
     type CategorySort,
 } from "@/features/product/api/GetCategoryProductList";
 import { getVisibleLikeCount } from "@/features/product/api/GetHomeProductList";
+import type { HomeProduct } from "@/features/product/api/GetProductApi";
+import { loadProductListPage } from "@/features/product/api/GetProductList";
 import { toggleProductWish, useWishedIds } from "@/features/product/model/WishList";
 import {
     CATEGORY_ALL_SLUG,
     SALE_STATUS,
     formatUsd,
-    type Product,
     type SaleStatus,
 } from "@/features/product/model/Product";
 import { translate, type LocaleId } from "@/shared/config/Locale";
@@ -41,7 +40,8 @@ const SORT_OPTIONS = [
 type CategoryPageProps = {
     slug: string;
     label: string;
-    products: Product[];
+    categoryUuid?: string;
+    categoryLoadError?: string;
     initialSort?: CategorySort;
 };
 
@@ -60,7 +60,7 @@ function readPriceBound(value: string): number | undefined {
 }
 
 function toCatalogItem(
-    product: Product,
+    product: HomeProduct,
     wishedIds: ReadonlySet<string>,
     locale: LocaleId,
 ): ProductSectionItem {
@@ -78,7 +78,7 @@ function toCatalogItem(
         imageSrc: product.imageUrl,
         imageAlt: product.title,
         category: product.category,
-        country: product.country,
+        country: "",
         title: product.title,
         price: formatUsd(product.price),
         status: STATUS_BADGE[product.saleStatus],
@@ -92,7 +92,8 @@ function toCatalogItem(
 export function CategoryPage({
     slug,
     label,
-    products,
+    categoryUuid,
+    categoryLoadError,
     initialSort = CATEGORY_SORT.NEW,
 }: CategoryPageProps) {
     const locale = usePageLocale();
@@ -104,27 +105,88 @@ export function CategoryPage({
     const [appliedMaxPrice, setAppliedMaxPrice] = useState("");
     const [sort, setSort] = useState<CategorySort>(initialSort);
     const [page, setPage] = useState(1);
+    const [products, setProducts] = useState<HomeProduct[]>([]);
+    const [totalElements, setTotalElements] = useState(0);
+    const [pageCount, setPageCount] = useState(0);
+    const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(categoryLoadError ?? "");
     const wishedIds = useWishedIds();
-    const filteredProducts = useMemo(
-        () =>
-            getCategoryProductList(products, {
-                categoryLabel: slug === CATEGORY_ALL_SLUG ? undefined : label,
-                country,
-                status,
-                minPrice: readPriceBound(appliedMinPrice),
-                maxPrice: readPriceBound(appliedMaxPrice),
-                sort,
-                wishedIds,
-            }),
-        [appliedMaxPrice, appliedMinPrice, country, label, products, slug, sort, status, wishedIds],
-    );
-    const pageCount =
-        filteredProducts.length === 0 ? 0 : Math.ceil(filteredProducts.length / CATEGORY_PAGE_SIZE);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        async function loadProducts() {
+            if (slug !== CATEGORY_ALL_SLUG && !categoryUuid) {
+                setProducts([]);
+                setTotalElements(0);
+                setPageCount(0);
+                setLoadError(categoryLoadError || "상품 카테고리를 찾을 수 없습니다.");
+                setLoading(false);
+                return;
+            }
+
+            setLoading(true);
+            setLoadError("");
+
+            try {
+                const result = await loadProductListPage({
+                    categoryUuid: slug === CATEGORY_ALL_SLUG ? undefined : categoryUuid,
+                    page,
+                    sort,
+                    country,
+                    status,
+                    minPrice: readPriceBound(appliedMinPrice),
+                    maxPrice: readPriceBound(appliedMaxPrice),
+                });
+
+                if (cancelled) {
+                    return;
+                }
+
+                setProducts(result.content);
+                setTotalElements(result.totalElements);
+                setPageCount(result.totalPages);
+            } catch (error) {
+                if (cancelled) {
+                    return;
+                }
+
+                setProducts([]);
+                setTotalElements(0);
+                setPageCount(0);
+                setLoadError(
+                    error instanceof Error ? error.message : "상품 목록을 불러오지 못했습니다.",
+                );
+            } finally {
+                if (!cancelled) {
+                    setLoading(false);
+                }
+            }
+        }
+
+        void loadProducts();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [
+        appliedMaxPrice,
+        appliedMinPrice,
+        categoryLoadError,
+        categoryUuid,
+        country,
+        page,
+        slug,
+        sort,
+        status,
+    ]);
     const currentPage = pageCount === 0 ? 1 : Math.min(page, pageCount);
-    const visibleProducts = filteredProducts.slice(
-        (currentPage - 1) * CATEGORY_PAGE_SIZE,
-        currentPage * CATEGORY_PAGE_SIZE,
-    );
+
+    useEffect(() => {
+        if (pageCount > 0 && page > pageCount) {
+            setPage(pageCount);
+        }
+    }, [page, pageCount]);
 
     function changeCountry(nextCountry: string) {
         setCountry(nextCountry);
@@ -198,15 +260,17 @@ export function CategoryPage({
                 onApplyPrice: applyPrice,
             }}
             catalog={{
-                label: "상품 목록",
-                countLabel: `현재 ${filteredProducts.length}개 상품`,
+                label: label || "상품 목록",
+                countLabel: loading
+                    ? "상품을 불러오는 중"
+                    : loadError
+                      ? loadError
+                      : `현재 ${totalElements}개 상품`,
                 sort,
                 sortOptions: [...SORT_OPTIONS],
                 onSortChange: changeSort,
-                products: visibleProducts.map((product) =>
-                    toCatalogItem(product, wishedIds, locale),
-                ),
-                emptyLabel: translate(locale, "emptyProducts"),
+                products: products.map((product) => toCatalogItem(product, wishedIds, locale)),
+                emptyLabel: loadError || translate(locale, "emptyProducts"),
                 onToggleWish: toggleWish,
                 page: currentPage,
                 pageCount,
