@@ -11,7 +11,6 @@ import { OrderDetailTemplate } from "@/components/templates/OrderDetailTemplate"
 import {
     ORDER_FILTER,
     ORDER_TAB,
-    TRADE_STATUS,
     canCancelTrade,
     canConfirmPurchase,
     canWriteReview,

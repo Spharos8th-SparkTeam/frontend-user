@@ -2,6 +2,8 @@
 
 // 회원 서비스는 브라우저 CORS를 열지 않는다. 가입 화면은 이 서버 함수로만 호출한다.
 const USER_API_TIMEOUT_MS = 60_000;
+// 약관 HTML CDN이 없으면 빨리 실패하고 가입 화면을 연다.
+const TERM_CONTENT_TIMEOUT_MS = 3_000;
 const SIGNUP_PURPOSE = "SIGNUP";
 
 export type SignupTerm = {
@@ -227,7 +229,7 @@ async function withTermContent(term: SignupTerm): Promise<SignupTerm> {
     try {
         const response = await fetch(term.contentUrl, {
             cache: "no-store",
-            signal: AbortSignal.timeout(USER_API_TIMEOUT_MS),
+            signal: AbortSignal.timeout(TERM_CONTENT_TIMEOUT_MS),
         });
 
         if (!response.ok) {
