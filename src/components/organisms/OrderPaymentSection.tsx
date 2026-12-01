@@ -127,11 +127,9 @@ function SaleSections({ order }: { order: Order }) {
     return (
         <>
             <PartyCard order={order} />
-            {order.status !== TRADE_STATUS.CANCELLED ? (
-                <Section title="배송지 정보">
-                    <InfoRow label="배송지" value={order.shippingAddress} />
-                </Section>
-            ) : null}
+            <Section title="배송지 정보">
+                <InfoRow label="배송지" value={order.shippingAddress} />
+            </Section>
             <Section title="거래 정보">
                 <InfoRow label="결제 수단" value={order.paymentMethod} />
                 <InfoRow label="결제 일시" value={order.paidAt ?? "-"} />
