@@ -2,10 +2,17 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { Heading } from "@/components/atoms/Heading";
 import { TradeStatusBadge } from "@/components/atoms/TradeStatusBadge";
-import { getOrdersHref, type OrderTab, type TradeStatus } from "@/features/order/model/Order";
+import {
+    ORDER_FILTER,
+    getOrdersHref,
+    type OrderFilter,
+    type OrderTab,
+    type TradeStatus,
+} from "@/features/order/model/Order";
 
 type OrderDetailTemplateProps = {
     tab: OrderTab;
+    listFilter?: OrderFilter;
     status: TradeStatus;
     orderId: string;
     orderedAt: string;
@@ -16,6 +23,7 @@ type OrderDetailTemplateProps = {
 
 export function OrderDetailTemplate({
     tab,
+    listFilter = ORDER_FILTER.ALL,
     status,
     orderId,
     orderedAt,
@@ -27,7 +35,7 @@ export function OrderDetailTemplate({
         <section className="mx-auto flex w-full max-w-4xl flex-col gap-8 pt-8 pb-16">
             <header className="flex flex-col gap-4">
                 <Link
-                    href={getOrdersHref(tab)}
+                    href={getOrdersHref(tab, listFilter)}
                     className="text-sm font-medium text-[#8A8178] hover:text-[#49382F]"
                 >
                     구매/판매 내역

@@ -14,25 +14,27 @@ export const ORDER_FILTER = {
 
 export type OrderFilter = (typeof ORDER_FILTER)[keyof typeof ORDER_FILTER];
 
+// 구매: 진행 중 / 구매확정 / 거래 취소
+// 판매: 배송중·배송 완료(진행중), 정산 완료(거래완료), 거래 취소
 export const TRADE_STATUS = {
-    IN_PROGRESS: "결제/진행 중",
-    COMPLETED: "거래 완료",
-    CANCELLED: "거래취소",
-    PAID: "결제완료",
-    SHIPPING: "배송중",
-    DELIVERED: "배송완료",
+    IN_PROGRESS: "진행 중",
     CONFIRMED: "구매확정",
+    CANCELLED: "거래 취소",
+    SHIPPING: "배송중",
+    DELIVERED: "배송 완료",
+    SETTLED: "정산 완료",
 } as const;
 
 export type TradeStatus = (typeof TRADE_STATUS)[keyof typeof TRADE_STATUS];
 
 export const ORDER_LIST_ACTION = {
-    TRACK: "track",
     CONFIRM: "confirm",
-    REGISTER_TRACKING: "registerTracking",
+    CANCEL: "cancel",
 } as const;
 
 export type OrderListAction = (typeof ORDER_LIST_ACTION)[keyof typeof ORDER_LIST_ACTION];
+
+export const ORDER_PAGE_SIZE = 25;
 
 export type OrderParty = {
     id: string;
@@ -53,14 +55,22 @@ export type Order = {
     quantity: number;
     price: number;
     paymentMethod: string;
+    paidAt?: string;
     shippingAddress: string;
+    returnAddress?: string;
     customsCode: string;
     trackingNumber?: string;
+    shippingFee?: number;
+    feeAmount?: number;
     settlementAmount?: number;
-    settlementLabel?: string;
+    settlementStatus?: string;
+    settlementCompletedAt?: string;
+    cancelReason?: string;
+    cancelMessage?: string;
+    paymentCancelAmount?: number;
+    paymentCancelStatus?: string;
+    paymentCancelledAt?: string;
     counterparty: OrderParty;
-    listAction?: OrderListAction;
-    confirmHint?: boolean;
 };
 
 export const ORDER_TAB_OPTIONS = [
@@ -68,39 +78,79 @@ export const ORDER_TAB_OPTIONS = [
     { value: ORDER_TAB.SALE, label: "판매 내역" },
 ] as const;
 
-export const ORDER_FILTER_OPTIONS = [
+export const BUY_FILTER_OPTIONS = [
     { value: ORDER_FILTER.ALL, label: "전체" },
-    { value: ORDER_FILTER.IN_PROGRESS, label: "거래 진행 중" },
-    { value: ORDER_FILTER.COMPLETED, label: "거래 완료" },
+    { value: ORDER_FILTER.IN_PROGRESS, label: "진행 중" },
+    { value: ORDER_FILTER.COMPLETED, label: "구매확정" },
     { value: ORDER_FILTER.CANCELLED, label: "거래 취소" },
 ] as const;
 
-const IN_PROGRESS_STATUS_SET = new Set<TradeStatus>([
-    TRADE_STATUS.IN_PROGRESS,
-    TRADE_STATUS.PAID,
+export const SALE_FILTER_OPTIONS = [
+    { value: ORDER_FILTER.ALL, label: "전체" },
+    { value: ORDER_FILTER.IN_PROGRESS, label: "진행중" },
+    { value: ORDER_FILTER.COMPLETED, label: "거래완료" },
+    { value: ORDER_FILTER.CANCELLED, label: "거래취소" },
+] as const;
+
+const BUY_IN_PROGRESS = new Set<TradeStatus>([TRADE_STATUS.IN_PROGRESS]);
+const BUY_COMPLETED = new Set<TradeStatus>([TRADE_STATUS.CONFIRMED]);
+const SALE_IN_PROGRESS = new Set<TradeStatus>([
     TRADE_STATUS.SHIPPING,
     TRADE_STATUS.DELIVERED,
 ]);
+const SALE_COMPLETED = new Set<TradeStatus>([TRADE_STATUS.SETTLED]);
 
-const COMPLETED_STATUS_SET = new Set<TradeStatus>([
-    TRADE_STATUS.COMPLETED,
-    TRADE_STATUS.CONFIRMED,
-]);
+export function getFilterOptions(tab: OrderTab) {
+    return tab === ORDER_TAB.SALE ? SALE_FILTER_OPTIONS : BUY_FILTER_OPTIONS;
+}
 
 export function matchesOrderFilter(order: Order, filter: OrderFilter): boolean {
     if (filter === ORDER_FILTER.ALL) {
         return true;
     }
 
+    if (filter === ORDER_FILTER.CANCELLED) {
+        return order.status === TRADE_STATUS.CANCELLED;
+    }
+
+    if (order.tab === ORDER_TAB.BUY) {
+        if (filter === ORDER_FILTER.IN_PROGRESS) {
+            return BUY_IN_PROGRESS.has(order.status);
+        }
+
+        return BUY_COMPLETED.has(order.status);
+    }
+
     if (filter === ORDER_FILTER.IN_PROGRESS) {
-        return IN_PROGRESS_STATUS_SET.has(order.status);
+        return SALE_IN_PROGRESS.has(order.status);
     }
 
-    if (filter === ORDER_FILTER.COMPLETED) {
-        return COMPLETED_STATUS_SET.has(order.status);
+    return SALE_COMPLETED.has(order.status);
+}
+
+export function canConfirmPurchase(order: Order): boolean {
+    return order.tab === ORDER_TAB.BUY && order.status === TRADE_STATUS.IN_PROGRESS;
+}
+
+export function canCancelTrade(order: Order): boolean {
+    if (order.status === TRADE_STATUS.CONFIRMED || order.status === TRADE_STATUS.SETTLED) {
+        return false;
     }
 
-    return order.status === TRADE_STATUS.CANCELLED;
+    if (order.status === TRADE_STATUS.CANCELLED) {
+        return false;
+    }
+
+    // 구매확정 전 / 판매 진행중·배송완료까지 취소 요청 가능(목업)
+    return (
+        order.status === TRADE_STATUS.IN_PROGRESS ||
+        order.status === TRADE_STATUS.SHIPPING ||
+        order.status === TRADE_STATUS.DELIVERED
+    );
+}
+
+export function canWriteReview(order: Order): boolean {
+    return order.tab === ORDER_TAB.BUY && order.status === TRADE_STATUS.CONFIRMED;
 }
 
 export function parseOrderTab(value: string | null | undefined): OrderTab {
@@ -130,10 +180,43 @@ export function getOrdersHref(tab: OrderTab, filter: OrderFilter = ORDER_FILTER.
     return `/orders?${params.toString()}`;
 }
 
-export function getOrderDetailHref(orderId: string): string {
-    return `/orders/${orderId}`;
+export function getOrderDetailHref(
+    orderId: string,
+    options?: { tab?: OrderTab; filter?: OrderFilter },
+): string {
+    const params = new URLSearchParams();
+
+    if (options?.tab) {
+        params.set("tab", options.tab);
+    }
+
+    if (options?.filter && options.filter !== ORDER_FILTER.ALL) {
+        params.set("filter", options.filter);
+    }
+
+    const query = params.toString();
+
+    return query ? `/orders/${orderId}?${query}` : `/orders/${orderId}`;
 }
 
-export function formatOrderDate(value: string): string {
-    return value;
+export function getOrderListActions(order: Order): OrderListAction[] {
+    if (!canConfirmPurchase(order) && !canCancelTrade(order)) {
+        return [];
+    }
+
+    if (order.tab !== ORDER_TAB.BUY) {
+        return [];
+    }
+
+    const actions: OrderListAction[] = [];
+
+    if (canConfirmPurchase(order)) {
+        actions.push(ORDER_LIST_ACTION.CONFIRM);
+    }
+
+    if (canCancelTrade(order)) {
+        actions.push(ORDER_LIST_ACTION.CANCEL);
+    }
+
+    return actions;
 }

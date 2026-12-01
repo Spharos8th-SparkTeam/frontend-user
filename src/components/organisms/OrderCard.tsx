@@ -8,14 +8,18 @@ import { TradeStatusBadge } from "@/components/atoms/TradeStatusBadge";
 import {
     ORDER_LIST_ACTION,
     ORDER_TAB,
+    canConfirmPurchase,
     getOrderDetailHref,
+    getOrderListActions,
     type Order,
+    type OrderFilter,
     type OrderListAction,
 } from "@/features/order/model/Order";
 import { formatUsd } from "@/features/product/model/Product";
 
 type OrderCardProps = {
     order: Order;
+    listFilter: OrderFilter;
     onAction: (order: Order, action: OrderListAction) => void;
 };
 
@@ -25,77 +29,70 @@ function getCounterpartyLabel(order: Order): string {
     }
 
     const settlement =
-        order.settlementLabel && order.settlementAmount !== undefined
-            ? ` · ${order.settlementLabel} ${formatUsd(order.settlementAmount)}`
+        order.settlementStatus && order.settlementAmount !== undefined
+            ? ` · ${order.settlementStatus} ${formatUsd(order.settlementAmount)}`
             : "";
 
     return `구매자 ${order.counterparty.name}${settlement}`;
 }
 
-function getActionLabel(action: OrderListAction): string {
-    if (action === ORDER_LIST_ACTION.TRACK) {
-        return "배송 조회";
-    }
-
-    if (action === ORDER_LIST_ACTION.CONFIRM) {
-        return "구매 확정";
-    }
-
-    return "운송장 등록";
-}
-
-export function OrderCard({ order, onAction }: OrderCardProps) {
-    const detailHref = getOrderDetailHref(order.id);
+export function OrderCard({ order, listFilter, onAction }: OrderCardProps) {
+    const detailHref = getOrderDetailHref(order.id, {
+        tab: order.tab,
+        filter: listFilter,
+    });
+    const actions = getOrderListActions(order);
 
     return (
-        <article className="rounded-2xl border border-[#E7DFD6] bg-white p-4 sm:p-5">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-                <Link
-                    href={detailHref}
-                    className="relative h-24 w-24 shrink-0 overflow-hidden rounded-[18px] bg-[#F4EFE9]"
-                >
-                    <NextImage
-                        src={order.productImageUrl}
-                        alt={order.productTitle}
-                        fill
-                        sizes="96px"
-                        className="object-cover"
-                    />
-                </Link>
-                <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <TradeStatusBadge status={order.status} />
-                    </div>
-                    <Link href={detailHref} className="mt-2 block">
-                        <h3 className="text-base font-semibold tracking-[-0.02em] text-[#1C1917]">
-                            {order.productTitle}
-                        </h3>
-                    </Link>
-                    <Text variant="price" className="mt-1 text-[#1C1917]">
-                        {formatUsd(order.price)}
-                    </Text>
-                    <p className="mt-2 text-sm text-[#6F675F]">{getCounterpartyLabel(order)}</p>
-                    {order.confirmHint ? (
-                        <p className="mt-2 text-sm text-[#8A8178]">
-                            배송완료 후 5일이 지나면 자동 구매확정됩니다.
-                        </p>
-                    ) : null}
-                    {order.listAction ? (
-                        <div className="mt-4">
-                            <Button
-                                variant={
-                                    order.listAction === ORDER_LIST_ACTION.CONFIRM
-                                        ? "accent"
-                                        : "secondary"
-                                }
-                                onClick={() => onAction(order, order.listAction!)}
-                            >
-                                {getActionLabel(order.listAction)}
-                            </Button>
-                        </div>
-                    ) : null}
-                </div>
+        <article className="flex h-full flex-col rounded-2xl border border-[#E7DFD6] bg-white p-4">
+            <Link
+                href={detailHref}
+                className="relative aspect-square w-full overflow-hidden rounded-[18px] bg-[#F4EFE9]"
+            >
+                <NextImage
+                    src={order.productImageUrl}
+                    alt={order.productTitle}
+                    fill
+                    sizes="(max-width: 640px) 50vw, 180px"
+                    className="object-cover"
+                />
+            </Link>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+                <TradeStatusBadge status={order.status} />
+                {order.tab === ORDER_TAB.SALE ? (
+                    <span className="text-xs text-[#8A8178]">{order.orderedAt}</span>
+                ) : null}
             </div>
+            <Link href={detailHref} className="mt-2 block">
+                <h3 className="line-clamp-2 text-sm font-semibold tracking-[-0.02em] text-[#1C1917]">
+                    {order.productTitle}
+                </h3>
+            </Link>
+            <Text variant="price" className="mt-1 text-[#1C1917]">
+                {formatUsd(order.price)}
+            </Text>
+            <p className="mt-2 text-xs leading-5 text-[#6F675F]">{getCounterpartyLabel(order)}</p>
+            {order.tab === ORDER_TAB.BUY && canConfirmPurchase(order) ? (
+                <p className="mt-2 text-xs leading-5 text-[#8A8178]">
+                    배송완료 후 5일이 지나면 자동 구매확정됩니다.
+                </p>
+            ) : null}
+            {actions.length > 0 ? (
+                <div className="mt-auto flex flex-wrap gap-2 pt-4">
+                    {actions.map((action) => (
+                        <Button
+                            key={action}
+                            variant={
+                                action === ORDER_LIST_ACTION.CONFIRM ? "accent" : "secondary"
+                            }
+                            className="flex-1 text-xs"
+                            onClick={() => onAction(order, action)}
+                        >
+                            {action === ORDER_LIST_ACTION.CONFIRM ? "구매 확정" : "거래 취소"}
+                        </Button>
+                    ))}
+                </div>
+            ) : null}
         </article>
     );
 }

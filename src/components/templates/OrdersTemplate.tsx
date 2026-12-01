@@ -11,7 +11,7 @@ type OrdersTemplateProps = {
 
 export function OrdersTemplate({ description, tabs, filters, children }: OrdersTemplateProps) {
     return (
-        <section className="mx-auto flex w-full max-w-4xl flex-col gap-8 pt-8 pb-16">
+        <section className="mx-auto flex w-full max-w-[1200px] flex-col gap-8 pt-8 pb-16">
             <header className="flex flex-col gap-3">
                 <Text variant="eyebrow">ORDERS</Text>
                 <Heading level="h1">구매/판매 내역</Heading>
