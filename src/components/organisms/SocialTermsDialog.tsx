@@ -42,7 +42,10 @@ export function SocialTermsDialog({
                 <Heading level="h2">
                     <span id="social-terms-title">{title}</span>
                 </Heading>
-                <Text variant="catalog" className="mt-2 font-normal normal-case tracking-normal">
+                <Text
+                    variant="catalog"
+                    className="mt-2 max-h-64 overflow-y-auto whitespace-pre-wrap font-normal normal-case tracking-normal"
+                >
                     {description}
                 </Text>
                 <div className="mt-5 space-y-3">

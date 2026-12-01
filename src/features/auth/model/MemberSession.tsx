@@ -14,6 +14,7 @@ export type MemberProfile = {
 type MemberSessionValue = {
     member: MemberProfile | null;
     login: (email: string, password: string) => boolean;
+    loginWithProfile: (member: MemberProfile) => void;
     loginWithSocial: (provider: SocialProvider) => void;
     logout: () => void;
 };
@@ -47,8 +48,13 @@ function parseMember(raw: string | null): MemberProfile | null {
     try {
         const parsed = JSON.parse(raw) as Partial<MemberProfile>;
 
-        if (parsed.email === TEST_ACCOUNT.email && parsed.name === TEST_ACCOUNT.name) {
-            return { email: parsed.email, name: parsed.name };
+        if (
+            typeof parsed.email === "string" &&
+            parsed.email.trim() !== "" &&
+            typeof parsed.name === "string" &&
+            parsed.name.trim() !== ""
+        ) {
+            return { email: parsed.email.trim(), name: parsed.name.trim() };
         }
     } catch {
         return null;
@@ -96,6 +102,15 @@ export function loginMember(email: string, password: string): boolean {
     return true;
 }
 
+// 가입 응답처럼 이미 확인된 프로필로 세션을 만든다. JWT 발급 전 로컬 세션용이다.
+export function loginWithProfile(member: MemberProfile) {
+    if (member.email.trim() === "" || member.name.trim() === "") {
+        return;
+    }
+
+    saveMember({ email: member.email.trim(), name: member.name.trim() });
+}
+
 // POST /api/v1/auth/social/login 이 열리기 전까지 테스트 회원으로 세션을 만든다.
 export function loginWithSocial(provider: SocialProvider) {
     const request = {
@@ -126,6 +141,7 @@ export function MemberSessionProvider({ children }: { children: ReactNode }) {
         () => ({
             member,
             login: loginMember,
+            loginWithProfile,
             loginWithSocial,
             logout: logoutMember,
         }),
