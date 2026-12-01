@@ -18,19 +18,33 @@ export function LoginPage() {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [error, setError] = useState("");
+    const [pending, setPending] = useState(false);
 
-    function submit() {
+    async function submit() {
         if (!email.trim() || !password) {
             setError("이메일과 비밀번호를 입력해 주세요.");
             return;
         }
 
-        if (!login(email.trim(), password)) {
-            setError("이메일 또는 비밀번호가 올바르지 않습니다.");
+        if (pending) {
             return;
         }
 
-        router.push(readNextPath(searchParams.get("next")));
+        setPending(true);
+        setError("");
+
+        try {
+            const result = await login(email.trim(), password);
+
+            if (!result.ok) {
+                setError(result.message);
+                return;
+            }
+
+            router.push(readNextPath(searchParams.get("next")));
+        } finally {
+            setPending(false);
+        }
     }
 
     return (
@@ -43,7 +57,7 @@ export function LoginPage() {
                 className="space-y-6 rounded-[28px] bg-white p-5 shadow-[0_10px_30px_rgba(90,60,30,0.04)] sm:p-6"
                 onSubmit={(event) => {
                     event.preventDefault();
-                    submit();
+                    void submit();
                 }}
             >
                 <FormField id="login-email" label="이메일" required>
@@ -67,8 +81,8 @@ export function LoginPage() {
                     />
                 </FormField>
                 {error ? <p className="text-sm text-[#BA5847]">{error}</p> : null}
-                <Button variant="accent" type="submit" className="w-full">
-                    이메일로 로그인
+                <Button variant="accent" type="submit" className="w-full" disabled={pending}>
+                    {pending ? "로그인 중" : "이메일로 로그인"}
                 </Button>
                 <p className="text-center text-sm text-[#6F675F]">
                     계정이 없으신가요? <InlineLink href="/signup">회원가입</InlineLink>

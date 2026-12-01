@@ -19,6 +19,7 @@ export type SignupTerm = {
 export type SignupMember = {
     email: string;
     name: string;
+    memberId?: string;
 };
 
 export type SignupActionResult =
@@ -196,8 +197,12 @@ function toSignupMember(value: unknown, fallbackEmail: string): SignupMember {
         isRecord(value) && typeof value.nickname === "string" && value.nickname.trim() !== ""
             ? value.nickname.trim()
             : email;
+    const memberId =
+        isRecord(value) && typeof value.userId === "string" && value.userId.trim() !== ""
+            ? value.userId.trim()
+            : undefined;
 
-    return { email, name };
+    return { email, name, memberId };
 }
 
 function toSignupTerm(value: unknown): SignupTerm {

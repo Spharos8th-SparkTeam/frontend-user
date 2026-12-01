@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { SocialProvider } from "@/components/molecules/SocialAuthGroup";
 import type { SignUpAgreement, SignUpStep } from "@/components/organisms/SignUpForm";
 import { SignUpTemplate } from "@/components/templates/SignUpTemplate";
+import { loginWithEmail } from "@/features/auth/api/LoginApi";
 import {
     confirmSignupCode,
     sendSignupCode,
@@ -271,12 +272,29 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
                 return;
             }
 
+            // 가입 201은 계정만 만든다. 토큰은 별도 로그인 200 Authorization 헤더로 받는다.
+            const loginResult = await loginWithEmail(email, password);
+
+            if (loginResult.ok) {
+                loginWithProfile({
+                    email: loginResult.member.email,
+                    name: loginResult.member.name,
+                    memberId: loginResult.member.memberId,
+                    accessToken: loginResult.authorization,
+                });
+                setStep("done");
+                return;
+            }
+
             if (result.member) {
                 loginWithProfile(result.member);
             } else {
                 loginWithProfile({ email: email.trim(), name: email.trim() });
             }
 
+            setNotice(
+                `가입은 완료됐어요. 자동 로그인에 실패해 로그인해 주세요. ${loginResult.message}`,
+            );
             setStep("done");
         } finally {
             pending.current = false;
@@ -425,12 +443,15 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
                     setSocialId(id);
                 },
                 doneTitle: "ReSpark에 오신 걸 환영해요!",
-                doneDescription:
-                    "회원가입이 완료되었어요. 이미 로그인되어 있으니 바로 취향을 만나보세요.",
+                doneDescription: notice?.startsWith("가입은 완료")
+                    ? notice
+                    : "회원가입이 완료되었어요. 이미 로그인되어 있으니 바로 취향을 만나보세요.",
                 doneEmailLabel: "가입한 이메일",
-                doneActionLabel: "마켓으로 가기 →",
+                doneActionLabel: notice?.startsWith("가입은 완료")
+                    ? "로그인하러 가기 →"
+                    : "마켓으로 가기 →",
                 doneCaption: "좋아하는 것들로 채워질 다음 이야기가 기다리고 있어요.",
-                onDone: () => router.push("/"),
+                onDone: () => router.push(notice?.startsWith("가입은 완료") ? "/login" : "/"),
             }}
             socialTerms={{
                 open: Boolean(socialId) || Boolean(preview),

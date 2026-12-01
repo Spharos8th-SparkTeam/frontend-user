@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import type { SocialProvider } from "@/components/molecules/SocialAuthGroup";
+import { loginWithEmail } from "@/features/auth/api/LoginApi";
 import { TEST_ACCOUNT } from "@/features/auth/model/TestAccount";
 
 const SESSION_KEY = "respark-member";
@@ -10,11 +11,15 @@ export type MemberProfile = {
     email: string;
     name: string;
     memberId?: string;
+    // 로그인 200 Authorization 헤더 전체(Bearer 포함). 토큰 원문은 로그에 남기지 않는다.
+    accessToken?: string;
 };
+
+export type MemberLoginResult = { ok: true } | { ok: false; message: string };
 
 type MemberSessionValue = {
     member: MemberProfile | null;
-    login: (email: string, password: string) => boolean;
+    login: (email: string, password: string) => Promise<MemberLoginResult>;
     loginWithProfile: (member: MemberProfile) => void;
     loginWithSocial: (provider: SocialProvider) => void;
     logout: () => void;
@@ -62,6 +67,11 @@ function parseMember(raw: string | null): MemberProfile | null {
                     typeof parsed.memberId === "string" && parsed.memberId.trim() !== ""
                         ? parsed.memberId.trim()
                         : undefined,
+                accessToken:
+                    typeof parsed.accessToken === "string" &&
+                    parsed.accessToken.trim().toLowerCase().startsWith("bearer ")
+                        ? parsed.accessToken.trim()
+                        : undefined,
             };
         }
     } catch {
@@ -101,20 +111,24 @@ function saveMember(member: MemberProfile) {
     emitMemberChange();
 }
 
-export function loginMember(email: string, password: string): boolean {
-    if (email !== TEST_ACCOUNT.email || password !== TEST_ACCOUNT.password) {
-        return false;
+export async function loginMember(email: string, password: string): Promise<MemberLoginResult> {
+    const result = await loginWithEmail(email, password);
+
+    if (!result.ok) {
+        return result;
     }
 
     saveMember({
-        email: TEST_ACCOUNT.email,
-        name: TEST_ACCOUNT.name,
-        memberId: TEST_ACCOUNT.memberId,
+        email: result.member.email,
+        name: result.member.name,
+        memberId: result.member.memberId,
+        accessToken: result.authorization,
     });
-    return true;
+
+    return { ok: true };
 }
 
-// 가입 응답처럼 이미 확인된 프로필로 세션을 만든다. JWT 발급 전 로컬 세션용이다.
+// 가입·로그인 응답처럼 이미 확인된 프로필로 세션을 만든다.
 export function loginWithProfile(member: MemberProfile) {
     if (member.email.trim() === "" || member.name.trim() === "") {
         return;
@@ -124,6 +138,7 @@ export function loginWithProfile(member: MemberProfile) {
         email: member.email.trim(),
         name: member.name.trim(),
         memberId: member.memberId?.trim() || undefined,
+        accessToken: member.accessToken?.trim() || undefined,
     });
 }
 
