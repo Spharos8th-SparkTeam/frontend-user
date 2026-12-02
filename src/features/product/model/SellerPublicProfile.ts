@@ -14,7 +14,8 @@ import { resolveSellerId } from "@/features/product/model/Seller";
 type ProfileCache = Record<string, SellerPublicProfile | undefined>;
 
 const listeners = new Set<() => void>();
-let cache: ProfileCache = {};
+const EMPTY_PROFILE_CACHE: ProfileCache = {};
+let cache: ProfileCache = EMPTY_PROFILE_CACHE;
 
 function emitProfileChange() {
     listeners.forEach((listener) => listener());
@@ -31,8 +32,9 @@ function getProfileSnapshot(): ProfileCache {
     return cache;
 }
 
+// useSyncExternalStore는 서버 스냅샷 참조가 매 렌더 같아야 한다.
 function getServerProfileSnapshot(): ProfileCache {
-    return {};
+    return EMPTY_PROFILE_CACHE;
 }
 
 function setCachedProfile(sellerId: string, profile: SellerPublicProfile | undefined) {
