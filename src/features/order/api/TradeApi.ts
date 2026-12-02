@@ -1,6 +1,8 @@
 "use server";
 
 // 구매/배송 서비스는 브라우저 CORS를 열지 않는다. 주문 화면은 이 서버 함수로만 호출한다.
+// 조회 주체는 로그인 시 HttpOnly 쿠키에 둔 회원 UUID다. TRADE_MEMBER_UUID 고정값은 쓰지 않는다.
+import { readAuthMemberId } from "@/features/auth/api/AuthSessionCookie";
 import {
     ORDER_TAB,
     TRADE_STATUS,
@@ -43,12 +45,12 @@ function readTradeApiUrl(): string {
     return url;
 }
 
-// Gateway 연동 전: 브라우저가 넘긴 UUID를 쓰지 않고 서버 환경변수만 조회 주체로 쓴다.
-function readTradeMemberUuid(): string {
-    const memberId = process.env.TRADE_MEMBER_UUID?.trim();
+// 로그인 서버 액션이 심어 둔 회원 UUID만 조회 주체로 쓴다.
+async function readTradeMemberUuid(): Promise<string> {
+    const memberId = await readAuthMemberId();
 
     if (!memberId) {
-        throw new Error("TRADE_MEMBER_UUID가 없습니다. 서버 환경변수에 조회 회원 UUID를 설정해 주세요.");
+        throw new Error("로그인한 회원으로만 주문을 조회할 수 있습니다.");
     }
 
     return memberId;
@@ -101,7 +103,7 @@ async function readErrorMessage(response: Response): Promise<string | undefined>
 }
 
 async function requestTradeApi(path: string): Promise<unknown> {
-    const memberId = readTradeMemberUuid();
+    const memberId = await readTradeMemberUuid();
     let response: Response;
 
     try {
@@ -384,7 +386,7 @@ export async function fetchSellTradeList(): Promise<Order[]> {
 }
 
 export async function fetchTradeDetail(tradeId: string, tab: OrderTab): Promise<Order> {
-    const memberId = readTradeMemberUuid();
+    const memberId = await readTradeMemberUuid();
     const body = await requestTradeApi(`/api/v1/orders/${tradeId}`);
 
     return parseDetail(body, tab, memberId);

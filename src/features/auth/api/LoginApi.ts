@@ -2,7 +2,9 @@
 
 // 회원 서비스는 브라우저 CORS를 열지 않는다. 로그인은 이 서버 함수로만 호출한다.
 // feature/6-emailLogIn: 액세스 토큰은 본문이 아니라 Authorization 응답 헤더의 Bearer 값이다.
+// 토큰은 HttpOnly 쿠키에만 두고, 클라이언트에는 표시용 프로필만 반환한다.
 
+import { setAuthSession } from "@/features/auth/api/AuthSessionCookie";
 import {
     isRecord,
     readUserApiErrorMessage,
@@ -17,7 +19,7 @@ export type LoginMember = {
 };
 
 export type LoginActionResult =
-    | { ok: true; member: LoginMember; authorization: string }
+    | { ok: true; member: LoginMember }
     | { ok: false; message: string };
 
 export async function loginWithEmail(
@@ -63,7 +65,9 @@ export async function loginWithEmail(
             return { ok: false, message: "로그인 응답 형식이 다릅니다." };
         }
 
-        return { ok: true, member, authorization };
+        await setAuthSession(authorization, member.memberId);
+
+        return { ok: true, member };
     } catch (error) {
         return {
             ok: false,

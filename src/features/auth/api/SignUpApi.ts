@@ -151,11 +151,12 @@ function toSignupTerm(value: unknown): SignupTerm {
 
     const termsId = readUuidString(value.termsId);
     const title = typeof value.title === "string" ? value.title.trim() : "";
-    const required = value.required === true;
 
-    if (!termsId || title === "") {
+    if (!termsId || title === "" || typeof value.required !== "boolean") {
         throw new Error("약관 응답 형식이 다릅니다.");
     }
+
+    const required = value.required;
 
     return {
         termsId,

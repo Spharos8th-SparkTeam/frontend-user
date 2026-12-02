@@ -280,18 +280,12 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
                     email: loginResult.member.email,
                     name: loginResult.member.name,
                     memberId: loginResult.member.memberId,
-                    accessToken: loginResult.authorization,
                 });
                 setStep("done");
                 return;
             }
 
-            if (result.member) {
-                loginWithProfile(result.member);
-            } else {
-                loginWithProfile({ email: email.trim(), name: email.trim() });
-            }
-
+            // 자동 로그인이 실패하면 토큰 없는 세션을 만들지 않고 로그인 안내만 한다.
             setNotice(
                 `가입은 완료됐어요. 자동 로그인에 실패해 로그인해 주세요. ${loginResult.message}`,
             );
