@@ -1,9 +1,14 @@
 "use server";
 
 // 회원 서비스는 브라우저 CORS를 열지 않는다. 로그인은 이 서버 함수로만 호출한다.
-// 액세스 토큰은 응답 본문이 아니라 Authorization 헤더의 Bearer 값이다.
+// feature/6-emailLogIn: 액세스 토큰은 본문이 아니라 Authorization 응답 헤더의 Bearer 값이다.
 
-const USER_API_TIMEOUT_MS = 60_000;
+import {
+    isRecord,
+    readUserApiErrorMessage,
+    readUuidString,
+    requestUserApiResponse,
+} from "@/features/auth/api/UserApiClient";
 
 export type LoginMember = {
     email: string;
@@ -26,28 +31,16 @@ export async function loginWithEmail(
             return { ok: false, message: "이메일과 비밀번호를 입력해 주세요." };
         }
 
-        let response: Response;
-
-        try {
-            response = await fetch(`${readUserApiUrl()}/api/v1/auth/login`, {
-                method: "POST",
-                cache: "no-store",
-                signal: AbortSignal.timeout(USER_API_TIMEOUT_MS),
-                headers: {
-                    Accept: "application/json",
-                    "Content-Type": "application/json",
-                },
-                body: JSON.stringify({
-                    email: trimmedEmail,
-                    password,
-                }),
-            });
-        } catch {
-            return { ok: false, message: "회원 서비스에 연결하지 못했습니다. /api/v1/auth/login" };
-        }
+        const response = await requestUserApiResponse("/api/v1/auth/login", {
+            method: "POST",
+            body: JSON.stringify({
+                email: trimmedEmail,
+                password,
+            }),
+        });
 
         if (!response.ok) {
-            const detail = await readErrorMessage(response);
+            const detail = await readUserApiErrorMessage(response);
 
             return {
                 ok: false,
@@ -55,6 +48,7 @@ export async function loginWithEmail(
             };
         }
 
+        // 명세: 헤더 값 전체(Bearer 포함)를 저장하고, 다음 요청에 그대로 넣는다.
         const authorization = readAuthorization(response.headers.get("Authorization"));
 
         if (!authorization) {
@@ -78,17 +72,6 @@ export async function loginWithEmail(
     }
 }
 
-function readUserApiUrl(): string {
-    const url = process.env.USER_API_URL?.trim().replace(/\/$/, "");
-
-    if (!url) {
-        throw new Error("USER_API_URL이 없습니다.");
-    }
-
-    return url;
-}
-
-// 명세: 헤더 값 전체(Bearer 포함)를 저장하고, 다음 요청에 그대로 넣는다.
 function readAuthorization(value: string | null): string | undefined {
     const authorization = value?.trim();
 
@@ -106,7 +89,13 @@ function readAuthorization(value: string | null): string | undefined {
 }
 
 function toLoginMember(value: unknown, fallbackEmail: string): LoginMember | undefined {
-    if (!isRecord(value) || typeof value.userId !== "string" || value.userId.trim() === "") {
+    if (!isRecord(value)) {
+        return undefined;
+    }
+
+    const memberId = readUuidString(value.userId);
+
+    if (!memberId) {
         return undefined;
     }
 
@@ -122,32 +111,6 @@ function toLoginMember(value: unknown, fallbackEmail: string): LoginMember | und
     return {
         email,
         name,
-        memberId: value.userId.trim(),
+        memberId,
     };
-}
-
-async function readErrorMessage(response: Response): Promise<string | undefined> {
-    try {
-        const body: unknown = await response.json();
-
-        if (!isRecord(body)) {
-            return undefined;
-        }
-
-        if (typeof body.message === "string" && body.message.trim() !== "") {
-            return body.message;
-        }
-
-        if (typeof body.detail === "string" && body.detail.trim() !== "") {
-            return body.detail;
-        }
-    } catch {
-        return undefined;
-    }
-
-    return undefined;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null;
 }
