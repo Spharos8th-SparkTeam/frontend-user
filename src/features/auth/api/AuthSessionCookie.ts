@@ -4,8 +4,11 @@
 // 주문 조회 주체는 쿠키의 회원 UUID가 아니라, 서명·만료가 검증된 JWT sub다.
 import { errors, importSPKI, jwtVerify } from "jose";
 import { cookies } from "next/headers";
+import { TEST_ACCOUNT } from "@/features/auth/model/TestAccount";
 
 const ACCESS_TOKEN_COOKIE = "respark-access-token";
+// 소셜 목업 전용. JWT 대신 데모 회원 UUID만 담아 프로필 쓰기 권한을 연다.
+const DEMO_MEMBER_COOKIE = "respark-demo-member-id";
 
 const AUTH_COOKIE_OPTIONS = {
     httpOnly: true,
@@ -98,14 +101,32 @@ export async function setAuthSession(authorization: string, memberId: string): P
     const jar = await cookies();
 
     jar.set(ACCESS_TOKEN_COOKIE, `Bearer ${token}`, AUTH_COOKIE_OPTIONS);
+    // 이메일 JWT가 있으면 데모 세션은 쓰지 않는다.
+    jar.delete(DEMO_MEMBER_COOKIE);
     // 예전 회원 UUID 전용 쿠키는 더 이상 쓰지 않는다.
     jar.delete("respark-member-id");
+}
+
+// 소셜 목업 로그인용. 실 JWT 없이 데모 회원으로만 프로필 수정을 허용한다.
+export async function setDemoMemberSession(memberId: string): Promise<void> {
+    const trimmedMemberId = memberId.trim();
+
+    if (trimmedMemberId !== TEST_ACCOUNT.memberId) {
+        throw new Error("데모 회원 세션 값이 올바르지 않습니다.");
+    }
+
+    const jar = await cookies();
+
+    jar.delete(ACCESS_TOKEN_COOKIE);
+    jar.delete("respark-member-id");
+    jar.set(DEMO_MEMBER_COOKIE, trimmedMemberId, AUTH_COOKIE_OPTIONS);
 }
 
 export async function clearAuthSession(): Promise<void> {
     const jar = await cookies();
 
     jar.delete(ACCESS_TOKEN_COOKIE);
+    jar.delete(DEMO_MEMBER_COOKIE);
     jar.delete("respark-member-id");
 }
 
@@ -156,4 +177,22 @@ export async function readVerifiedAuthMemberId(): Promise<string | undefined> {
     const session = await readAuthMemberSession();
 
     return session.ok ? session.memberId : undefined;
+}
+
+// 프로필 쓰기용. JWT 회원을 우선하고, 없으면 소셜 목업 데모 세션만 허용한다.
+export async function readAuthorizedMemberId(): Promise<string | undefined> {
+    const verifiedMemberId = await readVerifiedAuthMemberId();
+
+    if (verifiedMemberId) {
+        return verifiedMemberId;
+    }
+
+    const jar = await cookies();
+    const demoMemberId = jar.get(DEMO_MEMBER_COOKIE)?.value?.trim();
+
+    if (demoMemberId && isUuid(demoMemberId) && demoMemberId === TEST_ACCOUNT.memberId) {
+        return demoMemberId;
+    }
+
+    return undefined;
 }

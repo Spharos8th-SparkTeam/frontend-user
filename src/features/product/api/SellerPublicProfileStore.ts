@@ -11,10 +11,7 @@ export type SellerPublicProfile = {
 export type SellerImageMode = "omit" | "set" | "clear";
 
 const DATA_DIR = path.join(process.cwd(), "data");
-const DATA_FILE = path.join(DATA_DIR, "seller-public-profiles.json");
-
-const profiles = new Map<string, SellerPublicProfile>();
-let loaded = false;
+const SELLER_PROFILE_DIR = path.join(DATA_DIR, "seller-public-profiles");
 
 function isPersistableImageUrl(value: string | undefined): value is string {
     return Boolean(
@@ -25,74 +22,68 @@ function isPersistableImageUrl(value: string | undefined): value is string {
     );
 }
 
-function ensureLoaded() {
-    if (loaded) {
+function sellerProfileFilePath(sellerId: string): string {
+    // 판매자별 파일로 분리해 다른 회원 저장이 서로 덮어쓰지 않게 한다.
+    return path.join(SELLER_PROFILE_DIR, `${encodeURIComponent(sellerId)}.json`);
+}
+
+function readSellerProfileFile(sellerId: string): SellerPublicProfile | undefined {
+    const filePath = sellerProfileFilePath(sellerId);
+
+    try {
+        if (!fs.existsSync(filePath)) {
+            return undefined;
+        }
+
+        const parsed = JSON.parse(fs.readFileSync(filePath, "utf8")) as SellerPublicProfile;
+        const name =
+            typeof parsed.name === "string" && parsed.name.trim() !== ""
+                ? parsed.name.trim()
+                : undefined;
+        const imageUrl = isPersistableImageUrl(parsed.imageUrl) ? parsed.imageUrl : undefined;
+
+        if (!name && !imageUrl) {
+            return undefined;
+        }
+
+        return { name, imageUrl };
+    } catch {
+        return undefined;
+    }
+}
+
+function writeSellerProfileFileAtomic(
+    sellerId: string,
+    profile: SellerPublicProfile | undefined,
+): void {
+    fs.mkdirSync(SELLER_PROFILE_DIR, { recursive: true });
+
+    const filePath = sellerProfileFilePath(sellerId);
+
+    if (!profile || (!profile.name && !profile.imageUrl)) {
+        try {
+            fs.unlinkSync(filePath);
+        } catch {
+            // 파일이 없으면 무시한다.
+        }
         return;
     }
 
-    loaded = true;
+    const tempPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
 
-    try {
-        if (!fs.existsSync(DATA_FILE)) {
-            return;
-        }
-
-        const raw = fs.readFileSync(DATA_FILE, "utf8");
-        const parsed = JSON.parse(raw) as Record<string, SellerPublicProfile>;
-
-        for (const [sellerId, profile] of Object.entries(parsed)) {
-            if (!sellerId.trim()) {
-                continue;
-            }
-
-            const name =
-                typeof profile.name === "string" && profile.name.trim() !== ""
-                    ? profile.name.trim()
-                    : undefined;
-            const imageUrl = isPersistableImageUrl(profile.imageUrl)
-                ? profile.imageUrl
-                : undefined;
-
-            if (!name && !imageUrl) {
-                continue;
-            }
-
-            profiles.set(sellerId, { name, imageUrl });
-        }
-    } catch {
-        // 파일이 없거나 깨져 있으면 빈 저장소로 시작한다.
-    }
-}
-
-function persistProfiles() {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-
-    const payload: Record<string, SellerPublicProfile> = {};
-
-    for (const [sellerId, profile] of profiles.entries()) {
-        payload[sellerId] = {
-            name: profile.name,
-            imageUrl: profile.imageUrl,
-        };
-    }
-
-    fs.writeFileSync(DATA_FILE, `${JSON.stringify(payload, null, 4)}\n`, "utf8");
+    fs.writeFileSync(tempPath, `${JSON.stringify(profile, null, 4)}\n`, "utf8");
+    fs.renameSync(tempPath, filePath);
 }
 
 export function readSellerPublicProfile(sellerId: string): SellerPublicProfile | undefined {
-    ensureLoaded();
-
     const key = resolveSellerId(sellerId.trim());
-    const profile = profiles.get(key);
 
-    if (!profile) {
+    if (!key) {
         return undefined;
     }
 
-    return {
-        name: profile.name,
-        imageUrl: profile.imageUrl,
-    };
+    // 프로세스 간 공유를 위해 매번 판매자 파일에서 읽는다.
+    return readSellerProfileFile(key);
 }
 
 export function writeSellerPublicProfile(
@@ -103,10 +94,13 @@ export function writeSellerPublicProfile(
         imageMode?: SellerImageMode;
     },
 ): SellerPublicProfile {
-    ensureLoaded();
-
     const key = resolveSellerId(sellerId.trim());
-    const previous = profiles.get(key);
+
+    if (!key) {
+        throw new Error("판매자 정보가 올바르지 않습니다.");
+    }
+
+    const previous = readSellerProfileFile(key);
     const imageMode = input.imageMode ?? "omit";
     const name = input.name?.trim() || previous?.name;
     let imageUrl = previous?.imageUrl;
@@ -117,20 +111,18 @@ export function writeSellerPublicProfile(
         imageUrl = isPersistableImageUrl(input.imageUrl) ? input.imageUrl : undefined;
     }
 
-    const next: SellerPublicProfile = {
-        name,
-        imageUrl,
-    };
+    const next: SellerPublicProfile | undefined =
+        !name && !imageUrl
+            ? undefined
+            : {
+                  name,
+                  imageUrl,
+              };
 
-    if (!next.name && !next.imageUrl) {
-        profiles.delete(key);
-        persistProfiles();
-        return {};
-    }
+    // 영속 저장에 성공한 뒤에만 결과를 반환한다. 실패 시 예외로 기존 공개 상태를 유지한다.
+    writeSellerProfileFileAtomic(key, next);
 
-    profiles.set(key, next);
-    persistProfiles();
-    return { ...next };
+    return next ? { ...next } : {};
 }
 
 export function applySellerPublicProfile(seller: Seller): Seller {

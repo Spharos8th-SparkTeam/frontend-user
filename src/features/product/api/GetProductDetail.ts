@@ -1,5 +1,8 @@
 import { getViewCount } from "@/features/product/api/GetHomeProductList";
-import { applySellerPublicProfile } from "@/features/product/api/SellerPublicProfileStore";
+import {
+    applySellerPublicProfile,
+    readSellerPublicProfile,
+} from "@/features/product/api/SellerPublicProfileStore";
 import { PRODUCT_MOCK_LIST } from "@/features/product/mocks/ProductMock";
 import extraJson from "@/features/product/mocks/productExtras.json";
 import reviewJson from "@/features/product/mocks/reviews.json";
@@ -135,13 +138,21 @@ export function getProductDetail(productId: string): ProductDetail | undefined {
 
 export function getSellerProfile(sellerId: string): SellerProfile | undefined {
     const resolvedId = resolveSellerId(sellerId);
-    const seller = findSeller(resolvedId) ?? createFallbackSeller(resolvedId);
+    const seller = findSeller(resolvedId);
+    const publicProfile = readSellerPublicProfile(resolvedId);
+
+    // 등록된 판매자나 공개 프로필이 확인될 때만 상점을 연다.
+    if (!seller && !publicProfile) {
+        return undefined;
+    }
+
+    const baseSeller = seller ?? createFallbackSeller(resolvedId);
     const products = PRODUCT_MOCK_LIST.filter(
         (product) => resolveSellerId(resolveSeller(product).id) === resolvedId,
     ).sort((left, right) => right.postedOrder - left.postedOrder);
 
     return {
-        seller: applySellerPublicProfile({ ...seller, id: resolvedId }),
+        seller: applySellerPublicProfile({ ...baseSeller, id: resolvedId }),
         products,
         reviews: getSellerReviews(resolvedId),
     };

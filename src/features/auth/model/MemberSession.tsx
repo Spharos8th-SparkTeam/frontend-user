@@ -9,7 +9,10 @@ import {
     type ReactNode,
 } from "react";
 import type { SocialProvider } from "@/components/molecules/SocialAuthGroup";
-import { clearAuthSession } from "@/features/auth/api/AuthSessionCookie";
+import {
+    clearAuthSession,
+    setDemoMemberSession,
+} from "@/features/auth/api/AuthSessionCookie";
 import { loginWithEmail } from "@/features/auth/api/LoginApi";
 import { TEST_ACCOUNT } from "@/features/auth/model/TestAccount";
 import { saveSellerPublicProfile } from "@/features/product/model/SellerPublicProfile";
@@ -138,7 +141,7 @@ function saveMember(member: MemberProfile) {
     emitMemberChange();
 }
 
-// 예전 세션 사진·레거시 공개 스냅샷은 서버 이전 성공 후에만 정리한다.
+// 소유자를 확인할 수 있는 예전 사진만 서버로 옮기고, 성공 후에만 원본을 정리한다.
 async function migrateLegacyProfilePhotos(memberId: string | undefined) {
     if (!memberId) {
         return;
@@ -146,10 +149,11 @@ async function migrateLegacyProfilePhotos(memberId: string | undefined) {
 
     const sessionRaw = window.localStorage.getItem(SESSION_KEY);
     const legacyRaw = window.localStorage.getItem(LEGACY_PUBLIC_PROFILE_KEY);
-    let sessionImageUrl: string | undefined;
-    let legacyName: string | undefined;
-    let legacyImageUrl: string | undefined;
+    let ownedSessionImageUrl: string | undefined;
+    let ownedLegacyName: string | undefined;
+    let ownedLegacyImageUrl: string | undefined;
     let hasLegacySessionFields = false;
+    let removeOrphanLegacySnapshot = false;
 
     if (sessionRaw) {
         try {
@@ -157,11 +161,20 @@ async function migrateLegacyProfilePhotos(memberId: string | undefined) {
                 accessToken?: unknown;
                 imageUrl?: unknown;
             };
+            const sessionOwnerId =
+                typeof parsed.memberId === "string" && parsed.memberId.trim() !== ""
+                    ? parsed.memberId.trim()
+                    : undefined;
 
             hasLegacySessionFields = "accessToken" in parsed || "imageUrl" in parsed;
 
-            if (typeof parsed.imageUrl === "string" && isPersistableImageUrl(parsed.imageUrl)) {
-                sessionImageUrl = parsed.imageUrl;
+            // 세션 사진은 같은 객체의 memberId가 현재 회원과 같을 때만 이전한다.
+            if (
+                sessionOwnerId === memberId &&
+                typeof parsed.imageUrl === "string" &&
+                isPersistableImageUrl(parsed.imageUrl)
+            ) {
+                ownedSessionImageUrl = parsed.imageUrl;
             }
         } catch {
             // 세션 파싱 실패는 아래에서 일반 저장으로 이어지지 않는다.
@@ -170,34 +183,58 @@ async function migrateLegacyProfilePhotos(memberId: string | undefined) {
 
     if (legacyRaw) {
         try {
-            const parsed = JSON.parse(legacyRaw) as { name?: unknown; imageUrl?: unknown };
+            const parsed = JSON.parse(legacyRaw) as {
+                name?: unknown;
+                imageUrl?: unknown;
+                memberId?: unknown;
+                sellerId?: unknown;
+            };
+            const legacyOwnerId =
+                (typeof parsed.memberId === "string" && parsed.memberId.trim()) ||
+                (typeof parsed.sellerId === "string" && parsed.sellerId.trim()) ||
+                undefined;
 
-            legacyName = typeof parsed.name === "string" ? parsed.name.trim() : undefined;
-            legacyImageUrl =
-                typeof parsed.imageUrl === "string" && isPersistableImageUrl(parsed.imageUrl)
-                    ? parsed.imageUrl
-                    : undefined;
+            if (!legacyOwnerId) {
+                // 소유자를 알 수 없는 스냅샷은 다른 회원에게 넘기지 않고 제거한다.
+                removeOrphanLegacySnapshot = true;
+            } else if (legacyOwnerId === memberId) {
+                ownedLegacyName =
+                    typeof parsed.name === "string" ? parsed.name.trim() : undefined;
+                ownedLegacyImageUrl =
+                    typeof parsed.imageUrl === "string" && isPersistableImageUrl(parsed.imageUrl)
+                        ? parsed.imageUrl
+                        : undefined;
+            }
         } catch {
-            // 레거시 키만 지울지 여부는 저장 성공 여부에 따른다.
+            removeOrphanLegacySnapshot = true;
         }
     }
 
-    const imageUrl = sessionImageUrl || legacyImageUrl;
-    const name = legacyName || getMemberSnapshot()?.name;
+    const imageUrl = ownedSessionImageUrl || ownedLegacyImageUrl;
+    const name = ownedLegacyName || getMemberSnapshot()?.name;
 
-    if (!imageUrl && !legacyRaw && !hasLegacySessionFields) {
+    if (
+        !imageUrl &&
+        !ownedLegacyName &&
+        !removeOrphanLegacySnapshot &&
+        !hasLegacySessionFields
+    ) {
         return;
     }
 
-    if (imageUrl || legacyName) {
+    if (imageUrl || ownedLegacyName) {
         await saveSellerPublicProfile({
             name,
             imageUrl,
             imageMode: imageUrl ? "set" : "omit",
         });
-    }
 
-    if (legacyRaw) {
+        // 소유가 확인된 스냅샷만 이전 성공 후 정리한다.
+        if (legacyRaw && (ownedLegacyName || ownedLegacyImageUrl)) {
+            window.localStorage.removeItem(LEGACY_PUBLIC_PROFILE_KEY);
+        }
+    } else if (removeOrphanLegacySnapshot && legacyRaw) {
+        // 소유자를 알 수 없는 스냅샷은 게시하지 않고 제거한다.
         window.localStorage.removeItem(LEGACY_PUBLIC_PROFILE_KEY);
     }
 
@@ -283,14 +320,15 @@ export async function loginWithSocial(provider: SocialProvider): Promise<MemberL
     }
 
     try {
-        await clearAuthSession();
+        // JWT는 지우고, 프로필 수정용 데모 회원 세션만 연다.
+        await setDemoMemberSession(TEST_ACCOUNT.memberId);
     } catch (error) {
         return {
             ok: false,
             message:
                 error instanceof Error
                     ? error.message
-                    : "이전 로그인 세션을 지우지 못했습니다. 다시 시도해 주세요.",
+                    : "소셜 데모 세션을 만들지 못했습니다. 다시 시도해 주세요.",
         };
     }
 
