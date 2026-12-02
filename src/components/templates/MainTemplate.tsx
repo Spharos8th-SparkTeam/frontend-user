@@ -144,8 +144,16 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
               userName: member.name,
               onUserMenuClick: () => router.push("/mypage"),
               logoutLabel: translate(locale, "logout"),
-              onLogout: () => {
-                  logout();
+              onLogout: async () => {
+                  const result = await logout();
+
+                  if (!result.ok) {
+                      window.alert(
+                          result.message || "로그아웃에 실패했습니다. 다시 시도해 주세요.",
+                      );
+                      return;
+                  }
+
                   router.push("/");
               },
           }

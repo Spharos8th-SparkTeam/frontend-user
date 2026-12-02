@@ -39,7 +39,7 @@ export type MemberHeaderActions = {
     userName: string;
     onUserMenuClick?: () => void;
     logoutLabel: string;
-    onLogout: () => void;
+    onLogout: () => void | Promise<void>;
 };
 
 export type GuestHeaderActions = {

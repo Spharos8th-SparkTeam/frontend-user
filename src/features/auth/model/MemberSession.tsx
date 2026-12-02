@@ -1,7 +1,16 @@
 "use client";
 
-import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import {
+    createContext,
+    useContext,
+    useEffect,
+    useMemo,
+    useSyncExternalStore,
+    type ReactNode,
+} from "react";
 import type { SocialProvider } from "@/components/molecules/SocialAuthGroup";
+import { clearAuthSession } from "@/features/auth/api/AuthSessionCookie";
+import { loginWithEmail } from "@/features/auth/api/LoginApi";
 import { TEST_ACCOUNT } from "@/features/auth/model/TestAccount";
 
 const SESSION_KEY = "respark-member";
@@ -12,12 +21,16 @@ export type MemberProfile = {
     memberId?: string;
 };
 
+export type MemberLoginResult = { ok: true } | { ok: false; message: string };
+export type MemberLogoutResult = { ok: true } | { ok: false; message: string };
+
 type MemberSessionValue = {
     member: MemberProfile | null;
-    login: (email: string, password: string) => boolean;
+    login: (email: string, password: string) => Promise<MemberLoginResult>;
     loginWithProfile: (member: MemberProfile) => void;
-    loginWithSocial: (provider: SocialProvider) => void;
-    logout: () => void;
+    loginWithSocial: (provider: SocialProvider) => Promise<MemberLoginResult>;
+    logout: () => Promise<MemberLogoutResult>;
+    clearDisplayMember: () => void;
 };
 
 const MemberSessionContext = createContext<MemberSessionValue | null>(null);
@@ -41,6 +54,26 @@ function subscribeMember(onStoreChange: () => void) {
     };
 }
 
+function toDisplayProfile(parsed: Partial<MemberProfile>): MemberProfile | null {
+    if (
+        typeof parsed.email !== "string" ||
+        parsed.email.trim() === "" ||
+        typeof parsed.name !== "string" ||
+        parsed.name.trim() === ""
+    ) {
+        return null;
+    }
+
+    return {
+        email: parsed.email.trim(),
+        name: parsed.name.trim(),
+        memberId:
+            typeof parsed.memberId === "string" && parsed.memberId.trim() !== ""
+                ? parsed.memberId.trim()
+                : undefined,
+    };
+}
+
 function parseMember(raw: string | null): MemberProfile | null {
     if (!raw) {
         return null;
@@ -49,26 +82,40 @@ function parseMember(raw: string | null): MemberProfile | null {
     try {
         const parsed = JSON.parse(raw) as Partial<MemberProfile>;
 
-        if (
-            typeof parsed.email === "string" &&
-            parsed.email.trim() !== "" &&
-            typeof parsed.name === "string" &&
-            parsed.name.trim() !== ""
-        ) {
-            return {
-                email: parsed.email.trim(),
-                name: parsed.name.trim(),
-                memberId:
-                    typeof parsed.memberId === "string" && parsed.memberId.trim() !== ""
-                        ? parsed.memberId.trim()
-                        : undefined,
-            };
-        }
+        return toDisplayProfile(parsed);
     } catch {
         return null;
     }
+}
 
-    return null;
+// 예전 세션에 남아 있던 Bearer 토큰은 localStorage에서 제거한다.
+function stripStoredAccessToken() {
+    const raw = window.localStorage.getItem(SESSION_KEY);
+
+    if (!raw) {
+        return;
+    }
+
+    try {
+        const parsed = JSON.parse(raw) as Partial<MemberProfile> & { accessToken?: unknown };
+
+        if (!("accessToken" in parsed)) {
+            return;
+        }
+
+        const profile = toDisplayProfile(parsed);
+
+        if (!profile) {
+            window.localStorage.removeItem(SESSION_KEY);
+            cacheValid = false;
+            emitMemberChange();
+            return;
+        }
+
+        saveMember(profile);
+    } catch {
+        return;
+    }
 }
 
 function getMemberSnapshot(): MemberProfile | null {
@@ -96,25 +143,41 @@ const SOCIAL_PROVIDER_CODE = {
 } as const;
 
 function saveMember(member: MemberProfile) {
-    window.localStorage.setItem(SESSION_KEY, JSON.stringify(member));
+    window.localStorage.setItem(
+        SESSION_KEY,
+        JSON.stringify({
+            email: member.email,
+            name: member.name,
+            memberId: member.memberId,
+        }),
+    );
     cacheValid = false;
     emitMemberChange();
 }
 
-export function loginMember(email: string, password: string): boolean {
-    if (email !== TEST_ACCOUNT.email || password !== TEST_ACCOUNT.password) {
-        return false;
+export function clearDisplayMember() {
+    window.localStorage.removeItem(SESSION_KEY);
+    cacheValid = false;
+    emitMemberChange();
+}
+
+export async function loginMember(email: string, password: string): Promise<MemberLoginResult> {
+    const result = await loginWithEmail(email, password);
+
+    if (!result.ok) {
+        return result;
     }
 
     saveMember({
-        email: TEST_ACCOUNT.email,
-        name: TEST_ACCOUNT.name,
-        memberId: TEST_ACCOUNT.memberId,
+        email: result.member.email,
+        name: result.member.name,
+        memberId: result.member.memberId,
     });
-    return true;
+
+    return { ok: true };
 }
 
-// 가입 응답처럼 이미 확인된 프로필로 세션을 만든다. JWT 발급 전 로컬 세션용이다.
+// 가입·로그인 응답처럼 이미 확인된 프로필로 표시용 세션을 만든다.
 export function loginWithProfile(member: MemberProfile) {
     if (member.email.trim() === "" || member.name.trim() === "") {
         return;
@@ -128,14 +191,27 @@ export function loginWithProfile(member: MemberProfile) {
 }
 
 // POST /api/v1/auth/social/login 이 열리기 전까지 테스트 회원으로 세션을 만든다.
-export function loginWithSocial(provider: SocialProvider) {
+// 이전 이메일 로그인의 JWT 쿠키를 먼저 지운 뒤 데모 프로필만 둔다.
+export async function loginWithSocial(provider: SocialProvider): Promise<MemberLoginResult> {
     const request = {
         provider: SOCIAL_PROVIDER_CODE[provider],
         providerUserId: `mock-${provider}`,
     };
 
     if (!request.provider || !request.providerUserId) {
-        return;
+        return { ok: false, message: "지원하지 않는 소셜 로그인입니다." };
+    }
+
+    try {
+        await clearAuthSession();
+    } catch (error) {
+        return {
+            ok: false,
+            message:
+                error instanceof Error
+                    ? error.message
+                    : "이전 로그인 세션을 지우지 못했습니다. 다시 시도해 주세요.",
+        };
     }
 
     saveMember({
@@ -143,12 +219,26 @@ export function loginWithSocial(provider: SocialProvider) {
         name: TEST_ACCOUNT.name,
         memberId: TEST_ACCOUNT.memberId,
     });
+
+    return { ok: true };
 }
 
-export function logoutMember() {
-    window.localStorage.removeItem(SESSION_KEY);
-    cacheValid = false;
-    emitMemberChange();
+export async function logoutMember(): Promise<MemberLogoutResult> {
+    try {
+        await clearAuthSession();
+    } catch (error) {
+        return {
+            ok: false,
+            message:
+                error instanceof Error
+                    ? error.message
+                    : "로그아웃에 실패했습니다. 다시 시도해 주세요.",
+        };
+    }
+
+    clearDisplayMember();
+
+    return { ok: true };
 }
 
 export function MemberSessionProvider({ children }: { children: ReactNode }) {
@@ -164,9 +254,14 @@ export function MemberSessionProvider({ children }: { children: ReactNode }) {
             loginWithProfile,
             loginWithSocial,
             logout: logoutMember,
+            clearDisplayMember,
         }),
         [member],
     );
+
+    useEffect(() => {
+        stripStoredAccessToken();
+    }, []);
 
     return <MemberSessionContext.Provider value={value}>{children}</MemberSessionContext.Provider>;
 }

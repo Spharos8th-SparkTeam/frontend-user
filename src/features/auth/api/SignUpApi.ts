@@ -1,13 +1,21 @@
 "use server";
 
 // 회원 서비스는 브라우저 CORS를 열지 않는다. 가입 화면은 이 서버 함수로만 호출한다.
-const USER_API_TIMEOUT_MS = 60_000;
+// feature/6-emailLogIn 기준: 약관 contentUrl, 인증 발송 201/확인 200+verificationToken, 가입 201(토큰 없음).
+
+import {
+    isRecord,
+    readUuidString,
+    requestUserApi,
+} from "@/features/auth/api/UserApiClient";
+
 // 약관 HTML CDN이 없으면 빨리 실패하고 가입 화면을 연다.
 const TERM_CONTENT_TIMEOUT_MS = 3_000;
 const SIGNUP_PURPOSE = "SIGNUP";
 
 export type SignupTerm = {
     termsId: string;
+    termsCode?: string;
     title: string;
     required: boolean;
     versionLabel: string;
@@ -19,6 +27,7 @@ export type SignupTerm = {
 export type SignupMember = {
     email: string;
     name: string;
+    memberId?: string;
 };
 
 export type SignupActionResult =
@@ -42,6 +51,7 @@ export async function getSignupTerms(): Promise<SignupTerm[]> {
 
 export async function sendSignupCode(email: string): Promise<SignupActionResult> {
     return runSignupAction(async () => {
+        // verificationCode 필드를 넣지 않아야 발송(201)이다. 빈 문자열도 확인으로 본다.
         await requestUserApi("/api/v1/email/verifications", {
             method: "POST",
             body: JSON.stringify({
@@ -91,6 +101,7 @@ export async function signupWithEmail(input: {
             return { ok: false, message: "이메일 인증을 완료해 주세요." };
         }
 
+        // 가입 201은 계정만 만든다. Authorization 토큰은 없다.
         const body = await requestUserApi("/api/v1/auth/signup", {
             method: "POST",
             body: JSON.stringify({
@@ -119,74 +130,6 @@ async function runSignupAction(
     }
 }
 
-function readUserApiUrl(): string {
-    const url = process.env.USER_API_URL?.trim().replace(/\/$/, "");
-
-    if (!url) {
-        throw new Error("USER_API_URL이 없습니다.");
-    }
-
-    return url;
-}
-
-async function requestUserApi(path: string, init?: RequestInit): Promise<unknown> {
-    let response: Response;
-
-    try {
-        response = await fetch(`${readUserApiUrl()}${path}`, {
-            ...init,
-            cache: "no-store",
-            signal: AbortSignal.timeout(USER_API_TIMEOUT_MS),
-            headers: {
-                Accept: "application/json",
-                ...(init?.body ? { "Content-Type": "application/json" } : {}),
-            },
-        });
-    } catch {
-        throw new Error(`회원 서비스에 연결하지 못했습니다. ${path}`);
-    }
-
-    if (!response.ok) {
-        const detail = await readErrorMessage(response);
-
-        throw new Error(detail ?? `회원 서비스 응답 ${response.status}. ${path}`);
-    }
-
-    if (response.status === 204) {
-        return undefined;
-    }
-
-    const text = await response.text();
-
-    if (text.trim() === "") {
-        return undefined;
-    }
-
-    return JSON.parse(text) as unknown;
-}
-
-async function readErrorMessage(response: Response): Promise<string | undefined> {
-    try {
-        const body: unknown = await response.json();
-
-        if (!isRecord(body)) {
-            return undefined;
-        }
-
-        if (typeof body.message === "string" && body.message.trim() !== "") {
-            return body.message;
-        }
-
-        if (typeof body.detail === "string" && body.detail.trim() !== "") {
-            return body.detail;
-        }
-    } catch {
-        return undefined;
-    }
-
-    return undefined;
-}
-
 function toSignupMember(value: unknown, fallbackEmail: string): SignupMember {
     const email =
         isRecord(value) && typeof value.email === "string" && value.email.trim() !== ""
@@ -196,24 +139,30 @@ function toSignupMember(value: unknown, fallbackEmail: string): SignupMember {
         isRecord(value) && typeof value.nickname === "string" && value.nickname.trim() !== ""
             ? value.nickname.trim()
             : email;
+    const memberId = isRecord(value) ? readUuidString(value.userId) : undefined;
 
-    return { email, name };
+    return { email, name, memberId };
 }
 
 function toSignupTerm(value: unknown): SignupTerm {
-    if (
-        !isRecord(value) ||
-        typeof value.termsId !== "string" ||
-        typeof value.title !== "string" ||
-        typeof value.required !== "boolean"
-    ) {
+    if (!isRecord(value)) {
         throw new Error("약관 응답 형식이 다릅니다.");
     }
 
+    const termsId = readUuidString(value.termsId);
+    const title = typeof value.title === "string" ? value.title.trim() : "";
+
+    if (!termsId || title === "" || typeof value.required !== "boolean") {
+        throw new Error("약관 응답 형식이 다릅니다.");
+    }
+
+    const required = value.required;
+
     return {
-        termsId: value.termsId,
-        title: value.title,
-        required: value.required,
+        termsId,
+        termsCode: typeof value.termsCode === "string" ? value.termsCode : undefined,
+        title,
+        required,
         versionLabel: typeof value.versionLabel === "string" ? value.versionLabel : "",
         contentUrl: typeof value.contentUrl === "string" ? value.contentUrl : "",
         content: "",
@@ -270,8 +219,4 @@ function textFromHtml(html: string): string {
         .replace(/[ \t]+\n/g, "\n")
         .replace(/\n{3,}/g, "\n\n")
         .trim();
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null;
 }

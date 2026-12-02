@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/atoms/Button";
 import { ConfirmDialog } from "@/components/organisms/ConfirmDialog";
 import { OrderPaymentSection } from "@/components/organisms/OrderPaymentSection";
@@ -8,6 +9,7 @@ import { OrderProductSection } from "@/components/organisms/OrderProductSection"
 import { OrderReviewForm } from "@/components/organisms/OrderReviewForm";
 import { TrackingDialog } from "@/components/organisms/TrackingDialog";
 import { OrderDetailTemplate } from "@/components/templates/OrderDetailTemplate";
+import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 import { getOrderById } from "@/features/order/api/GetOrderList";
 import {
@@ -32,7 +34,8 @@ export function OrderDetailPage({
     tab,
     listFilter = ORDER_FILTER.ALL,
 }: OrderDetailPageProps) {
-    const { member } = useMemberSession();
+    const router = useRouter();
+    const { member, clearDisplayMember } = useMemberSession();
     const [order, setOrder] = useState<Order | null>(null);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState("");
@@ -75,11 +78,22 @@ export function OrderDetailPage({
                 }
 
                 setOrder(null);
-                setLoadError(
+
+                const detail =
                     error instanceof Error
                         ? error.message
-                        : "거래 상세를 불러오지 못했습니다.",
-                );
+                        : "거래 상세를 불러오지 못했습니다.";
+
+                if (detail === AUTH_SESSION_EXPIRED_MESSAGE) {
+                    clearDisplayMember();
+                    setLoadError(detail);
+                    router.replace(
+                        `/login?next=${encodeURIComponent(`/orders/${orderId}?tab=${tab}`)}`,
+                    );
+                    return;
+                }
+
+                setLoadError(detail);
             } finally {
                 if (!cancelled) {
                     setLoading(false);
@@ -92,7 +106,7 @@ export function OrderDetailPage({
         return () => {
             cancelled = true;
         };
-    }, [orderId, tab, member]);
+    }, [orderId, tab, member, clearDisplayMember, router]);
 
     if (loading) {
         return (

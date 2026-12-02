@@ -1,6 +1,12 @@
 "use server";
 
 // 구매/배송 서비스는 브라우저 CORS를 열지 않는다. 주문 화면은 이 서버 함수로만 호출한다.
+// 조회 주체는 서명·만료가 검증된 로그인 JWT의 sub(회원 UUID)다.
+import {
+    clearAuthSession,
+    readAuthMemberSession,
+} from "@/features/auth/api/AuthSessionCookie";
+import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import {
     ORDER_TAB,
     TRADE_STATUS,
@@ -43,15 +49,20 @@ function readTradeApiUrl(): string {
     return url;
 }
 
-// Gateway 연동 전: 브라우저가 넘긴 UUID를 쓰지 않고 서버 환경변수만 조회 주체로 쓴다.
-function readTradeMemberUuid(): string {
-    const memberId = process.env.TRADE_MEMBER_UUID?.trim();
+// 검증된 로그인 JWT의 sub만 조회 주체로 쓴다. 만료는 일반 미로그인과 구분한다.
+async function readTradeMemberUuid(): Promise<string> {
+    const session = await readAuthMemberSession();
 
-    if (!memberId) {
-        throw new Error("TRADE_MEMBER_UUID가 없습니다. 서버 환경변수에 조회 회원 UUID를 설정해 주세요.");
+    if (session.ok) {
+        return session.memberId;
     }
 
-    return memberId;
+    if (session.reason === "expired") {
+        await clearAuthSession();
+        throw new Error(AUTH_SESSION_EXPIRED_MESSAGE);
+    }
+
+    throw new Error("로그인한 회원으로만 주문을 조회할 수 있습니다.");
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -101,7 +112,7 @@ async function readErrorMessage(response: Response): Promise<string | undefined>
 }
 
 async function requestTradeApi(path: string): Promise<unknown> {
-    const memberId = readTradeMemberUuid();
+    const memberId = await readTradeMemberUuid();
     let response: Response;
 
     try {
@@ -384,7 +395,7 @@ export async function fetchSellTradeList(): Promise<Order[]> {
 }
 
 export async function fetchTradeDetail(tradeId: string, tab: OrderTab): Promise<Order> {
-    const memberId = readTradeMemberUuid();
+    const memberId = await readTradeMemberUuid();
     const body = await requestTradeApi(`/api/v1/orders/${tradeId}`);
 
     return parseDetail(body, tab, memberId);
