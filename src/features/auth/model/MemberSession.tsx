@@ -156,16 +156,39 @@ const SOCIAL_PROVIDER_CODE = {
     apple: "APPLE",
 } as const;
 
-function saveMember(member: MemberProfile) {
-    window.localStorage.setItem(
-        SESSION_KEY,
-        JSON.stringify({
-            email: member.email,
-            name: member.name,
-            memberId: member.memberId,
-            imageUrl: member.imageUrl,
-        }),
+function isQuotaExceededError(error: unknown): boolean {
+    if (!(error instanceof DOMException)) {
+        return false;
+    }
+
+    return (
+        error.name === "QuotaExceededError" ||
+        error.name === "NS_ERROR_DOM_QUOTA_REACHED" ||
+        error.code === 22
     );
+}
+
+function saveMember(member: MemberProfile) {
+    try {
+        window.localStorage.setItem(
+            SESSION_KEY,
+            JSON.stringify({
+                email: member.email,
+                name: member.name,
+                memberId: member.memberId,
+                imageUrl: member.imageUrl,
+            }),
+        );
+    } catch (error) {
+        if (isQuotaExceededError(error)) {
+            throw new Error(
+                "프로필 사진 용량이 커서 저장하지 못했어요. 더 작은 사진을 선택하거나 사진을 뺀 뒤 다시 저장해 주세요.",
+            );
+        }
+
+        throw error;
+    }
+
     cacheValid = false;
     emitMemberChange();
 }

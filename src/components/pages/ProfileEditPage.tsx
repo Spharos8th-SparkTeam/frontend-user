@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ProfileEditForm } from "@/components/organisms/ProfileEditForm";
 import { ProfileEditTemplate } from "@/components/templates/ProfileEditTemplate";
@@ -8,23 +8,7 @@ import { useMemberSession } from "@/features/auth/model/MemberSession";
 import { checkNicknameAvailability } from "@/features/mypage/api/CheckNickname";
 import { updateMemberProfile } from "@/features/mypage/api/UpdateMemberProfile";
 import { normalizeNickname } from "@/features/mypage/model/MemberProfileEdit";
-
-function readImageAsDataUrl(file: File): Promise<string> {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-
-        reader.onload = () => {
-            if (typeof reader.result === "string") {
-                resolve(reader.result);
-                return;
-            }
-
-            reject(new Error("사진을 읽지 못했습니다."));
-        };
-        reader.onerror = () => reject(new Error("사진을 읽지 못했습니다."));
-        reader.readAsDataURL(file);
-    });
-}
+import { createCompressedProfileImage } from "@/features/mypage/model/ProfileImage";
 
 function isPersistableImageUrl(value: string | undefined): value is string {
     return Boolean(
@@ -47,6 +31,8 @@ export function ProfileEditPage() {
     const [error, setError] = useState("");
     const [success, setSuccess] = useState("");
     const [pending, setPending] = useState(false);
+    const [photoReading, setPhotoReading] = useState(false);
+    const photoReadIdRef = useRef(0);
 
     useEffect(() => {
         if (!member) {
@@ -74,20 +60,34 @@ export function ProfileEditPage() {
     }
 
     async function selectPhoto(file: File) {
-        if (file.type !== "image/png" && file.type !== "image/jpeg") {
-            setError("png, jpg 파일만 첨부할 수 있어요.");
-            return;
-        }
+        const readId = photoReadIdRef.current + 1;
+
+        photoReadIdRef.current = readId;
+        setPhotoReading(true);
+        setError("");
+        setSuccess("");
 
         try {
-            const dataUrl = await readImageAsDataUrl(file);
+            const dataUrl = await createCompressedProfileImage(file);
+
+            // 더 늦게 선택한 파일의 읽기만 반영한다.
+            if (readId !== photoReadIdRef.current) {
+                return;
+            }
+
             setImageUrl(dataUrl);
-            setError("");
-            setSuccess("");
         } catch (readError) {
+            if (readId !== photoReadIdRef.current) {
+                return;
+            }
+
             setError(
                 readError instanceof Error ? readError.message : "사진을 읽지 못했습니다.",
             );
+        } finally {
+            if (readId === photoReadIdRef.current) {
+                setPhotoReading(false);
+            }
         }
     }
 
@@ -101,7 +101,7 @@ export function ProfileEditPage() {
     }
 
     function submit() {
-        if (pending) {
+        if (pending || photoReading) {
             return;
         }
 
@@ -133,6 +133,12 @@ export function ProfileEditPage() {
             });
             setSuccess("회원 정보를 저장했어요.");
             router.push("/mypage");
+        } catch (saveError) {
+            setError(
+                saveError instanceof Error
+                    ? saveError.message
+                    : "회원 정보를 저장하지 못했어요. 다시 시도해 주세요.",
+            );
         } finally {
             setPending(false);
         }
@@ -149,6 +155,7 @@ export function ProfileEditPage() {
                 error={error}
                 success={success}
                 pending={pending}
+                photoReading={photoReading}
                 onNicknameChange={changeNickname}
                 onSelectPhoto={(file) => {
                     void selectPhoto(file);

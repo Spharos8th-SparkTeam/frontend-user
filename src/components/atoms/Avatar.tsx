@@ -15,8 +15,9 @@ type AvatarProps = {
 
 export function Avatar({ initial, size = "sm", imageUrl }: AvatarProps) {
     const letter = initial.slice(0, 1);
-    const [imageFailed, setImageFailed] = useState(false);
-    const showImage = Boolean(imageUrl) && !imageFailed;
+    // 실패한 URL만 기억해 다른 사진으로 바꾸면 다시 로딩을 시도한다.
+    const [failedImageUrl, setFailedImageUrl] = useState<string | undefined>();
+    const showImage = Boolean(imageUrl) && imageUrl !== failedImageUrl;
 
     return (
         <span
@@ -31,7 +32,7 @@ export function Avatar({ initial, size = "sm", imageUrl }: AvatarProps) {
                     src={imageUrl}
                     alt=""
                     className="h-full w-full object-cover"
-                    onError={() => setImageFailed(true)}
+                    onError={() => setFailedImageUrl(imageUrl)}
                 />
             ) : (
                 letter

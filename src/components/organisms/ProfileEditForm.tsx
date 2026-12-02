@@ -17,6 +17,7 @@ type ProfileEditFormProps = {
     error?: string;
     success?: string;
     pending?: boolean;
+    photoReading?: boolean;
     onNicknameChange: (value: string) => void;
     onSelectPhoto: (file: File) => void;
     onCheckNickname: () => void;
@@ -32,6 +33,7 @@ export function ProfileEditForm({
     error,
     success,
     pending = false,
+    photoReading = false,
     onNicknameChange,
     onSelectPhoto,
     onCheckNickname,
@@ -40,12 +42,18 @@ export function ProfileEditForm({
     const nicknameId = useId();
     const emailId = useId();
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const submitDisabled = pending || photoReading;
 
     return (
         <form
             className="space-y-6 rounded-[28px] bg-white p-5 shadow-[0_10px_30px_rgba(90,60,30,0.04)] sm:p-6"
             onSubmit={(event) => {
                 event.preventDefault();
+
+                if (submitDisabled) {
+                    return;
+                }
+
                 onSubmit();
             }}
         >
@@ -53,11 +61,12 @@ export function ProfileEditForm({
                 <Avatar initial={avatarInitial} size="lg" imageUrl={imageUrl} />
                 <button
                     type="button"
+                    disabled={pending || photoReading}
                     onClick={() => fileInputRef.current?.click()}
-                    className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-[#E7DFD6] bg-[#FFF9F4] px-4 py-4 text-sm font-medium text-[#49382F] hover:bg-white"
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-[#E7DFD6] bg-[#FFF9F4] px-4 py-4 text-sm font-medium text-[#49382F] hover:bg-white disabled:cursor-not-allowed disabled:opacity-60"
                 >
                     <Icon name="camera" className="h-5 w-5 text-[#6F675F]" />
-                    사진 첨부하기
+                    {photoReading ? "사진 준비 중" : "사진 첨부하기"}
                 </button>
                 <input
                     ref={fileInputRef}
@@ -74,7 +83,9 @@ export function ProfileEditForm({
                         event.target.value = "";
                     }}
                 />
-                <p className="text-xs text-[#8A8178]">png, jpg만 첨부할 수 있어요.</p>
+                <p className="text-xs text-[#8A8178]">
+                    png, jpg · 최대 2MB · 저장 전 자동으로 축소돼요.
+                </p>
             </div>
 
             <FormField id={emailId} label="이메일">
@@ -103,7 +114,7 @@ export function ProfileEditForm({
                         type="button"
                         variant="secondary"
                         className="shrink-0"
-                        disabled={pending}
+                        disabled={submitDisabled}
                         onClick={onCheckNickname}
                     >
                         중복 확인
@@ -130,8 +141,13 @@ export function ProfileEditForm({
                 <Button href="/mypage" variant="secondary" className="flex-1">
                     취소
                 </Button>
-                <Button type="submit" variant="primary" className="flex-1" disabled={pending}>
-                    {pending ? "저장 중" : "저장하기"}
+                <Button
+                    type="submit"
+                    variant="primary"
+                    className="flex-1"
+                    disabled={submitDisabled}
+                >
+                    {pending ? "저장 중" : photoReading ? "사진 준비 중" : "저장하기"}
                 </Button>
             </div>
         </form>
