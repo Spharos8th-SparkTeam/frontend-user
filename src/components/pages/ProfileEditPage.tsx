@@ -9,7 +9,6 @@ import { checkNicknameAvailability } from "@/features/mypage/api/CheckNickname";
 import { updateMemberProfile } from "@/features/mypage/api/UpdateMemberProfile";
 import { normalizeNickname } from "@/features/mypage/model/MemberProfileEdit";
 import { createCompressedProfileImage } from "@/features/mypage/model/ProfileImage";
-import { MY_SELLER_ID } from "@/features/product/model/Seller";
 import {
     saveSellerPublicProfile,
     useSellerPublicProfile,
@@ -27,7 +26,7 @@ function isPersistableImageUrl(value: string | undefined): value is string {
 export function ProfileEditPage() {
     const router = useRouter();
     const { member, loginWithProfile } = useMemberSession();
-    const sellerProfile = useSellerPublicProfile(MY_SELLER_ID);
+    const sellerProfile = useSellerPublicProfile(member?.memberId);
     const [nickname, setNickname] = useState(member?.name ?? "");
     const [imageUrl, setImageUrl] = useState<string | undefined>();
     const [imageTouched, setImageTouched] = useState(false);
@@ -120,6 +119,11 @@ export function ProfileEditPage() {
             return;
         }
 
+        if (!currentMember.memberId) {
+            setError("로그인 회원 정보가 없어 프로필을 저장할 수 없어요. 다시 로그인해 주세요.");
+            return;
+        }
+
         setPending(true);
         setError("");
         setSuccess("");
@@ -141,18 +145,11 @@ export function ProfileEditPage() {
                 return;
             }
 
-            // 사진은 판매자 공개 프로필에만 저장한다. 로그인 응답처럼 생략이면 기존 사진을 유지한다.
+            // 닉네임만 저장할 때는 사진을 건드리지 않는다. 대상 판매자 ID는 서버 인증 세션이 정한다.
             await saveSellerPublicProfile({
-                sellerId: MY_SELLER_ID,
                 name: result.nickname,
                 imageUrl: result.imageUrl,
-                imageMode: imageTouched
-                    ? result.imageUrl
-                        ? "set"
-                        : "clear"
-                    : result.imageUrl
-                      ? "set"
-                      : "omit",
+                imageMode: imageTouched ? (result.imageUrl ? "set" : "clear") : "omit",
             });
 
             loginWithProfile({

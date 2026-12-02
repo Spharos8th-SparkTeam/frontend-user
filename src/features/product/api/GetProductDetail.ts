@@ -5,7 +5,12 @@ import extraJson from "@/features/product/mocks/productExtras.json";
 import reviewJson from "@/features/product/mocks/reviews.json";
 import sellerJson from "@/features/product/mocks/sellers.json";
 import type { Product } from "@/features/product/model/Product";
-import type { ProductExtra, ProductReview, Seller } from "@/features/product/model/Seller";
+import {
+    resolveSellerId,
+    type ProductExtra,
+    type ProductReview,
+    type Seller,
+} from "@/features/product/model/Seller";
 
 const SELLER_LIST = sellerJson as Seller[];
 const EXTRA_LIST = extraJson as ProductExtra[];
@@ -42,10 +47,29 @@ function pickSeller(productId: string): Seller {
     return SELLER_LIST[hash];
 }
 
+function createFallbackSeller(sellerId: string): Seller {
+    return {
+        id: sellerId,
+        name: "판매자",
+        handle: "@member",
+        rating: 0,
+        sales: 0,
+        bio: "",
+        city: "",
+    };
+}
+
+function findSeller(sellerId: string): Seller | undefined {
+    const resolvedId = resolveSellerId(sellerId);
+
+    return sellerById.get(resolvedId) ?? sellerById.get(sellerId);
+}
+
 function resolveSeller(product: Product): Seller {
     const extra = extraByProductId.get(product.id);
-    const seller = extra ? sellerById.get(extra.sellerId) : undefined;
-    const resolved = seller ?? pickSeller(product.id);
+    const sellerId = extra?.sellerId;
+    const seller = sellerId ? findSeller(sellerId) : undefined;
+    const resolved = seller ?? (sellerId ? createFallbackSeller(resolveSellerId(sellerId)) : pickSeller(product.id));
 
     // 판매자 공개 프로필(사진 등)을 seller.imageUrl에 합친다.
     return applySellerPublicProfile(resolved);
@@ -78,7 +102,11 @@ function getPostedLabel(product: Product, extra: ProductExtra | undefined): stri
 }
 
 function getSellerReviews(sellerId: string): ProductReview[] {
-    return REVIEW_LIST.filter((review) => review.sellerId === sellerId);
+    const resolvedId = resolveSellerId(sellerId);
+
+    return REVIEW_LIST.filter(
+        (review) => resolveSellerId(review.sellerId) === resolvedId,
+    );
 }
 
 export function getProductDetail(productId: string): ProductDetail | undefined {
@@ -106,19 +134,15 @@ export function getProductDetail(productId: string): ProductDetail | undefined {
 }
 
 export function getSellerProfile(sellerId: string): SellerProfile | undefined {
-    const seller = sellerById.get(sellerId);
-
-    if (!seller) {
-        return undefined;
-    }
-
+    const resolvedId = resolveSellerId(sellerId);
+    const seller = findSeller(resolvedId) ?? createFallbackSeller(resolvedId);
     const products = PRODUCT_MOCK_LIST.filter(
-        (product) => resolveSeller(product).id === sellerId,
+        (product) => resolveSellerId(resolveSeller(product).id) === resolvedId,
     ).sort((left, right) => right.postedOrder - left.postedOrder);
 
     return {
-        seller: applySellerPublicProfile(seller),
+        seller: applySellerPublicProfile({ ...seller, id: resolvedId }),
         products,
-        reviews: getSellerReviews(sellerId),
+        reviews: getSellerReviews(resolvedId),
     };
 }

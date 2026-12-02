@@ -4,7 +4,7 @@ import { Button } from "@/components/atoms/Button";
 import { SellPage } from "@/components/pages/SellPage";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 import type { ProductDetail } from "@/features/product/api/GetProductDetail";
-import { MY_SELLER_ID } from "@/features/product/model/Seller";
+import { isMemberSeller } from "@/features/product/model/Seller";
 
 type ProductEditPageProps = {
     detail: ProductDetail;
@@ -18,7 +18,7 @@ export function ProductEditPage({ detail }: ProductEditPageProps) {
         return null;
     }
 
-    if (detail.seller.id !== MY_SELLER_ID) {
+    if (!isMemberSeller(detail.seller.id, member.memberId)) {
         return (
             <div className="mx-auto flex w-full max-w-xl flex-col items-start gap-4 pt-8">
                 <p className="text-sm text-[#1C1917]">내가 등록한 상품만 수정할 수 있어요.</p>

@@ -15,7 +15,7 @@ import {
     type Product,
     type SaleStatus,
 } from "@/features/product/model/Product";
-import { MY_SELLER_ID, type ProductReview } from "@/features/product/model/Seller";
+import { isMemberSeller, type ProductReview } from "@/features/product/model/Seller";
 import { useSellerPublicProfile } from "@/features/product/model/SellerPublicProfile";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 
@@ -69,9 +69,9 @@ export function SellerPage({ profile }: SellerPageProps) {
     const { member } = useMemberSession();
     const liveSellerProfile = useSellerPublicProfile(profile.seller.id);
     const { seller, products, reviews } = profile;
-    // 서버에서 합쳐 준 seller.imageUrl을 쓰고, 같은 탭에서 방금 저장한 값은 클라이언트 캐시로 보강한다.
+    // 서버 seller.imageUrl을 쓰고, 내 상점이면 로그인 닉네임을 우선한다.
     const shopName =
-        (seller.id === MY_SELLER_ID && member?.name) ||
+        (isMemberSeller(seller.id, member?.memberId) && member?.name) ||
         liveSellerProfile?.name ||
         seller.name;
     const shopImageUrl = liveSellerProfile?.imageUrl || seller.imageUrl;

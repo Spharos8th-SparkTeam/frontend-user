@@ -1,4 +1,7 @@
+import fs from "node:fs";
+import path from "node:path";
 import type { Seller } from "@/features/product/model/Seller";
+import { resolveSellerId } from "@/features/product/model/Seller";
 
 export type SellerPublicProfile = {
     name?: string;
@@ -7,8 +10,11 @@ export type SellerPublicProfile = {
 
 export type SellerImageMode = "omit" | "set" | "clear";
 
-// 같은 Next 서버를 쓰는 다른 브라우저 방문자도 seller.imageUrl로 사진을 볼 수 있게 서버 메모리에 둔다.
+const DATA_DIR = path.join(process.cwd(), "data");
+const DATA_FILE = path.join(DATA_DIR, "seller-public-profiles.json");
+
 const profiles = new Map<string, SellerPublicProfile>();
+let loaded = false;
 
 function isPersistableImageUrl(value: string | undefined): value is string {
     return Boolean(
@@ -19,8 +25,65 @@ function isPersistableImageUrl(value: string | undefined): value is string {
     );
 }
 
+function ensureLoaded() {
+    if (loaded) {
+        return;
+    }
+
+    loaded = true;
+
+    try {
+        if (!fs.existsSync(DATA_FILE)) {
+            return;
+        }
+
+        const raw = fs.readFileSync(DATA_FILE, "utf8");
+        const parsed = JSON.parse(raw) as Record<string, SellerPublicProfile>;
+
+        for (const [sellerId, profile] of Object.entries(parsed)) {
+            if (!sellerId.trim()) {
+                continue;
+            }
+
+            const name =
+                typeof profile.name === "string" && profile.name.trim() !== ""
+                    ? profile.name.trim()
+                    : undefined;
+            const imageUrl = isPersistableImageUrl(profile.imageUrl)
+                ? profile.imageUrl
+                : undefined;
+
+            if (!name && !imageUrl) {
+                continue;
+            }
+
+            profiles.set(sellerId, { name, imageUrl });
+        }
+    } catch {
+        // 파일이 없거나 깨져 있으면 빈 저장소로 시작한다.
+    }
+}
+
+function persistProfiles() {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+
+    const payload: Record<string, SellerPublicProfile> = {};
+
+    for (const [sellerId, profile] of profiles.entries()) {
+        payload[sellerId] = {
+            name: profile.name,
+            imageUrl: profile.imageUrl,
+        };
+    }
+
+    fs.writeFileSync(DATA_FILE, `${JSON.stringify(payload, null, 4)}\n`, "utf8");
+}
+
 export function readSellerPublicProfile(sellerId: string): SellerPublicProfile | undefined {
-    const profile = profiles.get(sellerId);
+    ensureLoaded();
+
+    const key = resolveSellerId(sellerId.trim());
+    const profile = profiles.get(key);
 
     if (!profile) {
         return undefined;
@@ -40,7 +103,10 @@ export function writeSellerPublicProfile(
         imageMode?: SellerImageMode;
     },
 ): SellerPublicProfile {
-    const previous = profiles.get(sellerId);
+    ensureLoaded();
+
+    const key = resolveSellerId(sellerId.trim());
+    const previous = profiles.get(key);
     const imageMode = input.imageMode ?? "omit";
     const name = input.name?.trim() || previous?.name;
     let imageUrl = previous?.imageUrl;
@@ -57,11 +123,13 @@ export function writeSellerPublicProfile(
     };
 
     if (!next.name && !next.imageUrl) {
-        profiles.delete(sellerId);
+        profiles.delete(key);
+        persistProfiles();
         return {};
     }
 
-    profiles.set(sellerId, next);
+    profiles.set(key, next);
+    persistProfiles();
     return { ...next };
 }
 

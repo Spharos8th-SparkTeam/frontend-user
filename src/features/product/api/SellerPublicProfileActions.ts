@@ -1,5 +1,6 @@
 "use server";
 
+import { readVerifiedAuthMemberId } from "@/features/auth/api/AuthSessionCookie";
 import {
     readSellerPublicProfile,
     writeSellerPublicProfile,
@@ -7,32 +8,50 @@ import {
     type SellerPublicProfile,
 } from "@/features/product/api/SellerPublicProfileStore";
 
+export type PublishedSellerPublicProfile = SellerPublicProfile & {
+    sellerId: string;
+};
+
 export async function fetchSellerPublicProfile(
     sellerId: string,
 ): Promise<SellerPublicProfile | undefined> {
-    return readSellerPublicProfile(sellerId);
+    const trimmed = sellerId.trim();
+
+    if (!trimmed) {
+        return undefined;
+    }
+
+    return readSellerPublicProfile(trimmed);
 }
 
-// 프로필 사진은 판매자 공개 프로필에만 한 번 저장한다.
+// 쓰기 대상 판매자 ID는 클라이언트 입력이 아니라 인증된 회원 세션으로만 정한다.
 export async function publishSellerPublicProfile(input: {
-    sellerId: string;
     name?: string;
     imageUrl?: string;
     imageMode: SellerImageMode;
-}): Promise<SellerPublicProfile> {
-    const sellerId = input.sellerId.trim();
+}): Promise<PublishedSellerPublicProfile> {
+    const memberId = await readVerifiedAuthMemberId();
 
-    if (!sellerId) {
-        throw new Error("판매자 정보가 올바르지 않습니다.");
+    if (!memberId) {
+        throw new Error("로그인한 회원만 상점 프로필을 수정할 수 있습니다.");
     }
 
     try {
-        return writeSellerPublicProfile(sellerId, {
+        const profile = writeSellerPublicProfile(memberId, {
             name: input.name,
             imageUrl: input.imageUrl,
             imageMode: input.imageMode,
         });
-    } catch {
+
+        return {
+            sellerId: memberId,
+            ...profile,
+        };
+    } catch (error) {
+        if (error instanceof Error && error.message.includes("로그인")) {
+            throw error;
+        }
+
         throw new Error(
             "프로필 사진 용량이 커서 저장하지 못했어요. 더 작은 사진을 선택하거나 사진을 뺀 뒤 다시 저장해 주세요.",
         );

@@ -22,7 +22,7 @@ import {
 import { getChatHref } from "@/features/chat/model/Chat";
 import { toggleProductWish, useWishedIds } from "@/features/product/model/WishList";
 import { SALE_STATUS, formatUsd, type SaleStatus } from "@/features/product/model/Product";
-import { MY_SELLER_ID, type ProductReview } from "@/features/product/model/Seller";
+import { isMemberSeller, type ProductReview } from "@/features/product/model/Seller";
 import { useSellerPublicProfile } from "@/features/product/model/SellerPublicProfile";
 
 const STATUS_BADGE: Record<SaleStatus, SaleBadgeStatus> = {
@@ -71,7 +71,7 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
     const reserved = product.saleStatus === SALE_STATUS.RESERVED;
     const wishCount = getVisibleLikeCount(product, wished);
     // 로그인한 회원이 올린 상품이면 구매자용 버튼 대신 관리 영역을 보여 준다.
-    const isMine = member !== null && seller.id === MY_SELLER_ID;
+    const isMine = isMemberSeller(seller.id, member?.memberId);
     // 서버 seller.imageUrl과 같은 판매자 공개 프로필을 쓴다.
     const sellerDisplayName = liveSellerProfile?.name || seller.name;
     const sellerDisplayImageUrl = liveSellerProfile?.imageUrl || seller.imageUrl;
@@ -272,7 +272,9 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                     onConfirm={() => {
                         // TODO: 상품 삭제 API가 열리면 DELETE /api/v1/products/{productUuid} 호출로 교체
                         setDeleteOpen(false);
-                        router.push(`/sellers/${MY_SELLER_ID}`);
+                        router.push(
+                            member?.memberId ? `/sellers/${member.memberId}` : "/mypage",
+                        );
                     }}
                 />
             ) : null}

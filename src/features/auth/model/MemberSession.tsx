@@ -12,7 +12,6 @@ import type { SocialProvider } from "@/components/molecules/SocialAuthGroup";
 import { clearAuthSession } from "@/features/auth/api/AuthSessionCookie";
 import { loginWithEmail } from "@/features/auth/api/LoginApi";
 import { TEST_ACCOUNT } from "@/features/auth/model/TestAccount";
-import { MY_SELLER_ID } from "@/features/product/model/Seller";
 import { saveSellerPublicProfile } from "@/features/product/model/SellerPublicProfile";
 
 const SESSION_KEY = "respark-member";
@@ -114,78 +113,101 @@ function isQuotaExceededError(error: unknown): boolean {
     );
 }
 
-// 예전 세션에 남아 있던 Bearer 토큰·이미지 data URL은 localStorage에서 제거한다.
-function stripStoredAccessTokenAndImage() {
-    const raw = window.localStorage.getItem(SESSION_KEY);
-
-    if (!raw) {
-        return;
-    }
-
+function saveMember(member: MemberProfile) {
     try {
-        const parsed = JSON.parse(raw) as Partial<MemberProfile> & {
-            accessToken?: unknown;
-            imageUrl?: unknown;
-        };
-        const hasLegacyFields = "accessToken" in parsed || "imageUrl" in parsed;
-
-        if (!hasLegacyFields) {
-            return;
+        // 사진은 판매자 공개 프로필에만 두고, 세션에는 계정 정보만 저장한다.
+        window.localStorage.setItem(
+            SESSION_KEY,
+            JSON.stringify({
+                email: member.email,
+                name: member.name,
+                memberId: member.memberId,
+            }),
+        );
+    } catch (error) {
+        if (isQuotaExceededError(error)) {
+            throw new Error(
+                "회원 정보를 저장하지 못했어요. 브라우저 저장 공간을 확인한 뒤 다시 시도해 주세요.",
+            );
         }
 
-        const profile = toDisplayProfile(parsed);
-
-        if (!profile) {
-            window.localStorage.removeItem(SESSION_KEY);
-            cacheValid = false;
-            emitMemberChange();
-            return;
-        }
-
-        // 예전에 세션에만 있던 사진은 판매자 공개 프로필로 옮긴다.
-        if (typeof parsed.imageUrl === "string" && isPersistableImageUrl(parsed.imageUrl)) {
-            void saveSellerPublicProfile({
-                sellerId: MY_SELLER_ID,
-                name: profile.name,
-                imageUrl: parsed.imageUrl,
-                imageMode: "set",
-            });
-        }
-
-        saveMember(profile);
-    } catch {
-        return;
+        throw error;
     }
+
+    cacheValid = false;
+    emitMemberChange();
 }
 
-function migrateLegacyPublicProfile() {
-    const raw = window.localStorage.getItem(LEGACY_PUBLIC_PROFILE_KEY);
-
-    if (!raw) {
+// 예전 세션 사진·레거시 공개 스냅샷은 서버 이전 성공 후에만 정리한다.
+async function migrateLegacyProfilePhotos(memberId: string | undefined) {
+    if (!memberId) {
         return;
     }
 
-    try {
-        const parsed = JSON.parse(raw) as { name?: unknown; imageUrl?: unknown };
-        const name = typeof parsed.name === "string" ? parsed.name.trim() : undefined;
-        const imageUrl =
-            typeof parsed.imageUrl === "string" && isPersistableImageUrl(parsed.imageUrl)
-                ? parsed.imageUrl
-                : undefined;
+    const sessionRaw = window.localStorage.getItem(SESSION_KEY);
+    const legacyRaw = window.localStorage.getItem(LEGACY_PUBLIC_PROFILE_KEY);
+    let sessionImageUrl: string | undefined;
+    let legacyName: string | undefined;
+    let legacyImageUrl: string | undefined;
+    let hasLegacySessionFields = false;
 
-        if (name || imageUrl) {
-            void saveSellerPublicProfile({
-                sellerId: MY_SELLER_ID,
-                name,
-                imageUrl,
-                imageMode: imageUrl ? "set" : "omit",
-            });
+    if (sessionRaw) {
+        try {
+            const parsed = JSON.parse(sessionRaw) as Partial<MemberProfile> & {
+                accessToken?: unknown;
+                imageUrl?: unknown;
+            };
+
+            hasLegacySessionFields = "accessToken" in parsed || "imageUrl" in parsed;
+
+            if (typeof parsed.imageUrl === "string" && isPersistableImageUrl(parsed.imageUrl)) {
+                sessionImageUrl = parsed.imageUrl;
+            }
+        } catch {
+            // 세션 파싱 실패는 아래에서 일반 저장으로 이어지지 않는다.
         }
-    } catch {
-        // 마이그레이션 실패 시에도 레거시 키는 지운다.
     }
 
-    window.localStorage.removeItem(LEGACY_PUBLIC_PROFILE_KEY);
+    if (legacyRaw) {
+        try {
+            const parsed = JSON.parse(legacyRaw) as { name?: unknown; imageUrl?: unknown };
+
+            legacyName = typeof parsed.name === "string" ? parsed.name.trim() : undefined;
+            legacyImageUrl =
+                typeof parsed.imageUrl === "string" && isPersistableImageUrl(parsed.imageUrl)
+                    ? parsed.imageUrl
+                    : undefined;
+        } catch {
+            // 레거시 키만 지울지 여부는 저장 성공 여부에 따른다.
+        }
+    }
+
+    const imageUrl = sessionImageUrl || legacyImageUrl;
+    const name = legacyName || getMemberSnapshot()?.name;
+
+    if (!imageUrl && !legacyRaw && !hasLegacySessionFields) {
+        return;
+    }
+
+    if (imageUrl || legacyName) {
+        await saveSellerPublicProfile({
+            name,
+            imageUrl,
+            imageMode: imageUrl ? "set" : "omit",
+        });
+    }
+
+    if (legacyRaw) {
+        window.localStorage.removeItem(LEGACY_PUBLIC_PROFILE_KEY);
+    }
+
+    if (hasLegacySessionFields) {
+        const profile = getMemberSnapshot();
+
+        if (profile) {
+            saveMember(profile);
+        }
+    }
 }
 
 function getMemberSnapshot(): MemberProfile | null {
@@ -211,31 +233,6 @@ const SOCIAL_PROVIDER_CODE = {
     x: "X",
     apple: "APPLE",
 } as const;
-
-function saveMember(member: MemberProfile) {
-    try {
-        // 사진은 판매자 공개 프로필에만 두고, 세션에는 계정 정보만 저장한다.
-        window.localStorage.setItem(
-            SESSION_KEY,
-            JSON.stringify({
-                email: member.email,
-                name: member.name,
-                memberId: member.memberId,
-            }),
-        );
-    } catch (error) {
-        if (isQuotaExceededError(error)) {
-            throw new Error(
-                "회원 정보를 저장하지 못했어요. 브라우저 저장 공간을 확인한 뒤 다시 시도해 주세요.",
-            );
-        }
-
-        throw error;
-    }
-
-    cacheValid = false;
-    emitMemberChange();
-}
 
 export function clearDisplayMember() {
     window.localStorage.removeItem(SESSION_KEY);
@@ -344,9 +341,10 @@ export function MemberSessionProvider({ children }: { children: ReactNode }) {
     );
 
     useEffect(() => {
-        migrateLegacyPublicProfile();
-        stripStoredAccessTokenAndImage();
-    }, []);
+        void migrateLegacyProfilePhotos(member?.memberId).catch(() => {
+            // 이전 실패 시 원본을 남겨 다음 진입에서 다시 시도한다.
+        });
+    }, [member?.memberId]);
 
     return <MemberSessionContext.Provider value={value}>{children}</MemberSessionContext.Provider>;
 }

@@ -13,7 +13,6 @@ import { useUnreadChatCount } from "@/features/chat/api/GetChatList";
 import { searchProductSuggestionList } from "@/features/product/api/GetHomeProductList";
 import type { ProductCategoryLink } from "@/features/product/api/GetProductApi";
 import { CATEGORY_ALL_SLUG, formatUsd } from "@/features/product/model/Product";
-import { MY_SELLER_ID } from "@/features/product/model/Seller";
 import { useSellerPublicProfile } from "@/features/product/model/SellerPublicProfile";
 import { LOCALE_LIST, translate, type LocaleId } from "@/shared/config/Locale";
 
@@ -102,7 +101,7 @@ function CurrentCategoryLinks({
 export function MainTemplate({ children, categories, categoryMessage }: MainTemplateProps) {
     const router = useRouter();
     const { member, logout } = useMemberSession();
-    const mySellerProfile = useSellerPublicProfile(MY_SELLER_ID);
+    const mySellerProfile = useSellerPublicProfile(member?.memberId);
     const unreadChatCount = useUnreadChatCount();
     const [locale, setLocale] = useState<LocaleId>("ko");
     const [query, setQuery] = useState("");

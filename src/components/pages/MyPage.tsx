@@ -8,7 +8,6 @@ import {
     SETTING_MENU_LIST,
     getTradeMenuList,
 } from "@/features/mypage/model/MyPageMenu";
-import { MY_SELLER_ID } from "@/features/product/model/Seller";
 import { useSellerPublicProfile } from "@/features/product/model/SellerPublicProfile";
 import { useWishedIds } from "@/features/product/model/WishList";
 
@@ -16,7 +15,7 @@ const GUEST_AVATAR_INITIAL = "S";
 
 export function MyPage() {
     const { member } = useMemberSession();
-    const sellerProfile = useSellerPublicProfile(MY_SELLER_ID);
+    const sellerProfile = useSellerPublicProfile(member?.memberId);
     const wishedIds = useWishedIds();
     const summary = member ? getMyPageSummary() : EMPTY_MY_PAGE_SUMMARY;
 
@@ -46,7 +45,10 @@ export function MyPage() {
                       },
             }}
             groups={[
-                { title: "거래", items: getTradeMenuList(member !== null) },
+                {
+                    title: "거래",
+                    items: getTradeMenuList(member !== null, member?.memberId),
+                },
                 { title: "설정", items: SETTING_MENU_LIST },
             ]}
         />

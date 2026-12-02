@@ -9,6 +9,7 @@ import type {
     SellerImageMode,
     SellerPublicProfile,
 } from "@/features/product/api/SellerPublicProfileStore";
+import { resolveSellerId } from "@/features/product/model/Seller";
 
 type ProfileCache = Record<string, SellerPublicProfile | undefined>;
 
@@ -35,8 +36,11 @@ function getServerProfileSnapshot(): ProfileCache {
 }
 
 function setCachedProfile(sellerId: string, profile: SellerPublicProfile | undefined) {
+    const key = resolveSellerId(sellerId);
+
     cache = {
         ...cache,
+        [key]: profile,
         [sellerId]: profile,
     };
     emitProfileChange();
@@ -45,32 +49,49 @@ function setCachedProfile(sellerId: string, profile: SellerPublicProfile | undef
 export async function loadSellerPublicProfile(
     sellerId: string,
 ): Promise<SellerPublicProfile | undefined> {
-    const profile = await fetchSellerPublicProfile(sellerId);
-    setCachedProfile(sellerId, profile);
+    const trimmed = sellerId.trim();
+
+    if (!trimmed) {
+        return undefined;
+    }
+
+    const profile = await fetchSellerPublicProfile(trimmed);
+    setCachedProfile(trimmed, profile);
     return profile;
 }
 
 export async function saveSellerPublicProfile(input: {
-    sellerId: string;
     name?: string;
     imageUrl?: string;
     imageMode: SellerImageMode;
-}): Promise<SellerPublicProfile> {
+}): Promise<SellerPublicProfile & { sellerId: string }> {
     const profile = await publishSellerPublicProfile(input);
-    setCachedProfile(input.sellerId, profile);
+    setCachedProfile(profile.sellerId, {
+        name: profile.name,
+        imageUrl: profile.imageUrl,
+    });
     return profile;
 }
 
-export function useSellerPublicProfile(sellerId: string): SellerPublicProfile | undefined {
+export function useSellerPublicProfile(sellerId: string | undefined): SellerPublicProfile | undefined {
     const profiles = useSyncExternalStore(
         subscribeProfile,
         getProfileSnapshot,
         getServerProfileSnapshot,
     );
+    const key = sellerId?.trim() ? resolveSellerId(sellerId.trim()) : "";
 
     useEffect(() => {
-        void loadSellerPublicProfile(sellerId);
-    }, [sellerId]);
+        if (!key) {
+            return;
+        }
 
-    return profiles[sellerId];
+        void loadSellerPublicProfile(key);
+    }, [key]);
+
+    if (!key) {
+        return undefined;
+    }
+
+    return profiles[key];
 }

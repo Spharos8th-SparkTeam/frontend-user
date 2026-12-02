@@ -1,5 +1,23 @@
-// 로그인한 회원의 상점을 가리키는 목 판매자 ID
+// URL 슬러그. 실제 상점/프로필 키는 회원 UUID다.
 export const MY_SELLER_ID = "me";
+
+// 목 상품·리뷰가 묶인 데모 상점. 소셜 목업 TEST_ACCOUNT.memberId와 같다.
+export const DEMO_SHOP_SELLER_ID = "11111111-1111-1111-1111-111111111111";
+
+export function resolveSellerId(sellerId: string): string {
+    return sellerId === MY_SELLER_ID ? DEMO_SHOP_SELLER_ID : sellerId;
+}
+
+export function isMemberSeller(
+    sellerId: string,
+    memberId: string | undefined,
+): boolean {
+    if (!memberId) {
+        return false;
+    }
+
+    return resolveSellerId(sellerId) === memberId;
+}
 
 export type Seller = {
     id: string;
