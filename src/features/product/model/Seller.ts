@@ -9,6 +9,8 @@ export type Seller = {
     sales: number;
     bio: string;
     city: string;
+    // API·공개 스냅샷 연동 전에도 선택적으로 쓸 수 있는 프로필 사진 URL
+    imageUrl?: string;
 };
 
 export type ProductExtra = {

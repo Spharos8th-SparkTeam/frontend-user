@@ -12,6 +12,7 @@ import type { SocialProvider } from "@/components/molecules/SocialAuthGroup";
 import { clearAuthSession } from "@/features/auth/api/AuthSessionCookie";
 import { loginWithEmail } from "@/features/auth/api/LoginApi";
 import { TEST_ACCOUNT } from "@/features/auth/model/TestAccount";
+import { publishMySellerPublicProfile } from "@/features/product/model/MySellerPublicProfile";
 
 const SESSION_KEY = "respark-member";
 
@@ -189,6 +190,12 @@ function saveMember(member: MemberProfile) {
         throw error;
     }
 
+    // 헤더·내 상점뿐 아니라 비로그인 판매자 조회에도 같은 사진이 보이도록 공개 스냅샷을 맞춘다.
+    publishMySellerPublicProfile({
+        name: member.name,
+        imageUrl: member.imageUrl,
+    });
+
     cacheValid = false;
     emitMemberChange();
 }
@@ -300,6 +307,16 @@ export function MemberSessionProvider({ children }: { children: ReactNode }) {
 
     useEffect(() => {
         stripStoredAccessToken();
+
+        // 이미 세션에 있는 사진을 공개 상점 스냅샷에도 맞춰 비로그인 판매자 조회에 쓴다.
+        const current = getMemberSnapshot();
+
+        if (current) {
+            publishMySellerPublicProfile({
+                name: current.name,
+                imageUrl: current.imageUrl,
+            });
+        }
     }, []);
 
     return <MemberSessionContext.Provider value={value}>{children}</MemberSessionContext.Provider>;

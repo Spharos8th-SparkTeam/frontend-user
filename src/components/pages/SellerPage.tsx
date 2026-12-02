@@ -15,7 +15,11 @@ import {
     type Product,
     type SaleStatus,
 } from "@/features/product/model/Product";
-import { MY_SELLER_ID, type ProductReview } from "@/features/product/model/Seller";
+import { type ProductReview } from "@/features/product/model/Seller";
+import {
+    resolveMySellerDisplay,
+    useMySellerPublicProfile,
+} from "@/features/product/model/MySellerPublicProfile";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 
 const STATUS_BADGE: Record<SaleStatus, SaleBadgeStatus> = {
@@ -66,9 +70,17 @@ export function SellerPage({ profile }: SellerPageProps) {
     const [tab, setTab] = useState<SellerTab>(SELLER_TAB.LISTINGS);
     const wishedIds = useWishedIds();
     const { member } = useMemberSession();
+    const mySellerPublicProfile = useMySellerPublicProfile();
     const { seller, products, reviews } = profile;
-    // 내 상점은 마이페이지와 같은 회원 닉네임을 보여 준다.
-    const shopName = seller.id === MY_SELLER_ID && member ? member.name : seller.name;
+    // 내 상점은 회원 세션·공개 스냅샷 사진을 우선하고, 비로그인 조회에도 같은 사진을 보여 준다.
+    const shop = resolveMySellerDisplay({
+        sellerId: seller.id,
+        fallbackName: seller.name,
+        fallbackImageUrl: seller.imageUrl,
+        memberName: member?.name,
+        memberImageUrl: member?.imageUrl,
+        publicProfile: mySellerPublicProfile,
+    });
     const listings = products.filter((product) => product.saleStatus !== SALE_STATUS.SOLD);
     const soldProducts = products.filter((product) => product.saleStatus === SALE_STATUS.SOLD);
 
@@ -80,9 +92,9 @@ export function SellerPage({ profile }: SellerPageProps) {
         <section className="mt-10 flex flex-col gap-8">
             <header className="flex flex-col gap-2 border border-[#E7DFD6] rounded-2xl bg-white p-4">
                 <div className="flex items-center gap-4">
-                    <Avatar initial={shopName} size="lg" />
+                    <Avatar initial={shop.name} size="lg" imageUrl={shop.imageUrl} />
                     <div>
-                        <Heading level="h2">{shopName}</Heading>
+                        <Heading level="h2">{shop.name}</Heading>
                         <p className="mt-2 text-sm text-[#8A8178]">
                             {seller.handle} · {seller.city}
                         </p>

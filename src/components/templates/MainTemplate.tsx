@@ -142,6 +142,7 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
               chatCount: unreadChatCount,
               chatHref: "/chat",
               userName: member.name,
+              userImageUrl: member.imageUrl,
               onUserMenuClick: () => router.push("/mypage"),
               logoutLabel: translate(locale, "logout"),
               onLogout: async () => {
