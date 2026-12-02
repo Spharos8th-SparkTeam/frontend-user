@@ -9,6 +9,7 @@ import reviewJson from "@/features/product/mocks/reviews.json";
 import sellerJson from "@/features/product/mocks/sellers.json";
 import type { Product } from "@/features/product/model/Product";
 import {
+    isMemberSellerId,
     resolveSellerId,
     type ProductExtra,
     type ProductReview,
@@ -68,11 +69,22 @@ function findSeller(sellerId: string): Seller | undefined {
     return sellerById.get(resolvedId) ?? sellerById.get(sellerId);
 }
 
-function resolveSeller(product: Product): Seller {
+// 공개 프로필 파일을 읽지 않고 상품 소유 판매자 ID만 구한다.
+function resolveProductOwnerId(product: Product): string {
     const extra = extraByProductId.get(product.id);
     const sellerId = extra?.sellerId;
-    const seller = sellerId ? findSeller(sellerId) : undefined;
-    const resolved = seller ?? (sellerId ? createFallbackSeller(resolveSellerId(sellerId)) : pickSeller(product.id));
+
+    if (sellerId) {
+        return resolveSellerId(sellerId);
+    }
+
+    return resolveSellerId(pickSeller(product.id).id);
+}
+
+function resolveSeller(product: Product): Seller {
+    const ownerId = resolveProductOwnerId(product);
+    const seller = findSeller(ownerId);
+    const resolved = seller ?? createFallbackSeller(ownerId);
 
     // 판매자 공개 프로필(사진 등)을 seller.imageUrl에 합친다.
     return applySellerPublicProfile(resolved);
@@ -141,14 +153,15 @@ export function getSellerProfile(sellerId: string): SellerProfile | undefined {
     const seller = findSeller(resolvedId);
     const publicProfile = readSellerPublicProfile(resolvedId);
 
-    // 등록된 판매자나 공개 프로필이 확인될 때만 상점을 연다.
-    if (!seller && !publicProfile) {
+    // 목업 판매자·저장된 공개 프로필이 있으면 상점 표시.
+    // 회원 UUID만 있고 프로필 파일이 없으면 빈 상점. 그 외 슬러그는 404.
+    if (!seller && !publicProfile && !isMemberSellerId(resolvedId)) {
         return undefined;
     }
 
     const baseSeller = seller ?? createFallbackSeller(resolvedId);
     const products = PRODUCT_MOCK_LIST.filter(
-        (product) => resolveSellerId(resolveSeller(product).id) === resolvedId,
+        (product) => resolveProductOwnerId(product) === resolvedId,
     ).sort((left, right) => right.postedOrder - left.postedOrder);
 
     return {
