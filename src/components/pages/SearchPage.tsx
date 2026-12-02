@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import type { SaleBadgeStatus } from "@/components/atoms/Badge";
 import type { ProductSectionItem } from "@/components/organisms/ProductSection";
 import { CategoryTemplate } from "@/components/templates/CategoryTemplate";
@@ -11,16 +11,13 @@ import {
     type CategorySort,
 } from "@/features/product/api/GetCategoryProductList";
 import { getVisibleLikeCount } from "@/features/product/api/GetHomeProductList";
+import type { HomeProduct } from "@/features/product/api/GetProductApi";
+import { loadProductSearchPage } from "@/features/product/api/GetProductList";
 import { toggleProductWish, useWishedIds } from "@/features/product/model/WishList";
-import {
-    SEARCH_PAGE_SIZE,
-    getSearchProductList,
-} from "@/features/product/api/GetSearchProductList";
 import {
     CATEGORY_LIST,
     SALE_STATUS,
     formatUsd,
-    type Product,
     type SaleStatus,
 } from "@/features/product/model/Product";
 import { translate, type LocaleId } from "@/shared/config/Locale";
@@ -42,7 +39,6 @@ const SORT_OPTIONS = [
 
 type SearchPageProps = {
     keyword: string;
-    products: Product[];
 };
 
 function readPriceBound(value: string): number | undefined {
@@ -60,7 +56,7 @@ function readPriceBound(value: string): number | undefined {
 }
 
 function toCatalogItem(
-    product: Product,
+    product: HomeProduct,
     wishedIds: ReadonlySet<string>,
     locale: LocaleId,
 ): ProductSectionItem {
@@ -78,7 +74,7 @@ function toCatalogItem(
         imageSrc: product.imageUrl,
         imageAlt: product.title,
         category: product.category,
-        country: product.country,
+        country: "",
         title: product.title,
         price: formatUsd(product.price),
         status: STATUS_BADGE[product.saleStatus],
@@ -89,7 +85,7 @@ function toCatalogItem(
     };
 }
 
-export function SearchPage({ keyword, products }: SearchPageProps) {
+export function SearchPage({ keyword }: SearchPageProps) {
     const locale = usePageLocale();
     const [category, setCategory] = useState(CATEGORY_FILTER_ALL);
     const [country, setCountry] = useState(CATEGORY_FILTER_ALL);
@@ -100,37 +96,80 @@ export function SearchPage({ keyword, products }: SearchPageProps) {
     const [appliedMaxPrice, setAppliedMaxPrice] = useState("");
     const [sort, setSort] = useState<CategorySort>(CATEGORY_SORT.NEW);
     const [page, setPage] = useState(1);
+    const [products, setProducts] = useState<HomeProduct[]>([]);
+    const [totalElements, setTotalElements] = useState(0);
+    const [pageCount, setPageCount] = useState(0);
+    const [loading, setLoading] = useState(Boolean(keyword));
+    const [loadError, setLoadError] = useState("");
     const wishedIds = useWishedIds();
-    const filteredProducts = useMemo(
-        () =>
-            getSearchProductList(products, keyword, {
-                categoryLabel: category === CATEGORY_FILTER_ALL ? undefined : category,
-                country,
-                status,
-                minPrice: readPriceBound(appliedMinPrice),
-                maxPrice: readPriceBound(appliedMaxPrice),
-                sort,
-                wishedIds,
-            }),
-        [
-            appliedMaxPrice,
-            appliedMinPrice,
-            category,
-            country,
-            keyword,
-            products,
-            sort,
-            status,
-            wishedIds,
-        ],
-    );
-    const pageCount =
-        filteredProducts.length === 0 ? 0 : Math.ceil(filteredProducts.length / SEARCH_PAGE_SIZE);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        async function loadProducts() {
+            if (!keyword.trim()) {
+                setProducts([]);
+                setTotalElements(0);
+                setPageCount(0);
+                setLoadError("");
+                setLoading(false);
+                return;
+            }
+
+            setLoading(true);
+            setLoadError("");
+
+            try {
+                const result = await loadProductSearchPage({
+                    keyword,
+                    categoryLabel: category === CATEGORY_FILTER_ALL ? undefined : category,
+                    page,
+                    sort,
+                    country,
+                    status,
+                    minPrice: readPriceBound(appliedMinPrice),
+                    maxPrice: readPriceBound(appliedMaxPrice),
+                });
+
+                if (cancelled) {
+                    return;
+                }
+
+                setProducts(result.content);
+                setTotalElements(result.totalElements);
+                setPageCount(result.totalPages);
+            } catch (error) {
+                if (cancelled) {
+                    return;
+                }
+
+                setProducts([]);
+                setTotalElements(0);
+                setPageCount(0);
+                setLoadError(
+                    error instanceof Error ? error.message : "검색 결과를 불러오지 못했습니다.",
+                );
+            } finally {
+                if (!cancelled) {
+                    setLoading(false);
+                }
+            }
+        }
+
+        void loadProducts();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [appliedMaxPrice, appliedMinPrice, category, country, keyword, page, sort, status]);
+
     const currentPage = pageCount === 0 ? 1 : Math.min(page, pageCount);
-    const visibleProducts = filteredProducts.slice(
-        (currentPage - 1) * SEARCH_PAGE_SIZE,
-        currentPage * SEARCH_PAGE_SIZE,
-    );
+
+    useEffect(() => {
+        if (pageCount > 0 && page > pageCount) {
+            setPage(pageCount);
+        }
+    }, [page, pageCount]);
 
     function changeCategory(nextCategory: string) {
         setCategory(nextCategory);
@@ -178,7 +217,13 @@ export function SearchPage({ keyword, products }: SearchPageProps) {
         <CategoryTemplate
             intro={{
                 title: keyword ? `“${keyword}” 검색 결과` : "검색",
-                description: keyword ? `${filteredProducts.length}개` : "상품명을 검색해 주세요.",
+                description: keyword
+                    ? loading
+                        ? "검색 중"
+                        : loadError
+                          ? loadError
+                          : `${totalElements}개`
+                    : "상품명을 검색해 주세요.",
             }}
             filter={{
                 title: "상세 검색",
@@ -218,15 +263,17 @@ export function SearchPage({ keyword, products }: SearchPageProps) {
             }}
             catalog={{
                 label: "검색 결과",
-                countLabel: `현재 ${filteredProducts.length}개 상품`,
+                countLabel: loading
+                    ? "상품을 불러오는 중"
+                    : loadError
+                      ? loadError
+                      : `현재 ${totalElements}개 상품`,
                 sort,
                 sortOptions: [...SORT_OPTIONS],
                 onSortChange: changeSort,
-                products: visibleProducts.map((product) =>
-                    toCatalogItem(product, wishedIds, locale),
-                ),
+                products: products.map((product) => toCatalogItem(product, wishedIds, locale)),
                 emptyLabel: keyword
-                    ? translate(locale, "emptyProducts")
+                    ? loadError || translate(locale, "emptyProducts")
                     : "상품명을 검색해 주세요.",
                 onToggleWish: toggleWish,
                 page: currentPage,

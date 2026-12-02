@@ -38,6 +38,11 @@ export type ProductListQuery = {
     maxPrice?: number;
 };
 
+export type ProductSearchQuery = ProductListQuery & {
+    keyword: string;
+    categoryUuid?: string;
+};
+
 export type ProductCardPage = {
     content: HomeProduct[];
     page: number;
@@ -97,6 +102,17 @@ function buildProductListQuery(query: ProductListQuery): string {
 
     if (query.maxPrice !== undefined) {
         params.set("maxPrice", String(query.maxPrice));
+    }
+
+    return params.toString();
+}
+
+function buildProductSearchQuery(query: ProductSearchQuery): string {
+    const params = new URLSearchParams(buildProductListQuery(query));
+    params.set("keyword", query.keyword.trim());
+
+    if (query.categoryUuid && query.categoryUuid.trim() !== "") {
+        params.set("categoryUuid", query.categoryUuid.trim());
     }
 
     return params.toString();
@@ -326,5 +342,25 @@ export async function getCategoryProductPage(
         const qs = buildProductListQuery({ ...query, page });
 
         return `/api/v1/products/categories/${encodeURIComponent(categoryUuid)}?${qs}`;
+    }, query.page);
+}
+
+export async function getSearchProductPage(query: ProductSearchQuery): Promise<ProductCardPage> {
+    const keyword = query.keyword.trim();
+
+    if (keyword === "") {
+        return {
+            content: [],
+            page: 1,
+            size: PRODUCT_LIST_PAGE_SIZE,
+            totalElements: 0,
+            totalPages: 0,
+        };
+    }
+
+    return getUniqueProductCardPage((page) => {
+        const qs = buildProductSearchQuery({ ...query, keyword, page });
+
+        return `/api/v1/products?${qs}`;
     }, query.page);
 }
