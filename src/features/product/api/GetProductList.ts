@@ -7,8 +7,11 @@ import {
     type CategorySort,
 } from "@/features/product/api/GetCategoryProductList";
 import {
+    PRODUCT_LIST_PAGE_SIZE,
     getAllProductPage,
     getCategoryProductPage,
+    getSearchProductPage,
+    getTopProductCategories,
     type ProductCardPage,
     type ProductListQuery,
     type ProductListSort,
@@ -24,6 +27,11 @@ export type ProductListFilterInput = {
     status: string;
     minPrice?: number;
     maxPrice?: number;
+};
+
+export type ProductSearchFilterInput = ProductListFilterInput & {
+    keyword: string;
+    categoryLabel?: string;
 };
 
 function toApiSort(sort: CategorySort): ProductListSort {
@@ -87,4 +95,45 @@ export async function loadProductListPage(
     }
 
     return getAllProductPage(query);
+}
+
+export async function loadProductSearchPage(
+    input: ProductSearchFilterInput,
+): Promise<ProductCardPage> {
+    const keyword = input.keyword.trim();
+    const compactLength = keyword.replace(/\s+/g, "").length;
+
+    if (compactLength === 0) {
+        return {
+            content: [],
+            page: 1,
+            size: PRODUCT_LIST_PAGE_SIZE,
+            totalElements: 0,
+            totalPages: 0,
+        };
+    }
+
+    if (compactLength > 50) {
+        throw new Error("검색어는 공백 제외 50자 이하여야 합니다.");
+    }
+
+    const query = toProductListQuery(input);
+    let categoryUuid = input.categoryUuid;
+
+    if (!categoryUuid && input.categoryLabel && input.categoryLabel !== CATEGORY_FILTER_ALL) {
+        const categories = await getTopProductCategories();
+        const matched = categories.find((item) => item.label === input.categoryLabel);
+
+        if (!matched) {
+            throw new Error("선택한 카테고리를 찾을 수 없습니다.");
+        }
+
+        categoryUuid = matched.uuid;
+    }
+
+    return getSearchProductPage({
+        ...query,
+        keyword,
+        categoryUuid,
+    });
 }

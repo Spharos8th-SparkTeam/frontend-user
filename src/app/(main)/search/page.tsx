@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { SearchPage } from "@/components/pages/SearchPage";
-import { getHomeCatalog } from "@/features/product/api/GetHomeProductList";
 
 type SearchRouteProps = {
     searchParams: Promise<{ q?: string | string[] }>;
@@ -33,5 +32,5 @@ async function SearchRoute({ searchParams }: SearchRouteProps) {
     const { q } = await searchParams;
     const keyword = readKeyword(q);
 
-    return <SearchPage key={keyword} keyword={keyword} products={getHomeCatalog()} />;
+    return <SearchPage key={keyword} keyword={keyword} />;
 }
