@@ -11,6 +11,7 @@ type InputProps = {
     type?: "text" | "search" | "email" | "password";
     variant?: keyof typeof VARIANT_CLASS;
     required?: boolean;
+    readOnly?: boolean;
     className?: string;
 };
 
@@ -22,6 +23,7 @@ export function Input({
     type = "text",
     variant = "pill",
     required = false,
+    readOnly = false,
     className = "",
 }: InputProps) {
     return (
@@ -31,8 +33,11 @@ export function Input({
             value={value}
             placeholder={placeholder}
             required={required}
+            readOnly={readOnly}
             onChange={(event) => onChange(event.target.value)}
-            className={`w-full text-sm outline-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden ${VARIANT_CLASS[variant]} ${className}`}
+            className={`w-full text-sm outline-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden ${VARIANT_CLASS[variant]} ${
+                readOnly ? "bg-[#FBF7F3] text-[#6F675F]" : ""
+            } ${className}`}
         />
     );
 }

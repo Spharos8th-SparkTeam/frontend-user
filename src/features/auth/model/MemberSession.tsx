@@ -19,6 +19,7 @@ export type MemberProfile = {
     email: string;
     name: string;
     memberId?: string;
+    imageUrl?: string;
 };
 
 export type MemberLoginResult = { ok: true } | { ok: false; message: string };
@@ -64,12 +65,25 @@ function toDisplayProfile(parsed: Partial<MemberProfile>): MemberProfile | null 
         return null;
     }
 
+    const imageUrl =
+        typeof parsed.imageUrl === "string" && parsed.imageUrl.trim() !== ""
+            ? parsed.imageUrl.trim()
+            : undefined;
+
     return {
         email: parsed.email.trim(),
         name: parsed.name.trim(),
         memberId:
             typeof parsed.memberId === "string" && parsed.memberId.trim() !== ""
                 ? parsed.memberId.trim()
+                : undefined,
+        // blob URL은 새로고침 후 무효라 세션에 두지 않는다.
+        imageUrl:
+            imageUrl &&
+            (imageUrl.startsWith("data:image/") ||
+                imageUrl.startsWith("http://") ||
+                imageUrl.startsWith("https://"))
+                ? imageUrl
                 : undefined,
     };
 }
@@ -142,15 +156,39 @@ const SOCIAL_PROVIDER_CODE = {
     apple: "APPLE",
 } as const;
 
-function saveMember(member: MemberProfile) {
-    window.localStorage.setItem(
-        SESSION_KEY,
-        JSON.stringify({
-            email: member.email,
-            name: member.name,
-            memberId: member.memberId,
-        }),
+function isQuotaExceededError(error: unknown): boolean {
+    if (!(error instanceof DOMException)) {
+        return false;
+    }
+
+    return (
+        error.name === "QuotaExceededError" ||
+        error.name === "NS_ERROR_DOM_QUOTA_REACHED" ||
+        error.code === 22
     );
+}
+
+function saveMember(member: MemberProfile) {
+    try {
+        window.localStorage.setItem(
+            SESSION_KEY,
+            JSON.stringify({
+                email: member.email,
+                name: member.name,
+                memberId: member.memberId,
+                imageUrl: member.imageUrl,
+            }),
+        );
+    } catch (error) {
+        if (isQuotaExceededError(error)) {
+            throw new Error(
+                "프로필 사진 용량이 커서 저장하지 못했어요. 더 작은 사진을 선택하거나 사진을 뺀 뒤 다시 저장해 주세요.",
+            );
+        }
+
+        throw error;
+    }
+
     cacheValid = false;
     emitMemberChange();
 }
@@ -187,6 +225,7 @@ export function loginWithProfile(member: MemberProfile) {
         email: member.email.trim(),
         name: member.name.trim(),
         memberId: member.memberId?.trim() || undefined,
+        imageUrl: member.imageUrl?.trim() || undefined,
     });
 }
 

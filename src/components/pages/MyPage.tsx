@@ -21,6 +21,7 @@ export function MyPage() {
         <MyPageTemplate
             profile={{
                 avatarInitial: member?.name ?? GUEST_AVATAR_INITIAL,
+                avatarImageUrl: member?.imageUrl,
                 eyebrow: "MY",
                 title: member?.name ?? "마이페이지",
                 description: member?.email ?? "로그인하면 거래와 설정이 이 계정에 모여요.",
