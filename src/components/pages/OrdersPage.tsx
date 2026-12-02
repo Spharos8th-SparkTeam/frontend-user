@@ -8,6 +8,7 @@ import { SortTabs } from "@/components/molecules/SortTabs";
 import { ConfirmDialog } from "@/components/organisms/ConfirmDialog";
 import { OrderCard } from "@/components/organisms/OrderCard";
 import { OrdersTemplate } from "@/components/templates/OrdersTemplate";
+import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 import { getOrderPage } from "@/features/order/api/GetOrderList";
 import {
@@ -36,7 +37,7 @@ type DialogState =
 
 export function OrdersPage({ tab, filter }: OrdersPageProps) {
     const router = useRouter();
-    const { member } = useMemberSession();
+    const { member, clearDisplayMember } = useMemberSession();
     const [page, setPage] = useState(1);
     const [items, setItems] = useState<Order[]>([]);
     const [total, setTotal] = useState(0);
@@ -80,11 +81,20 @@ export function OrdersPage({ tab, filter }: OrdersPageProps) {
                 setItems([]);
                 setTotal(0);
                 setHasMore(false);
-                setLoadError(
+
+                const detail =
                     error instanceof Error
                         ? error.message
-                        : "거래 내역을 불러오지 못했습니다.",
-                );
+                        : "거래 내역을 불러오지 못했습니다.";
+
+                if (detail === AUTH_SESSION_EXPIRED_MESSAGE) {
+                    clearDisplayMember();
+                    setLoadError(detail);
+                    router.replace(`/login?next=${encodeURIComponent(getOrdersHref(tab, filter))}`);
+                    return;
+                }
+
+                setLoadError(detail);
             } finally {
                 if (!cancelled) {
                     setLoading(false);
@@ -97,7 +107,7 @@ export function OrdersPage({ tab, filter }: OrdersPageProps) {
         return () => {
             cancelled = true;
         };
-    }, [tab, filter, page, member]);
+    }, [tab, filter, page, member, clearDisplayMember, router]);
 
     const description =
         tab === ORDER_TAB.BUY

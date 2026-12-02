@@ -2,7 +2,7 @@
 
 // 액세스 토큰은 localStorage에 두지 않고 HttpOnly 쿠키로만 보관한다.
 // 주문 조회 주체는 쿠키의 회원 UUID가 아니라, 서명·만료가 검증된 JWT sub다.
-import { importSPKI, jwtVerify } from "jose";
+import { errors, importSPKI, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 
 const ACCESS_TOKEN_COOKIE = "respark-access-token";
@@ -122,22 +122,38 @@ export async function readAuthAccessToken(): Promise<string | undefined> {
     return token ? `Bearer ${token}` : undefined;
 }
 
-export async function readVerifiedAuthMemberId(): Promise<string | undefined> {
+export type AuthMemberSession =
+    | { ok: true; memberId: string }
+    | { ok: false; reason: "missing" | "expired" | "invalid" };
+
+export async function readAuthMemberSession(): Promise<AuthMemberSession> {
     const authorization = await readAuthAccessToken();
 
     if (!authorization) {
-        return undefined;
+        return { ok: false, reason: "missing" };
     }
 
     const token = readBearerToken(authorization);
 
     if (!token) {
-        return undefined;
+        return { ok: false, reason: "invalid" };
     }
 
     try {
-        return await verifyAccessTokenMemberId(token);
-    } catch {
-        return undefined;
+        const memberId = await verifyAccessTokenMemberId(token);
+
+        return { ok: true, memberId };
+    } catch (error) {
+        if (error instanceof errors.JWTExpired) {
+            return { ok: false, reason: "expired" };
+        }
+
+        return { ok: false, reason: "invalid" };
     }
+}
+
+export async function readVerifiedAuthMemberId(): Promise<string | undefined> {
+    const session = await readAuthMemberSession();
+
+    return session.ok ? session.memberId : undefined;
 }

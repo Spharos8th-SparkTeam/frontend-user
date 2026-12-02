@@ -28,8 +28,9 @@ type MemberSessionValue = {
     member: MemberProfile | null;
     login: (email: string, password: string) => Promise<MemberLoginResult>;
     loginWithProfile: (member: MemberProfile) => void;
-    loginWithSocial: (provider: SocialProvider) => void;
+    loginWithSocial: (provider: SocialProvider) => Promise<MemberLoginResult>;
     logout: () => Promise<MemberLogoutResult>;
+    clearDisplayMember: () => void;
 };
 
 const MemberSessionContext = createContext<MemberSessionValue | null>(null);
@@ -154,6 +155,12 @@ function saveMember(member: MemberProfile) {
     emitMemberChange();
 }
 
+export function clearDisplayMember() {
+    window.localStorage.removeItem(SESSION_KEY);
+    cacheValid = false;
+    emitMemberChange();
+}
+
 export async function loginMember(email: string, password: string): Promise<MemberLoginResult> {
     const result = await loginWithEmail(email, password);
 
@@ -184,14 +191,27 @@ export function loginWithProfile(member: MemberProfile) {
 }
 
 // POST /api/v1/auth/social/login 이 열리기 전까지 테스트 회원으로 세션을 만든다.
-export function loginWithSocial(provider: SocialProvider) {
+// 이전 이메일 로그인의 JWT 쿠키를 먼저 지운 뒤 데모 프로필만 둔다.
+export async function loginWithSocial(provider: SocialProvider): Promise<MemberLoginResult> {
     const request = {
         provider: SOCIAL_PROVIDER_CODE[provider],
         providerUserId: `mock-${provider}`,
     };
 
     if (!request.provider || !request.providerUserId) {
-        return;
+        return { ok: false, message: "지원하지 않는 소셜 로그인입니다." };
+    }
+
+    try {
+        await clearAuthSession();
+    } catch (error) {
+        return {
+            ok: false,
+            message:
+                error instanceof Error
+                    ? error.message
+                    : "이전 로그인 세션을 지우지 못했습니다. 다시 시도해 주세요.",
+        };
     }
 
     saveMember({
@@ -199,6 +219,8 @@ export function loginWithSocial(provider: SocialProvider) {
         name: TEST_ACCOUNT.name,
         memberId: TEST_ACCOUNT.memberId,
     });
+
+    return { ok: true };
 }
 
 export async function logoutMember(): Promise<MemberLogoutResult> {
@@ -214,9 +236,7 @@ export async function logoutMember(): Promise<MemberLogoutResult> {
         };
     }
 
-    window.localStorage.removeItem(SESSION_KEY);
-    cacheValid = false;
-    emitMemberChange();
+    clearDisplayMember();
 
     return { ok: true };
 }
@@ -234,6 +254,7 @@ export function MemberSessionProvider({ children }: { children: ReactNode }) {
             loginWithProfile,
             loginWithSocial,
             logout: logoutMember,
+            clearDisplayMember,
         }),
         [member],
     );

@@ -42,6 +42,40 @@ export function LoginPage() {
             }
 
             router.push(readNextPath(searchParams.get("next")));
+        } catch (error) {
+            setError(
+                error instanceof Error
+                    ? error.message
+                    : "로그인에 실패했습니다. 다시 시도해 주세요.",
+            );
+        } finally {
+            setPending(false);
+        }
+    }
+
+    async function submitSocial(provider: Parameters<typeof loginWithSocial>[0]) {
+        if (pending) {
+            return;
+        }
+
+        setPending(true);
+        setError("");
+
+        try {
+            const result = await loginWithSocial(provider);
+
+            if (!result.ok) {
+                setError(result.message);
+                return;
+            }
+
+            router.push(readNextPath(searchParams.get("next")));
+        } catch (error) {
+            setError(
+                error instanceof Error
+                    ? error.message
+                    : "소셜 로그인에 실패했습니다. 다시 시도해 주세요.",
+            );
         } finally {
             setPending(false);
         }
@@ -97,8 +131,7 @@ export function LoginPage() {
                             { id: "apple", label: "Apple로 계속하기" },
                         ]}
                         onSelect={(provider) => {
-                            loginWithSocial(provider);
-                            router.push(readNextPath(searchParams.get("next")));
+                            void submitSocial(provider);
                         }}
                     />
                 </div>

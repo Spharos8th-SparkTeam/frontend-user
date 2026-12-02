@@ -2,7 +2,11 @@
 
 // 구매/배송 서비스는 브라우저 CORS를 열지 않는다. 주문 화면은 이 서버 함수로만 호출한다.
 // 조회 주체는 서명·만료가 검증된 로그인 JWT의 sub(회원 UUID)다.
-import { readVerifiedAuthMemberId } from "@/features/auth/api/AuthSessionCookie";
+import {
+    clearAuthSession,
+    readAuthMemberSession,
+} from "@/features/auth/api/AuthSessionCookie";
+import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import {
     ORDER_TAB,
     TRADE_STATUS,
@@ -45,15 +49,20 @@ function readTradeApiUrl(): string {
     return url;
 }
 
-// 검증된 로그인 JWT의 sub만 조회 주체로 쓴다.
+// 검증된 로그인 JWT의 sub만 조회 주체로 쓴다. 만료는 일반 미로그인과 구분한다.
 async function readTradeMemberUuid(): Promise<string> {
-    const memberId = await readVerifiedAuthMemberId();
+    const session = await readAuthMemberSession();
 
-    if (!memberId) {
-        throw new Error("로그인한 회원으로만 주문을 조회할 수 있습니다.");
+    if (session.ok) {
+        return session.memberId;
     }
 
-    return memberId;
+    if (session.reason === "expired") {
+        await clearAuthSession();
+        throw new Error(AUTH_SESSION_EXPIRED_MESSAGE);
+    }
+
+    throw new Error("로그인한 회원으로만 주문을 조회할 수 있습니다.");
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
