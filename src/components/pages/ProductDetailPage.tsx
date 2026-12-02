@@ -23,10 +23,7 @@ import { getChatHref } from "@/features/chat/model/Chat";
 import { toggleProductWish, useWishedIds } from "@/features/product/model/WishList";
 import { SALE_STATUS, formatUsd, type SaleStatus } from "@/features/product/model/Product";
 import { MY_SELLER_ID, type ProductReview } from "@/features/product/model/Seller";
-import {
-    resolveMySellerDisplay,
-    useMySellerPublicProfile,
-} from "@/features/product/model/MySellerPublicProfile";
+import { useSellerPublicProfile } from "@/features/product/model/SellerPublicProfile";
 
 const STATUS_BADGE: Record<SaleStatus, SaleBadgeStatus> = {
     [SALE_STATUS.ON_SALE]: "onSale",
@@ -61,7 +58,7 @@ function averageReviewRating(reviews: ProductReview[]): string {
 export function ProductDetailPage({ detail }: ProductDetailPageProps) {
     const router = useRouter();
     const { member } = useMemberSession();
-    const mySellerPublicProfile = useMySellerPublicProfile();
+    const liveSellerProfile = useSellerPublicProfile(detail.seller.id);
     const wishedIds = useWishedIds();
     const [reportOpen, setReportOpen] = useState(false);
     const [reported, setReported] = useState(false);
@@ -75,15 +72,9 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
     const wishCount = getVisibleLikeCount(product, wished);
     // 로그인한 회원이 올린 상품이면 구매자용 버튼 대신 관리 영역을 보여 준다.
     const isMine = member !== null && seller.id === MY_SELLER_ID;
-    // 비로그인(다른 유저)이 내 상품을 볼 때도 공개 스냅샷 사진을 쓴다.
-    const sellerDisplay = resolveMySellerDisplay({
-        sellerId: seller.id,
-        fallbackName: seller.name,
-        fallbackImageUrl: seller.imageUrl,
-        memberName: member?.name,
-        memberImageUrl: member?.imageUrl,
-        publicProfile: mySellerPublicProfile,
-    });
+    // 서버 seller.imageUrl과 같은 판매자 공개 프로필을 쓴다.
+    const sellerDisplayName = liveSellerProfile?.name || seller.name;
+    const sellerDisplayImageUrl = liveSellerProfile?.imageUrl || seller.imageUrl;
 
     function requireMember(action: () => void) {
         if (!member) {
@@ -150,12 +141,12 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                         >
                             <div className="flex items-center gap-3">
                                 <Avatar
-                                    initial={sellerDisplay.name}
-                                    imageUrl={sellerDisplay.imageUrl}
+                                    initial={sellerDisplayName}
+                                    imageUrl={sellerDisplayImageUrl}
                                 />
                                 <div>
                                     <p className="text-sm font-medium text-[#1C1917]">
-                                        {sellerDisplay.name}
+                                        {sellerDisplayName}
                                     </p>
                                     <p className="text-xs text-[#8A8178]">
                                         평점 {averageReviewRating(detail.reviews)} · 거래{" "}

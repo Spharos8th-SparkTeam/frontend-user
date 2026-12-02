@@ -12,14 +12,17 @@ import type { SocialProvider } from "@/components/molecules/SocialAuthGroup";
 import { clearAuthSession } from "@/features/auth/api/AuthSessionCookie";
 import { loginWithEmail } from "@/features/auth/api/LoginApi";
 import { TEST_ACCOUNT } from "@/features/auth/model/TestAccount";
-import { publishMySellerPublicProfile } from "@/features/product/model/MySellerPublicProfile";
+import { MY_SELLER_ID } from "@/features/product/model/Seller";
+import { saveSellerPublicProfile } from "@/features/product/model/SellerPublicProfile";
 
 const SESSION_KEY = "respark-member";
+const LEGACY_PUBLIC_PROFILE_KEY = "respark-my-seller-public";
 
 export type MemberProfile = {
     email: string;
     name: string;
     memberId?: string;
+    // 표시용. localStorage에는 넣지 않고 판매자 공개 프로필을 단일 저장소로 쓴다.
     imageUrl?: string;
 };
 
@@ -56,6 +59,15 @@ function subscribeMember(onStoreChange: () => void) {
     };
 }
 
+function isPersistableImageUrl(value: string | undefined): value is string {
+    return Boolean(
+        value &&
+            (value.startsWith("data:image/") ||
+                value.startsWith("http://") ||
+                value.startsWith("https://")),
+    );
+}
+
 function toDisplayProfile(parsed: Partial<MemberProfile>): MemberProfile | null {
     if (
         typeof parsed.email !== "string" ||
@@ -66,25 +78,12 @@ function toDisplayProfile(parsed: Partial<MemberProfile>): MemberProfile | null 
         return null;
     }
 
-    const imageUrl =
-        typeof parsed.imageUrl === "string" && parsed.imageUrl.trim() !== ""
-            ? parsed.imageUrl.trim()
-            : undefined;
-
     return {
         email: parsed.email.trim(),
         name: parsed.name.trim(),
         memberId:
             typeof parsed.memberId === "string" && parsed.memberId.trim() !== ""
                 ? parsed.memberId.trim()
-                : undefined,
-        // blob URL은 새로고침 후 무효라 세션에 두지 않는다.
-        imageUrl:
-            imageUrl &&
-            (imageUrl.startsWith("data:image/") ||
-                imageUrl.startsWith("http://") ||
-                imageUrl.startsWith("https://"))
-                ? imageUrl
                 : undefined,
     };
 }
@@ -103,8 +102,20 @@ function parseMember(raw: string | null): MemberProfile | null {
     }
 }
 
-// 예전 세션에 남아 있던 Bearer 토큰은 localStorage에서 제거한다.
-function stripStoredAccessToken() {
+function isQuotaExceededError(error: unknown): boolean {
+    if (!(error instanceof DOMException)) {
+        return false;
+    }
+
+    return (
+        error.name === "QuotaExceededError" ||
+        error.name === "NS_ERROR_DOM_QUOTA_REACHED" ||
+        error.code === 22
+    );
+}
+
+// 예전 세션에 남아 있던 Bearer 토큰·이미지 data URL은 localStorage에서 제거한다.
+function stripStoredAccessTokenAndImage() {
     const raw = window.localStorage.getItem(SESSION_KEY);
 
     if (!raw) {
@@ -112,9 +123,13 @@ function stripStoredAccessToken() {
     }
 
     try {
-        const parsed = JSON.parse(raw) as Partial<MemberProfile> & { accessToken?: unknown };
+        const parsed = JSON.parse(raw) as Partial<MemberProfile> & {
+            accessToken?: unknown;
+            imageUrl?: unknown;
+        };
+        const hasLegacyFields = "accessToken" in parsed || "imageUrl" in parsed;
 
-        if (!("accessToken" in parsed)) {
+        if (!hasLegacyFields) {
             return;
         }
 
@@ -127,10 +142,50 @@ function stripStoredAccessToken() {
             return;
         }
 
+        // 예전에 세션에만 있던 사진은 판매자 공개 프로필로 옮긴다.
+        if (typeof parsed.imageUrl === "string" && isPersistableImageUrl(parsed.imageUrl)) {
+            void saveSellerPublicProfile({
+                sellerId: MY_SELLER_ID,
+                name: profile.name,
+                imageUrl: parsed.imageUrl,
+                imageMode: "set",
+            });
+        }
+
         saveMember(profile);
     } catch {
         return;
     }
+}
+
+function migrateLegacyPublicProfile() {
+    const raw = window.localStorage.getItem(LEGACY_PUBLIC_PROFILE_KEY);
+
+    if (!raw) {
+        return;
+    }
+
+    try {
+        const parsed = JSON.parse(raw) as { name?: unknown; imageUrl?: unknown };
+        const name = typeof parsed.name === "string" ? parsed.name.trim() : undefined;
+        const imageUrl =
+            typeof parsed.imageUrl === "string" && isPersistableImageUrl(parsed.imageUrl)
+                ? parsed.imageUrl
+                : undefined;
+
+        if (name || imageUrl) {
+            void saveSellerPublicProfile({
+                sellerId: MY_SELLER_ID,
+                name,
+                imageUrl,
+                imageMode: imageUrl ? "set" : "omit",
+            });
+        }
+    } catch {
+        // 마이그레이션 실패 시에도 레거시 키는 지운다.
+    }
+
+    window.localStorage.removeItem(LEGACY_PUBLIC_PROFILE_KEY);
 }
 
 function getMemberSnapshot(): MemberProfile | null {
@@ -157,44 +212,26 @@ const SOCIAL_PROVIDER_CODE = {
     apple: "APPLE",
 } as const;
 
-function isQuotaExceededError(error: unknown): boolean {
-    if (!(error instanceof DOMException)) {
-        return false;
-    }
-
-    return (
-        error.name === "QuotaExceededError" ||
-        error.name === "NS_ERROR_DOM_QUOTA_REACHED" ||
-        error.code === 22
-    );
-}
-
 function saveMember(member: MemberProfile) {
     try {
+        // 사진은 판매자 공개 프로필에만 두고, 세션에는 계정 정보만 저장한다.
         window.localStorage.setItem(
             SESSION_KEY,
             JSON.stringify({
                 email: member.email,
                 name: member.name,
                 memberId: member.memberId,
-                imageUrl: member.imageUrl,
             }),
         );
     } catch (error) {
         if (isQuotaExceededError(error)) {
             throw new Error(
-                "프로필 사진 용량이 커서 저장하지 못했어요. 더 작은 사진을 선택하거나 사진을 뺀 뒤 다시 저장해 주세요.",
+                "회원 정보를 저장하지 못했어요. 브라우저 저장 공간을 확인한 뒤 다시 시도해 주세요.",
             );
         }
 
         throw error;
     }
-
-    // 헤더·내 상점뿐 아니라 비로그인 판매자 조회에도 같은 사진이 보이도록 공개 스냅샷을 맞춘다.
-    publishMySellerPublicProfile({
-        name: member.name,
-        imageUrl: member.imageUrl,
-    });
 
     cacheValid = false;
     emitMemberChange();
@@ -213,6 +250,7 @@ export async function loginMember(email: string, password: string): Promise<Memb
         return result;
     }
 
+    // 로그인 응답에 사진이 없어도 판매자 공개 프로필 사진은 건드리지 않는다.
     saveMember({
         email: result.member.email,
         name: result.member.name,
@@ -232,7 +270,6 @@ export function loginWithProfile(member: MemberProfile) {
         email: member.email.trim(),
         name: member.name.trim(),
         memberId: member.memberId?.trim() || undefined,
-        imageUrl: member.imageUrl?.trim() || undefined,
     });
 }
 
@@ -260,6 +297,7 @@ export async function loginWithSocial(provider: SocialProvider): Promise<MemberL
         };
     }
 
+    // 소셜 목업 로그인도 사진 필드를 생략하므로 기존 공개 프로필 사진을 유지한다.
     saveMember({
         email: TEST_ACCOUNT.email,
         name: TEST_ACCOUNT.name,
@@ -306,17 +344,8 @@ export function MemberSessionProvider({ children }: { children: ReactNode }) {
     );
 
     useEffect(() => {
-        stripStoredAccessToken();
-
-        // 이미 세션에 있는 사진을 공개 상점 스냅샷에도 맞춰 비로그인 판매자 조회에 쓴다.
-        const current = getMemberSnapshot();
-
-        if (current) {
-            publishMySellerPublicProfile({
-                name: current.name,
-                imageUrl: current.imageUrl,
-            });
-        }
+        migrateLegacyPublicProfile();
+        stripStoredAccessTokenAndImage();
     }, []);
 
     return <MemberSessionContext.Provider value={value}>{children}</MemberSessionContext.Provider>;

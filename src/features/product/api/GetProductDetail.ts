@@ -1,4 +1,5 @@
 import { getViewCount } from "@/features/product/api/GetHomeProductList";
+import { applySellerPublicProfile } from "@/features/product/api/SellerPublicProfileStore";
 import { PRODUCT_MOCK_LIST } from "@/features/product/mocks/ProductMock";
 import extraJson from "@/features/product/mocks/productExtras.json";
 import reviewJson from "@/features/product/mocks/reviews.json";
@@ -44,8 +45,10 @@ function pickSeller(productId: string): Seller {
 function resolveSeller(product: Product): Seller {
     const extra = extraByProductId.get(product.id);
     const seller = extra ? sellerById.get(extra.sellerId) : undefined;
+    const resolved = seller ?? pickSeller(product.id);
 
-    return seller ?? pickSeller(product.id);
+    // 판매자 공개 프로필(사진 등)을 seller.imageUrl에 합친다.
+    return applySellerPublicProfile(resolved);
 }
 
 function getPostedLabel(product: Product, extra: ProductExtra | undefined): string {
@@ -114,7 +117,7 @@ export function getSellerProfile(sellerId: string): SellerProfile | undefined {
     ).sort((left, right) => right.postedOrder - left.postedOrder);
 
     return {
-        seller,
+        seller: applySellerPublicProfile(seller),
         products,
         reviews: getSellerReviews(sellerId),
     };

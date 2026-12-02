@@ -8,12 +8,15 @@ import {
     SETTING_MENU_LIST,
     getTradeMenuList,
 } from "@/features/mypage/model/MyPageMenu";
+import { MY_SELLER_ID } from "@/features/product/model/Seller";
+import { useSellerPublicProfile } from "@/features/product/model/SellerPublicProfile";
 import { useWishedIds } from "@/features/product/model/WishList";
 
 const GUEST_AVATAR_INITIAL = "S";
 
 export function MyPage() {
     const { member } = useMemberSession();
+    const sellerProfile = useSellerPublicProfile(MY_SELLER_ID);
     const wishedIds = useWishedIds();
     const summary = member ? getMyPageSummary() : EMPTY_MY_PAGE_SUMMARY;
 
@@ -21,7 +24,7 @@ export function MyPage() {
         <MyPageTemplate
             profile={{
                 avatarInitial: member?.name ?? GUEST_AVATAR_INITIAL,
-                avatarImageUrl: member?.imageUrl,
+                avatarImageUrl: member ? sellerProfile?.imageUrl : undefined,
                 eyebrow: "MY",
                 title: member?.name ?? "마이페이지",
                 description: member?.email ?? "로그인하면 거래와 설정이 이 계정에 모여요.",
