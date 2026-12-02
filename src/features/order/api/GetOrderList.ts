@@ -1,0 +1,48 @@
+"use server";
+
+import {
+    fetchPurchaseTradeList,
+    fetchSellTradeList,
+    fetchTradeDetail,
+} from "@/features/order/api/TradeApi";
+import {
+    ORDER_PAGE_SIZE,
+    ORDER_TAB,
+    matchesOrderFilter,
+    type Order,
+    type OrderFilter,
+    type OrderTab,
+} from "@/features/order/model/Order";
+
+export async function getOrderList(tab: OrderTab, filter: OrderFilter): Promise<Order[]> {
+    const list = tab === ORDER_TAB.SALE ? await fetchSellTradeList() : await fetchPurchaseTradeList();
+
+    return list.filter((order) => matchesOrderFilter(order, filter));
+}
+
+export async function getOrderPage(
+    tab: OrderTab,
+    filter: OrderFilter,
+    page: number,
+): Promise<{ items: Order[]; hasMore: boolean; total: number }> {
+    const filtered = await getOrderList(tab, filter);
+    const end = Math.max(page, 1) * ORDER_PAGE_SIZE;
+
+    return {
+        items: filtered.slice(0, end),
+        hasMore: end < filtered.length,
+        total: filtered.length,
+    };
+}
+
+export async function getOrderById(orderId: string, tab: OrderTab): Promise<Order | null> {
+    try {
+        return await fetchTradeDetail(orderId, tab);
+    } catch (error) {
+        if (error instanceof Error && /404|찾을 수 없|NOT_FOUND/i.test(error.message)) {
+            return null;
+        }
+
+        throw error;
+    }
+}

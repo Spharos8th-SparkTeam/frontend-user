@@ -1,2 +1,139 @@
 # frontend-user
-frontend-user
+
+수집품을 사고파는 ReSpark 사용자 화면입니다. 취향과 수집품이 머무는 프리미엄 C2C를 보여 줍니다.
+
+## 주요 기능
+
+구현된 화면은 메인, 상품 목록, 검색 목록, 상품 상세, 상품 등록, 상품 수정, 마이페이지, 회원정보 수정, 구매/판매 내역, 주문 상세, 1:1 채팅, 회원가입, 로그인입니다. 메인 인기상품, 신상품, 헤더·푸터의 물품 종류, 전체·카테고리·검색 상품 목록은 상품 서비스 API를 사용합니다. 회원가입(약관·이메일 인증·가입)과 이메일 로그인도 회원 서비스 API를 사용합니다. 상세, 등록, 채팅, 소셜 로그인은 로컬 목업입니다.
+
+- 메인(`/`): 상품 검색 제안, 카테고리 이동, 인기상품, 신상품, 찜. 인기상품과 신상품은 `GET /api/v1/products/main/popular`, `GET /api/v1/products/main/new` 결과입니다. 상품 서비스가 판매완료를 제외한 후보 중 5개를 골라 주므로, 새로고침하면 같은 조건 안에서 구성이 바뀔 수 있습니다. 인기상품 전체보기는 `/c/all?sort=likes`, 신상품 전체보기는 `/c/all?sort=new`로 엽니다.
+- 헤더와 푸터의 물품 종류는 `GET /api/v1/products/categories`의 1차 카테고리입니다. 전체 상품은 프론트 경로 `/c/all`입니다.
+- 상품 목록(`/c/{slug}`): `GET /api/v1/products/categories/all`, `GET /api/v1/products/categories/{categoryUuid}`로 조회합니다. 국가·판매 상태·가격·정렬은 쿼리로 넘기고, 판매 상태 기본값은 전체입니다. 응답에 같은 상품이 여러 번 오면 unique한 뒤 25개 단위로 다시 나눕니다. 헤더의 전체 상품은 `/c/all`입니다.
+- 검색 목록(`/search?q=`): `GET /api/v1/products?keyword=`로 상품명을 검색합니다. 카테고리·국가·판매 상태·가격·정렬·페이지(25개)는 쿼리로 넘깁니다. 검색어는 공백 기준 OR 매칭이며, 헤더 검색 제안은 아직 목업입니다.
+- 상품 상세(`/products/{id}`): 사진, 가격, 설명, 조회수, 찜 수, 배송 정보, 판매자 프로필을 보여 줍니다. 찜, 신고, 채팅, 구매신청은 로그인한 회원만 진행합니다. 내가 등록한 상품이면 수정과 삭제를 보여 줍니다. 판매자 이름은 `/sellers/{id}` 프로필로 이어집니다.
+- 상품 등록(`/sell`): 사진·동영상 첨부, 대표 이미지, 상품 정보 입력, 미리보기, 매물 등록
+- 상품 수정(`/sell/{id}`): 내가 등록한 상품의 기존 내용을 고칩니다. 다른 사람의 상품이면 수정할 수 없다는 안내를 보여 줍니다.
+- 마이페이지(`/mypage`): 찜·구매·판매 건수와 거래·설정 메뉴를 보여 줍니다. 비회원도 이 화면은 볼 수 있고, 로그인·회원가입 버튼이 나옵니다. 비회원의 내 상점은 로그인으로 이동하고, 로그인 뒤에 `/sellers/me`로 돌아옵니다. 구매·판매 내역은 `/orders`, 1:1 채팅은 `/chat`으로 이어집니다. 닉네임 옆 연필과 설정 메뉴의 회원 정보는 `/mypage/profile`로 이동합니다.
+- 회원정보 수정(`/mypage/profile`): 프로필 사진 첨부와 닉네임 수정이 가능하고 이메일은 변경할 수 없습니다. 닉네임은 중복 확인 후 저장하며, API 연동 전 mock으로 동작합니다. 로그인한 회원만 접근할 수 있습니다.
+- 1:1 채팅(`/chat`, `/chat/{roomId}`): 대화 목록과 메시지 화면을 나란히 보여 줍니다. 메시지 전송·첨부(png/jpg/jpeg/mp4/mov, 최대 10개)·번역하기·신고·나가기는 목업입니다. 구매 신청·판매 승인/거절·결제 요청 시스템 카드도 목업으로 동작합니다. 메시지가 없는 방은 목록에 두지 않는 규칙을 따르며, 로그인한 회원만 볼 수 있습니다. 채팅 API 연동은 아직 없습니다.
+- 구매/판매 내역(`/orders?tab=buy|sale`): `GET /api/v1/orders`, `GET /api/v1/orders/sell`로 구매/배송 서비스 목록을 불러옵니다. 요구사항 정의서 기준으로 구매는 진행 중·구매확정·거래 취소, 판매는 진행중·거래완료·거래취소 필터를 둡니다. 카드는 5열 그리드이고 25개씩 더 보기로 이어집니다. 구매 진행 중일 때만 목록에서 구매 확정·거래 취소가 보이며, 판매자 운송장 등록은 두지 않습니다. 로그인한 회원만 볼 수 있고 내역은 삭제할 수 없습니다.
+- 주문 상세(`/orders/{id}`): `GET /api/v1/orders/{tradeId}`로 거래 상세를 불러옵니다. 구매 상세는 배송지·결제와 배송 조회·채팅하기를 두고, 구매확정 전에는 거래 취소, 확정 후에는 리뷰 남기기를 보여 줍니다. 판매 상세는 진행중·정산 완료·거래 취소 상태별로 거래·정산 정보를 나눕니다. 배송 조회·확정·취소 API는 아직 stub이거나 모달 목업입니다.
+- 회원가입(`/signup`): 피그마 시안에 맞춰 이메일 인증 → 인증번호 확인 → 비밀번호 → 약관 동의 → 완료의 단계 UI로 보여 줍니다. `GET /api/v1/terms`의 시행 중인 약관에 동의하고, 각 약관의 `contentUrl` 본문을 동의 영역에 보여 줍니다. `POST /api/v1/email/verifications`로 인증번호를 받은 뒤 `POST /api/v1/auth/signup`으로 가입합니다. 인증번호는 이메일로 오고, 닉네임은 서버가 만듭니다. 가입 `201`은 계정만 만들므로, 이어서 `POST /api/v1/auth/login`으로 액세스 토큰을 받습니다. 자동 로그인이 성공하면 완료 뒤 마켓으로 이동하고 헤더는 회원 메뉴로 바뀝니다. 자동 로그인이 실패하면 토큰 없는 세션을 만들지 않고 로그인 안내와 `/login` 이동만 제공합니다. 소셜 가입은 아직 회원 서비스에 저장하지 않습니다.
+- 로그인(`/login`): `POST /api/v1/auth/login`으로 이메일 로그인을 합니다. 본문은 회원 프로필이고, 액세스 토큰은 응답 헤더 `Authorization: Bearer` 값입니다. 프론트는 이 헤더 전체를 HttpOnly 쿠키에 두고, 브라우저 저장소에는 표시용 프로필만 둡니다. 주문 조회는 쿠키의 토큰을 RS256으로 검증한 뒤 `sub`를 씁니다. LINE, Google, X, Apple 소셜 로그인은 목업입니다. 로그아웃은 서버 쿠키 삭제가 성공한 뒤에만 화면 세션을 지우고, 실패하면 재시도를 안내합니다. 토큰 갱신은 아직 연결하지 않았습니다. 로그아웃 상태에서 회원 전용 화면으로 들어가면 로그인 안내 후 로그인 페이지로 이동합니다. 상품 썸네일의 찜도 로그인한 회원만 반영되고, 비회원이 누르면 같은 로그인 안내가 뜹니다.
+
+- 인기상품은 찜이 많은 순이고, 같으면 조회수가 높은 순입니다. 신상품은 등록일이 최근인 순입니다. 판매완료 상품은 메인 목록에서 빠집니다.
+- 상품 등록에서 사진은 최대 10개까지 여러 장 선택할 수 있습니다. 사진을 첫 칸으로 옮기면 대표 이미지가 되고, 동영상은 대표가 되지 않습니다.
+- 매물 등록을 완료하면 선택한 카테고리 경로(`/c/{slug}`)로 이동합니다.
+
+화면 문구는 한국어만 사용합니다.
+
+## 기술 스택
+
+- TypeScript
+- Next.js 16.4.6 (App Router)
+- React 19.3.0
+- Tailwind CSS 4
+- lucide-react
+- ESLint
+- Prettier
+
+## 디렉터리 구조
+
+```
+src/
+├── app/
+│   ├── layout.tsx
+│   ├── (main)/
+│   │   ├── layout.tsx
+│   │   ├── page.tsx          # 메인
+│   │   ├── c/[slug]/page.tsx # 상품 목록
+│   │   ├── search/page.tsx   # 검색 목록
+│   │   ├── products/[id]/page.tsx # 상품 상세
+│   │   ├── sellers/[id]/page.tsx  # 판매자 프로필
+│   │   ├── sell/page.tsx     # 상품 등록
+│   │   ├── sell/[id]/page.tsx # 상품 수정
+│   │   ├── mypage/page.tsx   # 마이페이지
+│   │   ├── mypage/profile/page.tsx # 회원정보 수정
+│   │   ├── orders/page.tsx   # 구매/판매 내역
+│   │   ├── orders/[id]/page.tsx # 주문 상세
+│   │   ├── chat/page.tsx     # 1:1 채팅 목록
+│   │   └── chat/[roomId]/page.tsx # 채팅방
+│   ├── (guest)/
+│   │   ├── layout.tsx
+│   │   └── login/page.tsx    # 로그인
+│   └── (auth)/
+│       ├── layout.tsx        # 회원가입 전용 레이아웃
+│       └── signup/page.tsx   # 회원가입
+├── components/
+│   ├── atoms/
+│   ├── molecules/
+│   ├── organisms/
+│   ├── templates/
+│   └── pages/
+├── features/
+│   ├── auth/
+│   │   └── api/          # 회원가입·이메일 로그인 API
+│   ├── chat/
+│   │   ├── api/          # 채팅 목업 API
+│   │   ├── mocks/
+│   │   └── model/
+│   ├── mypage/
+│   ├── order/
+│   │   ├── api/          # 구매/판매 내역·상세 API
+│   │   ├── mocks/
+│   │   └── model/
+│   └── product/
+│       ├── api/
+│       ├── mocks/
+│       └── model/
+└── shared/config/
+```
+
+`(main)`·`(guest)`·`(auth)` 라우트 그룹은 주소에 포함되지 않습니다. 메인·게스트는 `MainTemplate` 헤더와 푸터를 쓰고, 회원가입은 시안용 `AuthShell`을 씁니다.
+
+## 실행 방법
+
+```bash
+npm install
+npm run dev
+```
+
+개발 서버 주소는 `http://localhost:3000`입니다.
+
+소셜 로그인 목업에 쓰는 데모 계정은 `src/features/auth/model/TestAccount.ts`에 있습니다. 이메일 로그인은 회원 서비스에 가입된 실제 계정이 필요합니다. 비밀번호와 액세스 토큰은 README에 적지 않습니다.
+
+상품 서비스 주소는 `.env`의 `PRODUCT_API_URL`, 회원 서비스는 `USER_API_URL`, 구매/배송 서비스는 `TRADE_API_URL`입니다. 로그인 JWT 검증에는 `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`를 씁니다. `.env.example`을 복사해 로컬 값을 넣습니다. 이 값들은 서버에서만 읽고, 브라우저 번들에 넣지 않습니다. 개인키와 실제 Secret은 README에 적지 않습니다.
+
+```
+PRODUCT_API_URL=http://localhost:8080
+USER_API_URL=http://localhost:8081
+TRADE_API_URL=http://localhost:8082
+JWT_PUBLIC_KEY=
+JWT_ISSUER=http://user-service.local
+JWT_AUDIENCE=respark
+```
+
+상품 서비스(`backend-product`)를 `8080`에서 실행하고, 메인 목록을 보려면 그 저장소의 `docs/dummy-data.sql`을 넣어 둡니다. 상품 서비스가 꺼져 있으면 메인은 목업 상품 대신 연결 실패 문구를 보여 줍니다.
+
+회원 서비스(`backend-user`)는 상품 서비스와 포트가 겹치지 않게 `8081`에서 실행하거나, 로컬 스크립트 기본 주소 `18080`을 쓸 수 있습니다. `.env`의 `USER_API_URL`을 그 주소에 맞춥니다. 회원가입 약관, 인증번호, 가입, 이메일 로그인은 이 주소로 확인합니다. 이메일 로그인은 응답 헤더 `Authorization: Bearer` 토큰이 필요하므로 JWT 발급 설정이 켜져 있어야 합니다. 로그인에 성공하면 액세스 토큰을 HttpOnly 쿠키에 두고, 주문 조회 시 공개키로 서명·만료·iss·aud를 검증한 뒤 JWT `sub`(회원 UUID)를 씁니다. `JWT_PUBLIC_KEY`는 회원 서비스와 같은 공개키여야 합니다. 회원 서비스가 꺼져 있거나 약관 조회가 실패하면 가입 화면은 그 메시지를 보여 줍니다. 인증번호 메일은 회원 서비스에 `MAIL_HOST`가 있을 때만 발송됩니다.
+
+구매/배송 서비스(`backend-purchase-delivery`)는 `8082`에서 실행합니다(`SERVER_PORT=8082`). 주문 목록·상세는 검증된 로그인 JWT의 `sub`를 `X-Member-UUID`로 넣어 조회합니다. 유효한 로그인 토큰이 없으면 주문 조회를 막습니다. 구매/배송 서비스가 꺼져 있으면 주문 화면에 연결 실패 문구를 보여 줍니다.
+
+```bash
+npm run lint
+npm run format
+npm run build
+npm run start
+```
+
+`.env` 파일은 Git에 올리지 않습니다. `.env.example`만 예시 값을 둡니다.
+
+## 협업 및 Git 브랜치 전략
+
+브랜치는 `main`, `develop`, `feature`만 사용합니다.
+
+- `main`: 배포
+- `develop`: 개발 통합
+- `feature/{이슈번호}-{작업내용}`: 기능 작업. 예: `feature/1-mainPage`, `feature/3-sellPage`
+
+이슈를 만든 뒤 그 번호로 브랜치를 만듭니다. 이슈 종류와 관계없이 작업 브랜치는 `feature`입니다. 화면 작업이 끝나면 `develop`으로 PR을 요청합니다. PR 승인과 머지는 사람이 합니다.

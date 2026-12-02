@@ -1,0 +1,37 @@
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { SellerPage } from "@/components/pages/SellerPage";
+import { getSellerProfile } from "@/features/product/api/GetProductDetail";
+
+type SellerRouteProps = {
+    params: Promise<{ id: string }>;
+};
+
+export async function generateMetadata({ params }: SellerRouteProps): Promise<Metadata> {
+    const { id } = await params;
+    const profile = getSellerProfile(id);
+
+    return {
+        title: profile ? `${profile.seller.name} · ReSpark` : "판매자 · ReSpark",
+    };
+}
+
+export default function Page({ params }: SellerRouteProps) {
+    return (
+        <Suspense>
+            <SellerRoute params={params} />
+        </Suspense>
+    );
+}
+
+async function SellerRoute({ params }: SellerRouteProps) {
+    const { id } = await params;
+    const profile = getSellerProfile(id);
+
+    if (!profile) {
+        notFound();
+    }
+
+    return <SellerPage profile={profile} />;
+}

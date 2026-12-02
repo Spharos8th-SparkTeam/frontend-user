@@ -1,0 +1,126 @@
+import { useEffect, useRef } from "react";
+import { Button } from "@/components/atoms/Button";
+import { ChatMessageBubble } from "@/components/molecules/ChatMessageBubble";
+import { ChatComposer } from "@/components/organisms/ChatComposer";
+import { ChatProductBar } from "@/components/organisms/ChatProductBar";
+import { ChatSystemCard } from "@/components/organisms/ChatSystemCard";
+import type { ChatAttachment, ChatMessage, ChatRoom } from "@/features/chat/model/Chat";
+
+type ChatThreadProps = {
+    room: ChatRoom | null;
+    messages: ChatMessage[];
+    draft: string;
+    attachments: ChatAttachment[];
+    translatedIds: Set<string>;
+    freezeMessage?: string;
+    notice?: string;
+    onDraftChange: (value: string) => void;
+    onAttach: (files: FileList | null) => void;
+    onRemoveAttachment: (id: string) => void;
+    onSend: () => void;
+    onToggleTranslate: (messageId: string) => void;
+    onApprove: (message: ChatMessage) => void;
+    onReject: (message: ChatMessage) => void;
+    onPurchaseRequest?: () => void;
+    onReport: () => void;
+    onLeave: () => void;
+};
+
+export function ChatThread({
+    room,
+    messages,
+    draft,
+    attachments,
+    translatedIds,
+    freezeMessage,
+    notice,
+    onDraftChange,
+    onAttach,
+    onRemoveAttachment,
+    onSend,
+    onToggleTranslate,
+    onApprove,
+    onReject,
+    onPurchaseRequest,
+    onReport,
+    onLeave,
+}: ChatThreadProps) {
+    const messageListRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        const list = messageListRef.current;
+
+        if (!list) {
+            return;
+        }
+
+        list.scrollTop = list.scrollHeight;
+    }, [messages.length, room?.id]);
+
+    if (!room) {
+        return (
+            <section className="flex h-full min-h-0 items-center justify-center rounded-[28px] border border-dashed border-[#E7DFD6] bg-white px-6">
+                <p className="text-sm text-[#8A8178]">대화방을 선택해 주세요.</p>
+            </section>
+        );
+    }
+
+    return (
+        <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-[28px] border border-[#E7DFD6] bg-white">
+            <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#E7DFD6] px-4 py-3">
+                <div>
+                    <p className="text-sm font-semibold text-[#1C1917]">{room.peerName}</p>
+                    <p className="text-xs text-[#8A8178]">{room.peerHandle}</p>
+                </div>
+                <div className="flex gap-2">
+                    <Button variant="secondary" onClick={onReport}>
+                        신고
+                    </Button>
+                    <Button variant="secondary" onClick={onLeave}>
+                        나가기
+                    </Button>
+                </div>
+            </header>
+            <div className="shrink-0 border-b border-[#E7DFD6] px-4 py-3">
+                <ChatProductBar room={room} onPurchaseRequest={onPurchaseRequest} />
+            </div>
+            {notice ? (
+                <p className="shrink-0 border-b border-[#E7DFD6] bg-[#FFF7F3] px-4 py-2 text-xs text-[#8A5A12]">
+                    {notice}
+                </p>
+            ) : null}
+            <div ref={messageListRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
+                {messages.map((message) =>
+                    message.sender === "system" ? (
+                        <ChatSystemCard
+                            key={message.id}
+                            message={message}
+                            myRole={room.myRole}
+                            onApprove={() => onApprove(message)}
+                            onReject={() => onReject(message)}
+                        />
+                    ) : (
+                        <ChatMessageBubble
+                            key={message.id}
+                            message={message}
+                            showOriginal={!translatedIds.has(message.id)}
+                            onToggleTranslate={() => onToggleTranslate(message.id)}
+                        />
+                    ),
+                )}
+            </div>
+            <div className="shrink-0">
+                <ChatComposer
+                    value={draft}
+                    attachments={attachments}
+                    disabled={Boolean(freezeMessage)}
+                    freezeMessage={freezeMessage}
+                    onChange={onDraftChange}
+                    onAttach={onAttach}
+                    onRemoveAttachment={onRemoveAttachment}
+                    onSend={onSend}
+                />
+            </div>
+        </section>
+    );
+}

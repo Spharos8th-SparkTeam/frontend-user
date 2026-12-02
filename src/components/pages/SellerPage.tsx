@@ -1,0 +1,201 @@
+"use client";
+
+import { useState } from "react";
+import { Avatar } from "@/components/atoms/Avatar";
+import { type SaleBadgeStatus } from "@/components/atoms/Badge";
+import { Heading } from "@/components/atoms/Heading";
+import { Text } from "@/components/atoms/Text";
+import { ProductCard } from "@/components/organisms/ProductCard";
+import type { SellerProfile } from "@/features/product/api/GetProductDetail";
+import { getVisibleLikeCount } from "@/features/product/api/GetHomeProductList";
+import { toggleProductWish, useWishedIds } from "@/features/product/model/WishList";
+import {
+    SALE_STATUS,
+    formatUsd,
+    type Product,
+    type SaleStatus,
+} from "@/features/product/model/Product";
+import { MY_SELLER_ID, type ProductReview } from "@/features/product/model/Seller";
+import { useMemberSession } from "@/features/auth/model/MemberSession";
+
+const STATUS_BADGE: Record<SaleStatus, SaleBadgeStatus> = {
+    [SALE_STATUS.ON_SALE]: "onSale",
+    [SALE_STATUS.RESERVED]: "reserved",
+    [SALE_STATUS.SOLD]: "sold",
+};
+
+const STATUS_LABEL: Record<SaleStatus, string> = {
+    [SALE_STATUS.ON_SALE]: "판매중",
+    [SALE_STATUS.RESERVED]: "예약중",
+    [SALE_STATUS.SOLD]: "판매완료",
+};
+
+const SELLER_TAB = {
+    LISTINGS: "listings",
+    SOLD: "sold",
+    REVIEWS: "reviews",
+} as const;
+
+type SellerTab = (typeof SELLER_TAB)[keyof typeof SELLER_TAB];
+
+const TAB_LIST = [
+    { value: SELLER_TAB.LISTINGS, label: "판매중인 상품" },
+    { value: SELLER_TAB.SOLD, label: "판매 완료된 상품" },
+    { value: SELLER_TAB.REVIEWS, label: "리뷰" },
+] as const;
+
+type SellerPageProps = {
+    profile: SellerProfile;
+};
+
+function formatCount(value: number): string {
+    return new Intl.NumberFormat("ko-KR").format(value);
+}
+
+function averageRating(reviews: ProductReview[]): string {
+    if (reviews.length === 0) {
+        return "0.0";
+    }
+
+    const total = reviews.reduce((sum, review) => sum + review.rating, 0);
+
+    return (total / reviews.length).toFixed(1);
+}
+
+export function SellerPage({ profile }: SellerPageProps) {
+    const [tab, setTab] = useState<SellerTab>(SELLER_TAB.LISTINGS);
+    const wishedIds = useWishedIds();
+    const { member } = useMemberSession();
+    const { seller, products, reviews } = profile;
+    // 내 상점은 마이페이지와 같은 회원 닉네임을 보여 준다.
+    const shopName = seller.id === MY_SELLER_ID && member ? member.name : seller.name;
+    const listings = products.filter((product) => product.saleStatus !== SALE_STATUS.SOLD);
+    const soldProducts = products.filter((product) => product.saleStatus === SALE_STATUS.SOLD);
+
+    function toggleWish(productId: string) {
+        toggleProductWish(productId);
+    }
+
+    return (
+        <section className="mt-10 flex flex-col gap-8">
+            <header className="flex flex-col gap-2 border border-[#E7DFD6] rounded-2xl bg-white p-4">
+                <div className="flex items-center gap-4">
+                    <Avatar initial={shopName} size="lg" />
+                    <div>
+                        <Heading level="h2">{shopName}</Heading>
+                        <p className="mt-2 text-sm text-[#8A8178]">
+                            {seller.handle} · {seller.city}
+                        </p>
+                        <p className="mt-3 text-sm text-[#6F675F]">
+                            평균 평점 {averageRating(reviews)} · 거래 {formatCount(seller.sales)} ·
+                            후기 {formatCount(reviews.length)}
+                        </p>
+                    </div>
+                </div>
+                <p className="mt-4 max-w-2xl text-sm leading-7 text-[#58473B]">{seller.bio}</p>
+            </header>
+            <div role="tablist" aria-label="판매자 상품" className="flex flex-wrap gap-4">
+                {TAB_LIST.map((item) => {
+                    const selected = item.value === tab;
+
+                    return (
+                        <button
+                            key={item.value}
+                            type="button"
+                            role="tab"
+                            aria-selected={selected}
+                            onClick={() => setTab(item.value)}
+                            className={
+                                selected
+                                    ? "text-sm font-semibold text-[#BA5847]"
+                                    : "text-sm text-[#8A8178]"
+                            }
+                        >
+                            {item.label}
+                        </button>
+                    );
+                })}
+            </div>
+            {tab === SELLER_TAB.REVIEWS ? (
+                <ReviewList reviews={reviews} />
+            ) : (
+                <ProductGrid
+                    products={tab === SELLER_TAB.SOLD ? soldProducts : listings}
+                    wishedIds={wishedIds}
+                    onToggleWish={toggleWish}
+                />
+            )}
+        </section>
+    );
+}
+
+function ProductGrid({
+    products,
+    wishedIds,
+    onToggleWish,
+}: {
+    products: Product[];
+    wishedIds: ReadonlySet<string>;
+    onToggleWish: (productId: string) => void;
+}) {
+    if (products.length === 0) {
+        return (
+            <Text variant="caption" className="text-sm tracking-normal text-[#8A8178]">
+                보여줄 상품이 없어요.
+            </Text>
+        );
+    }
+
+    return (
+        <ul className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:grid-cols-5">
+            {products.map((product) => {
+                const wished = wishedIds.has(product.id);
+
+                return (
+                    <li key={product.id}>
+                        <ProductCard
+                            href={`/products/${product.id}`}
+                            imageSrc={product.imageUrl}
+                            imageAlt={product.title}
+                            category={product.category}
+                            country={product.country}
+                            title={product.title}
+                            price={formatUsd(product.price)}
+                            status={STATUS_BADGE[product.saleStatus]}
+                            statusLabel={STATUS_LABEL[product.saleStatus]}
+                            wished={wished}
+                            wishCount={getVisibleLikeCount(product, wished)}
+                            wishLabel={wished ? "찜 해제" : "찜하기"}
+                            onToggleWish={() => onToggleWish(product.id)}
+                        />
+                    </li>
+                );
+            })}
+        </ul>
+    );
+}
+
+function ReviewList({ reviews }: { reviews: ProductReview[] }) {
+    if (reviews.length === 0) {
+        return (
+            <Text variant="caption" className="text-sm tracking-normal text-[#8A8178]">
+                아직 후기가 없어요.
+            </Text>
+        );
+    }
+
+    return (
+        <ul className="flex flex-col gap-3">
+            {reviews.map((review) => (
+                <li key={review.id} className="rounded-2xl border border-[#E7DFD6] bg-white p-4">
+                    <div className="flex items-center justify-between gap-3">
+                        <p className="text-sm font-medium text-[#1C1917]">{review.author}</p>
+                        <p className="text-sm text-[#BA5847]">평점 {review.rating.toFixed(1)}</p>
+                    </div>
+                    <p className="mt-2 text-sm leading-6 text-[#58473B]">{review.text}</p>
+                    <p className="mt-2 text-xs text-[#8A8178]">{review.createdAt}</p>
+                </li>
+            ))}
+        </ul>
+    );
+}

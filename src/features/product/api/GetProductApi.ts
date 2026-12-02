@@ -1,0 +1,366 @@
+import { CATEGORY_LIST, SALE_STATUS, type SaleStatus } from "@/features/product/model/Product";
+
+const PRODUCT_API_TIMEOUT_MS = 60_000;
+
+const SALE_STATUS_BY_API = {
+    ON_SALE: SALE_STATUS.ON_SALE,
+    RESERVED: SALE_STATUS.RESERVED,
+    SOLD: SALE_STATUS.SOLD,
+} as const;
+
+export type HomeProduct = {
+    id: string;
+    title: string;
+    imageUrl: string;
+    category: string;
+    price: number;
+    saleStatus: SaleStatus;
+    likes: number;
+};
+
+export type ProductCategoryLink = {
+    uuid: string;
+    label: string;
+    slug: string;
+    href: string;
+};
+
+export type ProductListSort = "latest" | "popular" | "price_asc" | "price_desc";
+
+export type ProductListStatus = "all" | "on_sale" | "reserved" | "sold";
+
+export type ProductListQuery = {
+    page: number;
+    sort: ProductListSort;
+    country?: string;
+    status?: ProductListStatus;
+    minPrice?: number;
+    maxPrice?: number;
+};
+
+export type ProductSearchQuery = ProductListQuery & {
+    keyword: string;
+    categoryUuid?: string;
+};
+
+export type ProductCardPage = {
+    content: HomeProduct[];
+    page: number;
+    size: number;
+    totalElements: number;
+    totalPages: number;
+};
+
+/** 백엔드 목록 API 페이지 크기와 동일하다. */
+export const PRODUCT_LIST_PAGE_SIZE = 25;
+const PRODUCT_LIST_FETCH_PAGE_LIMIT = 40;
+
+function readProductApiUrl(): string {
+    const url = process.env.PRODUCT_API_URL?.trim().replace(/\/$/, "");
+
+    if (!url) {
+        throw new Error("PRODUCT_API_URL이 없습니다.");
+    }
+
+    return url;
+}
+
+async function getProductApi(path: string): Promise<unknown> {
+    let response: Response;
+
+    try {
+        response = await fetch(`${readProductApiUrl()}${path}`, {
+            signal: AbortSignal.timeout(PRODUCT_API_TIMEOUT_MS),
+            cache: "no-store",
+        });
+    } catch {
+        throw new Error(`상품 서비스에 연결하지 못했습니다. ${path}`);
+    }
+
+    if (!response.ok) {
+        const detail = await readErrorMessage(response);
+
+        throw new Error(detail ?? `상품 서비스 응답 ${response.status}. ${path}`);
+    }
+
+    return response.json() as Promise<unknown>;
+}
+
+function buildProductListQuery(query: ProductListQuery): string {
+    const params = new URLSearchParams();
+    params.set("page", String(Math.max(1, query.page)));
+    params.set("sort", query.sort);
+    params.set("status", query.status ?? "all");
+
+    if (query.country && query.country.trim() !== "") {
+        params.set("country", query.country.trim());
+    }
+
+    if (query.minPrice !== undefined) {
+        params.set("minPrice", String(query.minPrice));
+    }
+
+    if (query.maxPrice !== undefined) {
+        params.set("maxPrice", String(query.maxPrice));
+    }
+
+    return params.toString();
+}
+
+function buildProductSearchQuery(query: ProductSearchQuery): string {
+    const params = new URLSearchParams(buildProductListQuery(query));
+    params.set("keyword", query.keyword.trim());
+
+    if (query.categoryUuid && query.categoryUuid.trim() !== "") {
+        params.set("categoryUuid", query.categoryUuid.trim());
+    }
+
+    return params.toString();
+}
+
+type RawProductCardPage = {
+    content: unknown[];
+    totalPages: number;
+};
+
+function readRawProductCardPage(value: unknown): RawProductCardPage {
+    if (!isRecord(value) || !Array.isArray(value.content)) {
+        throw new Error("상품 목록 응답 형식이 다릅니다.");
+    }
+
+    const totalPages = readNumber(value.totalPages);
+
+    if (totalPages === undefined) {
+        throw new Error("상품 목록 응답 형식이 다릅니다.");
+    }
+
+    return {
+        content: value.content,
+        totalPages: Math.max(0, Math.floor(totalPages)),
+    };
+}
+
+function appendUniqueProducts(target: Map<string, HomeProduct>, items: unknown[]) {
+    for (const item of items) {
+        const product = toHomeProduct(item);
+
+        if (!target.has(product.id)) {
+            target.set(product.id, product);
+        }
+    }
+}
+
+function toClientProductCardPage(products: HomeProduct[], page: number): ProductCardPage {
+    const totalElements = products.length;
+    const totalPages =
+        totalElements === 0 ? 0 : Math.ceil(totalElements / PRODUCT_LIST_PAGE_SIZE);
+    const safePage = totalPages === 0 ? 1 : Math.min(Math.max(1, page), totalPages);
+    const start = (safePage - 1) * PRODUCT_LIST_PAGE_SIZE;
+
+    return {
+        content: products.slice(start, start + PRODUCT_LIST_PAGE_SIZE),
+        page: safePage,
+        size: PRODUCT_LIST_PAGE_SIZE,
+        totalElements,
+        totalPages,
+    };
+}
+
+// 목록 API가 조인 중복으로 같은 productUuid를 여러 번 주므로, 전 페이지를 모아 unique 후 다시 자른다.
+async function getUniqueProductCardPage(
+    buildPath: (page: number) => string,
+    displayPage: number,
+): Promise<ProductCardPage> {
+    const uniqueProducts = new Map<string, HomeProduct>();
+    const first = readRawProductCardPage(await getProductApi(buildPath(1)));
+    appendUniqueProducts(uniqueProducts, first.content);
+
+    const apiTotalPages = Math.min(
+        Math.max(first.totalPages, 1),
+        PRODUCT_LIST_FETCH_PAGE_LIMIT,
+    );
+
+    for (let page = 2; page <= apiTotalPages; page += 1) {
+        const next = readRawProductCardPage(await getProductApi(buildPath(page)));
+        appendUniqueProducts(uniqueProducts, next.content);
+    }
+
+    return toClientProductCardPage([...uniqueProducts.values()], displayPage);
+}
+
+async function readErrorMessage(response: Response): Promise<string | undefined> {
+    try {
+        const body: unknown = await response.json();
+
+        if (isRecord(body) && typeof body.message === "string" && body.message.trim() !== "") {
+            return body.message;
+        }
+    } catch {
+        return undefined;
+    }
+
+    return undefined;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null;
+}
+
+function readNumber(value: unknown): number | undefined {
+    if (typeof value === "number" && Number.isFinite(value)) {
+        return value;
+    }
+
+    if (typeof value === "string" && value.trim() !== "") {
+        const parsed = Number(value);
+
+        if (Number.isFinite(parsed)) {
+            return parsed;
+        }
+    }
+
+    return undefined;
+}
+
+function toHomeProduct(value: unknown): HomeProduct {
+    if (!isRecord(value)) {
+        throw new Error("상품 목록 응답 형식이 다릅니다.");
+    }
+
+    const saleStatus = SALE_STATUS_BY_API[value.status as keyof typeof SALE_STATUS_BY_API];
+    const price = readNumber(value.price);
+    const likes = readNumber(value.wishCount);
+
+    if (
+        typeof value.productUuid !== "string" ||
+        typeof value.title !== "string" ||
+        typeof value.categoryName !== "string" ||
+        !saleStatus ||
+        price === undefined ||
+        likes === undefined
+    ) {
+        throw new Error("상품 목록 응답 형식이 다릅니다.");
+    }
+
+    return {
+        id: value.productUuid,
+        title: value.title,
+        imageUrl: resolveProductImageUrl(
+            typeof value.thumbnailFileName === "string" ? value.thumbnailFileName : "",
+        ),
+        category: value.categoryName,
+        price,
+        saleStatus,
+        likes,
+    };
+}
+
+// 시드 썸네일이 상대 경로만 오면 Next/Image가 public에서 404를 내므로 절대 URL만 쓴다.
+function resolveProductImageUrl(thumbnailFileName: string): string {
+    const value = thumbnailFileName.trim();
+
+    if (value.startsWith("http://") || value.startsWith("https://")) {
+        return value;
+    }
+
+    return "";
+}
+
+function readHomeProducts(value: unknown): HomeProduct[] {
+    if (!Array.isArray(value)) {
+        throw new Error("상품 목록 응답 형식이 다릅니다.");
+    }
+
+    const products = value.map((item) => toHomeProduct(item));
+    const uniqueProducts: HomeProduct[] = [];
+    const seenIds = new Set<string>();
+
+    // 인기/신규 API가 같은 productUuid를 여러 번 내려보내 React key 충돌이 난다.
+    for (const product of products) {
+        if (seenIds.has(product.id)) {
+            continue;
+        }
+
+        seenIds.add(product.id);
+        uniqueProducts.push(product);
+    }
+
+    return uniqueProducts;
+}
+
+export async function getMainPopularProducts(): Promise<HomeProduct[]> {
+    return readHomeProducts(await getProductApi("/api/v1/products/main/popular"));
+}
+
+export async function getMainNewProducts(): Promise<HomeProduct[]> {
+    return readHomeProducts(await getProductApi("/api/v1/products/main/new"));
+}
+
+export async function getTopProductCategories(): Promise<ProductCategoryLink[]> {
+    const body = await getProductApi("/api/v1/products/categories");
+
+    if (!Array.isArray(body)) {
+        throw new Error("상품 카테고리 응답 형식이 다릅니다.");
+    }
+
+    return body.map((item) => {
+        if (
+            !isRecord(item) ||
+            typeof item.name !== "string" ||
+            item.name.trim() === "" ||
+            typeof item.categoryUuid !== "string" ||
+            item.categoryUuid.trim() === ""
+        ) {
+            throw new Error("상품 카테고리 응답 형식이 다릅니다.");
+        }
+
+        const known = CATEGORY_LIST.find((category) => category.label === item.name);
+        const slug = known?.slug ?? encodeURIComponent(item.name);
+
+        return {
+            uuid: item.categoryUuid,
+            label: item.name,
+            slug,
+            href: `/c/${slug}`,
+        };
+    });
+}
+
+export async function getAllProductPage(query: ProductListQuery): Promise<ProductCardPage> {
+    return getUniqueProductCardPage((page) => {
+        const qs = buildProductListQuery({ ...query, page });
+
+        return `/api/v1/products/categories/all?${qs}`;
+    }, query.page);
+}
+
+export async function getCategoryProductPage(
+    categoryUuid: string,
+    query: ProductListQuery,
+): Promise<ProductCardPage> {
+    return getUniqueProductCardPage((page) => {
+        const qs = buildProductListQuery({ ...query, page });
+
+        return `/api/v1/products/categories/${encodeURIComponent(categoryUuid)}?${qs}`;
+    }, query.page);
+}
+
+export async function getSearchProductPage(query: ProductSearchQuery): Promise<ProductCardPage> {
+    const keyword = query.keyword.trim();
+
+    if (keyword === "") {
+        return {
+            content: [],
+            page: 1,
+            size: PRODUCT_LIST_PAGE_SIZE,
+            totalElements: 0,
+            totalPages: 0,
+        };
+    }
+
+    return getUniqueProductCardPage((page) => {
+        const qs = buildProductSearchQuery({ ...query, keyword, page });
+
+        return `/api/v1/products?${qs}`;
+    }, query.page);
+}

@@ -1,0 +1,82 @@
+{
+    "room-hinata": [
+        {
+            "id": "msg-h1",
+            "roomId": "room-hinata",
+            "sender": "peer",
+            "content": "안녕하세요. 히나타 넨도 관심 있으신가요?",
+            "createdAt": "2026.11.30 13:50",
+            "translatedContent": "Hello. Are you interested in the Hinata nendoroid?"
+        },
+        {
+            "id": "msg-h2",
+            "roomId": "room-hinata",
+            "sender": "me",
+            "content": "네, 박스 상태 사진 한 장만 더 부탁드려요.",
+            "createdAt": "2026.11.30 13:55"
+        },
+        {
+            "id": "msg-h3",
+            "roomId": "room-hinata",
+            "sender": "peer",
+            "content": "배송은 등기로 보내 드릴게요.",
+            "createdAt": "2026.11.30 14:22",
+            "translatedContent": "I will ship it by registered mail."
+        }
+    ],
+    "room-pokemon": [
+        {
+            "id": "msg-p1",
+            "roomId": "room-pokemon",
+            "sender": "peer",
+            "content": "이 상품 문의드려요. 구성품 전부 있나요?",
+            "createdAt": "2026.11.30 10:40"
+        },
+        {
+            "id": "msg-p2",
+            "roomId": "room-pokemon",
+            "sender": "me",
+            "content": "네, 미개봉 그대로예요.",
+            "createdAt": "2026.11.30 10:48"
+        },
+        {
+            "id": "msg-p3",
+            "roomId": "room-pokemon",
+            "sender": "system",
+            "content": "포켓몬 카드 151 확장팩 박스 일본판 미개봉 · $95 구매를 신청합니다. 판매 승인을 부탁드려요.",
+            "createdAt": "2026.11.30 11:05",
+            "systemCode": "PURCHASE_REQUEST",
+            "purchaseId": "purchase-pokemon-1",
+            "purchasePhase": "AWAITING_ACCEPT"
+        }
+    ],
+    "room-lego": [
+        {
+            "id": "msg-l1",
+            "roomId": "room-lego",
+            "sender": "me",
+            "content": "팔콘 구매 가능할까요?",
+            "createdAt": "2026.11.29 18:10"
+        },
+        {
+            "id": "msg-l2",
+            "roomId": "room-lego",
+            "sender": "system",
+            "content": "레고 스타워즈 밀레니엄 팔콘 75192 미개봉 · $780 구매를 신청합니다. 판매 승인을 부탁드려요.",
+            "createdAt": "2026.11.29 18:20",
+            "systemCode": "PURCHASE_REQUEST",
+            "purchaseId": "purchase-lego-1",
+            "purchasePhase": "ACCEPTED"
+        },
+        {
+            "id": "msg-l3",
+            "roomId": "room-lego",
+            "sender": "system",
+            "content": "판매자가 구매를 승인했어요. 결제를 진행해 주세요.",
+            "createdAt": "2026.11.29 19:40",
+            "systemCode": "PAYMENT_REQUEST",
+            "purchaseId": "purchase-lego-1",
+            "purchasePhase": "ACCEPTED"
+        }
+    ]
+}

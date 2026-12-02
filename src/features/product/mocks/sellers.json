@@ -1,0 +1,83 @@
+[
+    {
+        "id": "haru",
+        "name": "하루",
+        "handle": "@haru.court",
+        "rating": 4.9,
+        "sales": 128,
+        "bio": "하이큐!! 덕질 8년차. 박스와 구성품을 정성껏 보관해요.",
+        "city": "서울 마포"
+    },
+    {
+        "id": "momo",
+        "name": "모모",
+        "handle": "@momo.ribbon",
+        "rating": 4.8,
+        "sales": 86,
+        "bio": "산리오와 파스텔 굿즈만 모아요. 슈링크 상태 사진을 함께 보내요.",
+        "city": "경기 성남"
+    },
+    {
+        "id": "slab",
+        "name": "카드서랍",
+        "handle": "@slab.drawer",
+        "rating": 5,
+        "sales": 54,
+        "bio": "감정 완료 카드만 취급합니다. 슬랩 앞뒷면과 팝 리포트를 드려요.",
+        "city": "서울 성동"
+    },
+    {
+        "id": "chii",
+        "name": "치이",
+        "handle": "@chii.pocket",
+        "rating": 4.9,
+        "sales": 210,
+        "bio": "먼작귀 최애. 미개봉은 모서리 사진까지 찍어서 안내해요.",
+        "city": "부산 수영"
+    },
+    {
+        "id": "orange",
+        "name": "오렌지코트",
+        "handle": "@orange.coat",
+        "rating": 4.7,
+        "sales": 63,
+        "bio": "블리치 컬렉션을 정리하고 있어요. 직거래는 합정에서 가능해요.",
+        "city": "서울 마포"
+    },
+    {
+        "id": "me",
+        "name": "나",
+        "handle": "@spark.me",
+        "rating": 5,
+        "sales": 3,
+        "bio": "Spark에 직접 올린 매물이에요.",
+        "city": "서울"
+    },
+    {
+        "id": "seoyeon",
+        "name": "김서연",
+        "handle": "@seoyeon.spark",
+        "rating": 4.9,
+        "sales": 12,
+        "bio": "포켓몬 카드와 레고를 주로 사고팔아요. 수령 사진을 후기에 남겨요.",
+        "city": "서울 성동"
+    },
+    {
+        "id": "minji",
+        "name": "박민지",
+        "handle": "@minji.spark",
+        "rating": 4.7,
+        "sales": 6,
+        "bio": "산리오와 먼작귀 인형만 모아요.",
+        "city": "부산 해운대"
+    },
+    {
+        "id": "sora",
+        "name": "소라",
+        "handle": "@sora.spark",
+        "rating": 4.6,
+        "sales": 4,
+        "bio": "블리치 굿즈를 정리하고 있어요.",
+        "city": "서울 마포"
+    }
+]

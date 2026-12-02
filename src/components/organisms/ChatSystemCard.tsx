@@ -1,0 +1,41 @@
+import { Button } from "@/components/atoms/Button";
+import {
+    CHAT_SYSTEM_CODE,
+    canShowPurchaseActions,
+    type ChatMessage,
+    type ChatRole,
+} from "@/features/chat/model/Chat";
+
+type ChatSystemCardProps = {
+    message: ChatMessage;
+    myRole: ChatRole;
+    onApprove: () => void;
+    onReject: () => void;
+};
+
+export function ChatSystemCard({ message, myRole, onApprove, onReject }: ChatSystemCardProps) {
+    const showActions = canShowPurchaseActions(message, myRole);
+
+    return (
+        <div className="mx-auto w-full max-w-md rounded-2xl border border-[#E7DFD6] bg-[#FFFDF9] px-4 py-4">
+            <p className="text-xs font-semibold tracking-[0.08em] text-[#8A8178]">안내</p>
+            <p className="mt-2 text-sm leading-6 text-[#1C1917]">{message.content}</p>
+            {message.systemCode === CHAT_SYSTEM_CODE.PURCHASE_REQUEST &&
+            myRole === "buyer" &&
+            message.purchasePhase === "AWAITING_ACCEPT" ? (
+                <p className="mt-3 text-xs text-[#8A5A12]">판매자 승인 대기 중이에요.</p>
+            ) : null}
+            {showActions ? (
+                <div className="mt-4 flex flex-wrap gap-2">
+                    <Button variant="secondary" className="flex-1" onClick={onReject}>
+                        구매 신청 거절
+                    </Button>
+                    <Button variant="accent" className="flex-1" onClick={onApprove}>
+                        구매 신청 승인
+                    </Button>
+                </div>
+            ) : null}
+            <p className="mt-3 text-[11px] text-[#8A8178]">{message.createdAt}</p>
+        </div>
+    );
+}
