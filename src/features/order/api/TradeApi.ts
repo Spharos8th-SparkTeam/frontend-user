@@ -1,8 +1,8 @@
 "use server";
 
 // 구매/배송 서비스는 브라우저 CORS를 열지 않는다. 주문 화면은 이 서버 함수로만 호출한다.
-// 조회 주체는 로그인 시 HttpOnly 쿠키에 둔 회원 UUID다. TRADE_MEMBER_UUID 고정값은 쓰지 않는다.
-import { readAuthMemberId } from "@/features/auth/api/AuthSessionCookie";
+// 조회 주체는 서명·만료가 검증된 로그인 JWT의 sub(회원 UUID)다.
+import { readVerifiedAuthMemberId } from "@/features/auth/api/AuthSessionCookie";
 import {
     ORDER_TAB,
     TRADE_STATUS,
@@ -45,9 +45,9 @@ function readTradeApiUrl(): string {
     return url;
 }
 
-// 로그인 서버 액션이 심어 둔 회원 UUID만 조회 주체로 쓴다.
+// 검증된 로그인 JWT의 sub만 조회 주체로 쓴다.
 async function readTradeMemberUuid(): Promise<string> {
-    const memberId = await readAuthMemberId();
+    const memberId = await readVerifiedAuthMemberId();
 
     if (!memberId) {
         throw new Error("로그인한 회원으로만 주문을 조회할 수 있습니다.");

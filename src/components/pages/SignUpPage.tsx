@@ -273,22 +273,30 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
             }
 
             // 가입 201은 계정만 만든다. 토큰은 별도 로그인 200 Authorization 헤더로 받는다.
-            const loginResult = await loginWithEmail(email, password);
+            // 자동 로그인 실패·통신 예외여도 계정은 이미 생겼으므로 완료 안내로 보낸다.
+            try {
+                const loginResult = await loginWithEmail(email, password);
 
-            if (loginResult.ok) {
-                loginWithProfile({
-                    email: loginResult.member.email,
-                    name: loginResult.member.name,
-                    memberId: loginResult.member.memberId,
-                });
-                setStep("done");
-                return;
+                if (loginResult.ok) {
+                    loginWithProfile({
+                        email: loginResult.member.email,
+                        name: loginResult.member.name,
+                        memberId: loginResult.member.memberId,
+                    });
+                    setStep("done");
+                    return;
+                }
+
+                setNotice(
+                    `가입은 완료됐어요. 자동 로그인에 실패해 로그인해 주세요. ${loginResult.message}`,
+                );
+            } catch (error) {
+                const detail =
+                    error instanceof Error ? error.message : "자동 로그인에 실패했습니다.";
+
+                setNotice(`가입은 완료됐어요. 자동 로그인에 실패해 로그인해 주세요. ${detail}`);
             }
 
-            // 자동 로그인이 실패하면 토큰 없는 세션을 만들지 않고 로그인 안내만 한다.
-            setNotice(
-                `가입은 완료됐어요. 자동 로그인에 실패해 로그인해 주세요. ${loginResult.message}`,
-            );
             setStep("done");
         } finally {
             pending.current = false;

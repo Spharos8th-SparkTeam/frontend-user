@@ -1,10 +1,11 @@
 "use server";
 
 // 액세스 토큰은 localStorage에 두지 않고 HttpOnly 쿠키로만 보관한다.
+// 주문 조회 주체는 쿠키의 회원 UUID가 아니라, 서명·만료가 검증된 JWT sub다.
+import { importSPKI, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 
 const ACCESS_TOKEN_COOKIE = "respark-access-token";
-const MEMBER_ID_COOKIE = "respark-member-id";
 
 const AUTH_COOKIE_OPTIONS = {
     httpOnly: true,
@@ -20,51 +21,123 @@ function isUuid(value: string): boolean {
     );
 }
 
+function readBearerToken(authorization: string): string | undefined {
+    const trimmed = authorization.trim();
+
+    if (!trimmed.toLowerCase().startsWith("bearer ")) {
+        return undefined;
+    }
+
+    const token = trimmed.slice("Bearer ".length).trim();
+
+    return token === "" ? undefined : token;
+}
+
+function readJwtPublicKeyPem(): string {
+    const pem = process.env.JWT_PUBLIC_KEY?.trim();
+
+    if (!pem) {
+        throw new Error("JWT_PUBLIC_KEY가 없습니다.");
+    }
+
+    return pem.replace(/\\n/g, "\n");
+}
+
+function readJwtIssuer(): string {
+    const issuer = process.env.JWT_ISSUER?.trim();
+
+    if (!issuer) {
+        throw new Error("JWT_ISSUER가 없습니다.");
+    }
+
+    return issuer;
+}
+
+function readJwtAudience(): string {
+    const audience = process.env.JWT_AUDIENCE?.trim();
+
+    if (!audience) {
+        throw new Error("JWT_AUDIENCE가 없습니다.");
+    }
+
+    return audience;
+}
+
+// 회원 서비스 RS256 액세스 토큰의 서명·만료·iss·aud를 확인한 뒤 sub(회원 UUID)를 반환한다.
+async function verifyAccessTokenMemberId(token: string): Promise<string> {
+    const key = await importSPKI(readJwtPublicKeyPem(), "RS256");
+    const { payload } = await jwtVerify(token, key, {
+        algorithms: ["RS256"],
+        issuer: readJwtIssuer(),
+        audience: readJwtAudience(),
+        requiredClaims: ["sub", "exp"],
+    });
+    const memberId = payload.sub?.trim();
+
+    if (!memberId || !isUuid(memberId)) {
+        throw new Error("로그인 토큰의 회원 정보가 올바르지 않습니다.");
+    }
+
+    return memberId;
+}
+
 export async function setAuthSession(authorization: string, memberId: string): Promise<void> {
-    const trimmedAuthorization = authorization.trim();
+    const token = readBearerToken(authorization);
     const trimmedMemberId = memberId.trim();
 
-    if (!trimmedAuthorization.toLowerCase().startsWith("bearer ") || !isUuid(trimmedMemberId)) {
+    if (!token || !isUuid(trimmedMemberId)) {
         throw new Error("인증 세션 값이 올바르지 않습니다.");
+    }
+
+    const verifiedMemberId = await verifyAccessTokenMemberId(token);
+
+    if (verifiedMemberId !== trimmedMemberId) {
+        throw new Error("로그인 토큰과 회원 정보가 일치하지 않습니다.");
     }
 
     const jar = await cookies();
 
-    jar.set(ACCESS_TOKEN_COOKIE, trimmedAuthorization, AUTH_COOKIE_OPTIONS);
-    jar.set(MEMBER_ID_COOKIE, trimmedMemberId, AUTH_COOKIE_OPTIONS);
+    jar.set(ACCESS_TOKEN_COOKIE, `Bearer ${token}`, AUTH_COOKIE_OPTIONS);
+    // 예전 회원 UUID 전용 쿠키는 더 이상 쓰지 않는다.
+    jar.delete("respark-member-id");
 }
 
 export async function clearAuthSession(): Promise<void> {
     const jar = await cookies();
 
     jar.delete(ACCESS_TOKEN_COOKIE);
-    jar.delete(MEMBER_ID_COOKIE);
+    jar.delete("respark-member-id");
 }
 
 export async function readAuthAccessToken(): Promise<string | undefined> {
     const jar = await cookies();
     const authorization = jar.get(ACCESS_TOKEN_COOKIE)?.value?.trim();
 
-    if (!authorization || !authorization.toLowerCase().startsWith("bearer ")) {
+    if (!authorization) {
         return undefined;
     }
 
-    const token = authorization.slice("Bearer ".length).trim();
+    const token = readBearerToken(authorization);
 
-    if (token === "") {
-        return undefined;
-    }
-
-    return `Bearer ${token}`;
+    return token ? `Bearer ${token}` : undefined;
 }
 
-export async function readAuthMemberId(): Promise<string | undefined> {
-    const jar = await cookies();
-    const memberId = jar.get(MEMBER_ID_COOKIE)?.value?.trim();
+export async function readVerifiedAuthMemberId(): Promise<string | undefined> {
+    const authorization = await readAuthAccessToken();
 
-    if (!memberId || !isUuid(memberId)) {
+    if (!authorization) {
         return undefined;
     }
 
-    return memberId;
+    const token = readBearerToken(authorization);
+
+    if (!token) {
+        return undefined;
+    }
+
+    try {
+        return await verifyAccessTokenMemberId(token);
+    } catch {
+        return undefined;
+    }
 }
