@@ -7,6 +7,7 @@ import { StatItem, type StatItemProps } from "@/components/molecules/StatItem";
 
 export type MyPageProfileCardProps = {
     avatarInitial: string;
+    avatarImageUrl?: string;
     eyebrow: string;
     title: string;
     description: string;
@@ -27,6 +28,7 @@ export type MyPageProfileCardProps = {
 
 export function MyPageProfileCard({
     avatarInitial,
+    avatarImageUrl,
     eyebrow,
     title,
     description,
@@ -41,7 +43,7 @@ export function MyPageProfileCard({
         >
             <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-4">
-                    <Avatar initial={avatarInitial} size="lg" />
+                    <Avatar initial={avatarInitial} size="lg" imageUrl={avatarImageUrl} />
                     <div className="min-w-0">
                         <Text variant="eyebrow">{eyebrow}</Text>
                         <div className="flex items-center gap-1">

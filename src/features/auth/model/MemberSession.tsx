@@ -19,6 +19,7 @@ export type MemberProfile = {
     email: string;
     name: string;
     memberId?: string;
+    imageUrl?: string;
 };
 
 export type MemberLoginResult = { ok: true } | { ok: false; message: string };
@@ -64,12 +65,25 @@ function toDisplayProfile(parsed: Partial<MemberProfile>): MemberProfile | null 
         return null;
     }
 
+    const imageUrl =
+        typeof parsed.imageUrl === "string" && parsed.imageUrl.trim() !== ""
+            ? parsed.imageUrl.trim()
+            : undefined;
+
     return {
         email: parsed.email.trim(),
         name: parsed.name.trim(),
         memberId:
             typeof parsed.memberId === "string" && parsed.memberId.trim() !== ""
                 ? parsed.memberId.trim()
+                : undefined,
+        // blob URL은 새로고침 후 무효라 세션에 두지 않는다.
+        imageUrl:
+            imageUrl &&
+            (imageUrl.startsWith("data:image/") ||
+                imageUrl.startsWith("http://") ||
+                imageUrl.startsWith("https://"))
+                ? imageUrl
                 : undefined,
     };
 }
@@ -149,6 +163,7 @@ function saveMember(member: MemberProfile) {
             email: member.email,
             name: member.name,
             memberId: member.memberId,
+            imageUrl: member.imageUrl,
         }),
     );
     cacheValid = false;
@@ -187,6 +202,7 @@ export function loginWithProfile(member: MemberProfile) {
         email: member.email.trim(),
         name: member.name.trim(),
         memberId: member.memberId?.trim() || undefined,
+        imageUrl: member.imageUrl?.trim() || undefined,
     });
 }
 
