@@ -2,10 +2,13 @@
 
 import {
     SHIPPING_ADDRESS_AUTH_REQUIRED_MESSAGE,
+    SHIPPING_ADDRESS_CREATE_RESULT_UNKNOWN_MESSAGE,
+    SHIPPING_ADDRESS_LIMIT_EXCEEDED_MESSAGE,
     type ShippingAddressActionResult,
     type ShippingAddressAuthFailureReason,
 } from "@/features/address/api/ShippingAddressResult";
 import {
+    SHIPPING_ADDRESS_LIMIT,
     sortShippingAddresses,
     type ShippingAddress,
     type ShippingAddressDraft,
@@ -17,7 +20,6 @@ import {
 } from "@/features/auth/api/AuthSessionCookie";
 import {
     isRecord,
-    readUserApiErrorMessage,
     readUserApiUrl,
     readUuidString,
     requestUserApiResponse,
@@ -138,11 +140,53 @@ async function requestAuthorized(
     });
 }
 
+function isAddressLimitExceeded(status: number, detail: string | undefined, code?: number): boolean {
+    if (code === 4016) {
+        return true;
+    }
+
+    if (detail?.includes("최대 10") || detail?.includes(`최대 ${SHIPPING_ADDRESS_LIMIT}`)) {
+        return true;
+    }
+
+    // 회원 서비스가 한도 초과를 409로 줄 때도 동일하게 안내한다.
+    return status === 409 && Boolean(detail?.includes("배송지"));
+}
+
+async function readUserApiError(
+    response: Response,
+): Promise<{ message?: string; code?: number }> {
+    try {
+        const body: unknown = await response.json();
+
+        if (!isRecord(body)) {
+            return {};
+        }
+
+        const message =
+            typeof body.message === "string" && body.message.trim() !== ""
+                ? body.message.trim()
+                : typeof body.detail === "string" && body.detail.trim() !== ""
+                  ? body.detail.trim()
+                  : typeof body.error === "string" && body.error.trim() !== ""
+                    ? body.error.trim()
+                    : undefined;
+
+        return {
+            message,
+            code: typeof body.code === "number" ? body.code : undefined,
+        };
+    } catch {
+        return {};
+    }
+}
+
 async function toHttpFailure(
     response: Response,
     fallbackMessage: string,
 ): Promise<Extract<ShippingAddressActionResult, { ok: false }>> {
-    const detail = await readUserApiErrorMessage(response);
+    const error = await readUserApiError(response);
+    const detail = error.message;
 
     // 로컬 검증과 요청 사이에 토큰이 만료되면 회원 서비스가 401을 낸다.
     if (response.status === 401) {
@@ -152,6 +196,14 @@ async function toHttpFailure(
             ok: false,
             reason: "unauthorized",
             message: detail ?? AUTH_SESSION_EXPIRED_MESSAGE,
+        };
+    }
+
+    if (isAddressLimitExceeded(response.status, detail, error.code)) {
+        return {
+            ok: false,
+            reason: "limit_exceeded",
+            message: detail ?? SHIPPING_ADDRESS_LIMIT_EXCEEDED_MESSAGE,
         };
     }
 
@@ -256,16 +308,22 @@ export async function createShippingAddress(
         const body: unknown = await response.json();
         const address = toShippingAddress(body);
 
+        // HTTP는 성공인데 본문을 못 읽으면 서버에는 이미 저장됐을 수 있다.
         if (!address) {
-            return { ok: false, message: "배송지 등록 응답 형식이 다릅니다." };
+            return {
+                ok: false,
+                reason: "result_unknown",
+                message: SHIPPING_ADDRESS_CREATE_RESULT_UNKNOWN_MESSAGE,
+            };
         }
 
         return { ok: true, data: { address } };
-    } catch (error) {
+    } catch {
+        // 응답 전에 끊기면 등록 여부를 알 수 없어 재제출을 막는다.
         return {
             ok: false,
-            message:
-                error instanceof Error ? error.message : "배송지를 등록하지 못했어요.",
+            reason: "result_unknown",
+            message: SHIPPING_ADDRESS_CREATE_RESULT_UNKNOWN_MESSAGE,
         };
     }
 }

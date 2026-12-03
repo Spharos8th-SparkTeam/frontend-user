@@ -17,6 +17,8 @@ import {
 } from "@/features/address/api/ShippingAddressApi";
 import {
     SHIPPING_ADDRESS_AUTH_REQUIRED_MESSAGE,
+    SHIPPING_ADDRESS_CREATE_RESULT_UNKNOWN_MESSAGE,
+    SHIPPING_ADDRESS_LIMIT_EXCEEDED_MESSAGE,
     type ShippingAddressActionResult,
 } from "@/features/address/api/ShippingAddressResult";
 import {
@@ -65,8 +67,12 @@ function readMemberId(member: { memberId?: string } | null): string | undefined 
 function isAuthFailure(
     result: Extract<ShippingAddressActionResult<unknown>, { ok: false }>,
 ): boolean {
-    // member_mismatch는 세션이 유효해도 탭/회원 불일치이므로 로그인으로 보내지 않는다.
-    if (result.reason === "member_mismatch") {
+    // 세션이 유효한 비즈니스 실패는 로그인으로 보내지 않는다.
+    if (
+        result.reason === "member_mismatch" ||
+        result.reason === "limit_exceeded" ||
+        result.reason === "result_unknown"
+    ) {
         return false;
     }
 
@@ -105,6 +111,11 @@ export function ShippingAddressPage() {
     const [notice, setNotice] = useState<Notice | null>(null);
     const formOwnerMemberIdRef = useRef<string | null>(null);
     const previousMemberScopeRef = useRef(memberScope);
+    const memberScopeRef = useRef(memberScope);
+    const memberIdRef = useRef(readMemberId(member));
+    const listRequestIdRef = useRef(0);
+    memberScopeRef.current = memberScope;
+    memberIdRef.current = readMemberId(member);
     const canMutate = listReady && !listRefreshFailed;
     const showListRetry = (!listReady || listRefreshFailed) && !loading;
 
@@ -166,12 +177,27 @@ export function ShippingAddressPage() {
     async function reloadAddresses(options?: {
         silent?: boolean;
     }): Promise<ShippingAddress[] | undefined> {
+        const requestId = ++listRequestIdRef.current;
+        const scopeAtStart = memberScopeRef.current;
+
+        function isStaleRequest(): boolean {
+            return (
+                requestId !== listRequestIdRef.current ||
+                memberScopeRef.current !== scopeAtStart
+            );
+        }
+
         if (!options?.silent) {
             setLoading(true);
         }
 
         try {
             const result = await listShippingAddresses();
+
+            // 회원 전환·더 최신 재조회가 있으면 이전 응답의 성공·오류 처리를 모두 건너뛴다.
+            if (isStaleRequest()) {
+                return undefined;
+            }
 
             if (!result.ok) {
                 // 조용한 재조회 실패 때는 기존 목록을 유지하되, 변경은 막는다.
@@ -193,6 +219,10 @@ export function ShippingAddressPage() {
 
             return result.data.addresses;
         } catch (error) {
+            if (isStaleRequest()) {
+                return undefined;
+            }
+
             const message =
                 error instanceof Error ? error.message : LIST_LOAD_FAILED_MESSAGE;
 
@@ -270,14 +300,16 @@ export function ShippingAddressPage() {
         };
     }, [member, memberScope, clearDisplayMember, router]);
 
-    // 다른 탭·세션에서 회원이 바뀌면 작성 중이던 폼과 확인창을 닫는다.
+    // 다른 탭·세션에서 회원이 바뀌면 이전 목록·요청을 폐기하고 작성 중 UI를 닫는다.
     useEffect(() => {
         if (previousMemberScopeRef.current === memberScope) {
             return;
         }
 
         previousMemberScopeRef.current = memberScope;
+        listRequestIdRef.current += 1;
         formOwnerMemberIdRef.current = null;
+        setAddresses([]);
         setFormState(null);
         setDeleteTarget(null);
         setDefaultRequiredAlert(false);
@@ -314,7 +346,7 @@ export function ShippingAddressPage() {
 
         if (addresses.length >= SHIPPING_ADDRESS_LIMIT) {
             setNotice({
-                text: `배송지는 최대 ${SHIPPING_ADDRESS_LIMIT}개까지 등록할 수 있어요.`,
+                text: SHIPPING_ADDRESS_LIMIT_EXCEEDED_MESSAGE,
                 tone: "error",
             });
             return;
@@ -449,6 +481,10 @@ export function ShippingAddressPage() {
 
                 const nextList = await reloadAddresses({ silent: true });
 
+                if (memberIdRef.current !== latestOwnerMemberId) {
+                    return;
+                }
+
                 if (!nextList) {
                     markListRefreshFailed("배송지는 수정했어요. 목록을 다시 불러오지 못했어요.");
                     clearFormOverlays();
@@ -465,15 +501,6 @@ export function ShippingAddressPage() {
             return;
         }
 
-        if (addresses.length >= SHIPPING_ADDRESS_LIMIT) {
-            setNotice({
-                text: `배송지는 최대 ${SHIPPING_ADDRESS_LIMIT}개까지 등록할 수 있어요.`,
-                tone: "error",
-            });
-            clearFormOverlays();
-            return;
-        }
-
         setSubmitting(true);
 
         try {
@@ -483,14 +510,58 @@ export function ShippingAddressPage() {
                 return;
             }
 
+            // 등록 직전 목록을 다시 읽어 다른 탭에서 늘어난 개수를 반영한다.
+            const latestList = await reloadAddresses({ silent: true });
+
+            if (memberIdRef.current !== latestOwnerMemberId) {
+                return;
+            }
+
+            if (!latestList) {
+                markListRefreshFailed("목록을 다시 불러온 뒤에 등록할 수 있어요.");
+                clearFormOverlays();
+                return;
+            }
+
+            if (latestList.length >= SHIPPING_ADDRESS_LIMIT) {
+                setNotice({
+                    text: SHIPPING_ADDRESS_LIMIT_EXCEEDED_MESSAGE,
+                    tone: "error",
+                });
+                clearFormOverlays();
+                return;
+            }
+
             // 목록을 정상 조회한 뒤에만 첫 배송지를 기본으로 둔다.
             const payload: ShippingAddressDraft = {
                 ...draft,
-                defaultAddress: draft.defaultAddress || addresses.length === 0,
+                defaultAddress: draft.defaultAddress || latestList.length === 0,
             };
             const result = await createShippingAddress(payload, latestOwnerMemberId);
 
+            if (memberIdRef.current !== latestOwnerMemberId) {
+                return;
+            }
+
             if (!result.ok) {
+                if (result.reason === "result_unknown") {
+                    // 중복 등록을 막기 위해 폼을 닫고, 목록 재확인 전까지 변경을 막는다.
+                    clearFormOverlays();
+                    markListRefreshFailed(
+                        result.message || SHIPPING_ADDRESS_CREATE_RESULT_UNKNOWN_MESSAGE,
+                    );
+                    return;
+                }
+
+                if (result.reason === "limit_exceeded") {
+                    clearFormOverlays();
+                    setNotice({
+                        text: result.message || SHIPPING_ADDRESS_LIMIT_EXCEEDED_MESSAGE,
+                        tone: "error",
+                    });
+                    return;
+                }
+
                 handleActionFailure(result);
                 return;
             }
@@ -498,6 +569,10 @@ export function ShippingAddressPage() {
             // 중복 등록을 막기 위해 POST 성공 뒤에는 폼을 먼저 닫는다.
             clearFormOverlays();
             const nextList = await reloadAddresses({ silent: true });
+
+            if (memberIdRef.current !== latestOwnerMemberId) {
+                return;
+            }
 
             if (!nextList) {
                 markListRefreshFailed("배송지는 등록했어요. 목록을 다시 불러오지 못했어요.");
@@ -555,6 +630,10 @@ export function ShippingAddressPage() {
             }
 
             const nextList = await reloadAddresses({ silent: true });
+
+            if (memberIdRef.current !== memberId) {
+                return;
+            }
 
             if (!nextList) {
                 markListRefreshFailed("배송지는 삭제했어요. 목록을 다시 불러오지 못했어요.");
