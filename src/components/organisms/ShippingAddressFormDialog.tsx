@@ -15,8 +15,11 @@ import {
 type ShippingAddressFormDialogProps = {
     mode: "create" | "edit";
     initialDraft?: ShippingAddressDraft;
-    /** 값이 바뀌면 기본 배송지 체크를 다시 켠다. */
-    restoreDefaultAddressSignal?: number;
+    /** 안내창 확인 후 한 번만 기본 배송지 체크를 다시 켠다. */
+    shouldRestoreDefaultAddress?: boolean;
+    onDefaultAddressRestored?: () => void;
+    /** 상위 안내창이 열려 있으면 Escape로 폼을 닫지 않는다. */
+    blockEscape?: boolean;
     submitting?: boolean;
     onClose: () => void;
     onSubmit: (draft: ShippingAddressDraft) => void;
@@ -34,7 +37,9 @@ const FOCUSABLE_SELECTOR = [
 export function ShippingAddressFormDialog({
     mode,
     initialDraft,
-    restoreDefaultAddressSignal = 0,
+    shouldRestoreDefaultAddress = false,
+    onDefaultAddressRestored,
+    blockEscape = false,
     submitting = false,
     onClose,
     onSubmit,
@@ -42,37 +47,35 @@ export function ShippingAddressFormDialog({
     const titleId = useId();
     const dialogRef = useRef<HTMLFormElement>(null);
     const onCloseRef = useRef(onClose);
+    const blockEscapeRef = useRef(blockEscape);
+    const onDefaultAddressRestoredRef = useRef(onDefaultAddressRestored);
     const [draft, setDraft] = useState<ShippingAddressDraft>(
         initialDraft ?? createEmptyShippingAddressDraft(),
     );
     const [error, setError] = useState("");
-    // 이전 폼에서 남은 신호는 무시하고, 열린 뒤에 바뀐 값만 반영한다.
-    const appliedRestoreSignalRef = useRef<number | null>(null);
 
     useEffect(() => {
         onCloseRef.current = onClose;
     }, [onClose]);
 
     useEffect(() => {
-        if (appliedRestoreSignalRef.current === null) {
-            appliedRestoreSignalRef.current = restoreDefaultAddressSignal;
-            return;
-        }
+        blockEscapeRef.current = blockEscape;
+    }, [blockEscape]);
 
-        if (restoreDefaultAddressSignal === appliedRestoreSignalRef.current) {
-            return;
-        }
+    useEffect(() => {
+        onDefaultAddressRestoredRef.current = onDefaultAddressRestored;
+    }, [onDefaultAddressRestored]);
 
-        appliedRestoreSignalRef.current = restoreDefaultAddressSignal;
-
-        if (restoreDefaultAddressSignal === 0) {
+    useEffect(() => {
+        if (!shouldRestoreDefaultAddress) {
             return;
         }
 
         setDraft((current) =>
             current.defaultAddress ? current : { ...current, defaultAddress: true },
         );
-    }, [restoreDefaultAddressSignal]);
+        onDefaultAddressRestoredRef.current?.();
+    }, [shouldRestoreDefaultAddress]);
 
     useEffect(() => {
         const dialog = dialogRef.current;
@@ -88,6 +91,10 @@ export function ShippingAddressFormDialog({
             }
 
             if (event.key === "Escape") {
+                if (blockEscapeRef.current) {
+                    return;
+                }
+
                 event.preventDefault();
                 onCloseRef.current();
                 return;

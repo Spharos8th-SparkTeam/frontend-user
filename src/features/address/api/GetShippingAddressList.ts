@@ -9,7 +9,6 @@ import {
 } from "@/features/address/model/ShippingAddress";
 
 const SHIPPING_ADDRESS_KEY_PREFIX = "respark-shipping-addresses";
-const LEGACY_SHIPPING_ADDRESS_KEY = "respark-shipping-addresses";
 const MEMBER_SESSION_KEY = "respark-member";
 const EMPTY_SHIPPING_ADDRESS_LIST: ShippingAddress[] = [];
 const listeners = new Set<() => void>();
@@ -29,7 +28,6 @@ function subscribeShippingAddress(onStoreChange: () => void) {
     function onStorage(event: StorageEvent) {
         if (
             event.key === MEMBER_SESSION_KEY ||
-            event.key === LEGACY_SHIPPING_ADDRESS_KEY ||
             event.key?.startsWith(`${SHIPPING_ADDRESS_KEY_PREFIX}:`) ||
             event.key === null
         ) {
@@ -46,7 +44,7 @@ function subscribeShippingAddress(onStoreChange: () => void) {
     };
 }
 
-function getMemberScope(): string {
+export function getShippingAddressMemberScope(): string {
     if (typeof window === "undefined") {
         return "guest";
     }
@@ -69,7 +67,7 @@ function getMemberScope(): string {
     return "guest";
 }
 
-function shippingAddressStorageKey(scope = getMemberScope()): string {
+function shippingAddressStorageKey(scope = getShippingAddressMemberScope()): string {
     return `${SHIPPING_ADDRESS_KEY_PREFIX}:${scope}`;
 }
 
@@ -119,28 +117,12 @@ function parseAddressList(raw: string | null): ShippingAddress[] | null {
 }
 
 function readStoredRaw(scope: string): string | null {
-    const scopedKey = shippingAddressStorageKey(scope);
-    const scopedRaw = window.localStorage.getItem(scopedKey);
-
-    if (scopedRaw !== null) {
-        return scopedRaw;
-    }
-
-    // 예전 공통 키에 남아 있으면 현재 회원 스코프로 옮긴다.
-    const legacyRaw = window.localStorage.getItem(LEGACY_SHIPPING_ADDRESS_KEY);
-
-    if (legacyRaw === null || scope === "guest") {
-        return null;
-    }
-
-    window.localStorage.setItem(scopedKey, legacyRaw);
-    window.localStorage.removeItem(LEGACY_SHIPPING_ADDRESS_KEY);
-
-    return legacyRaw;
+    // 소유자를 확인할 수 없는 공용 키는 이전하지 않고, 회원별 키만 읽는다.
+    return window.localStorage.getItem(shippingAddressStorageKey(scope));
 }
 
 function readShippingAddressList(): ShippingAddress[] {
-    const scope = getMemberScope();
+    const scope = getShippingAddressMemberScope();
     const raw = readStoredRaw(scope);
 
     if (cacheValid && cachedScope === scope && raw === cachedRaw) {
@@ -181,10 +163,9 @@ export function saveShippingAddressList(addresses: ShippingAddress[]): void {
     }
 
     const sorted = sortShippingAddresses(addresses);
-    const scope = getMemberScope();
+    const scope = getShippingAddressMemberScope();
 
     window.localStorage.setItem(shippingAddressStorageKey(scope), JSON.stringify(sorted));
-    window.localStorage.removeItem(LEGACY_SHIPPING_ADDRESS_KEY);
     cacheValid = false;
     emitShippingAddressChange();
 }

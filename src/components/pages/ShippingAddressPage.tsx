@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/atoms/Button";
 import { Icon } from "@/components/atoms/Icon";
 import { Pagination } from "@/components/molecules/Pagination";
@@ -9,6 +9,7 @@ import { ShippingAddressCard } from "@/components/organisms/ShippingAddressCard"
 import { ShippingAddressFormDialog } from "@/components/organisms/ShippingAddressFormDialog";
 import { ShippingAddressTemplate } from "@/components/templates/ShippingAddressTemplate";
 import {
+    getShippingAddressMemberScope,
     saveShippingAddressList,
     useShippingAddressList,
 } from "@/features/address/api/GetShippingAddressList";
@@ -34,17 +35,31 @@ type Notice = {
     tone: "success" | "error";
 };
 
+function readMemberScope(member: { memberId?: string; email: string } | null): string {
+    if (!member) {
+        return "guest";
+    }
+
+    if (member.memberId && member.memberId.trim() !== "") {
+        return member.memberId.trim();
+    }
+
+    return member.email.trim() || "guest";
+}
+
 export function ShippingAddressPage() {
-    // 같은 탭에서 회원이 바뀌면 스냅샷을 다시 읽어 회원별 배송지를 반영한다.
-    useMemberSession();
+    const { member } = useMemberSession();
+    const memberScope = readMemberScope(member);
     const addresses = useShippingAddressList();
     const [page, setPage] = useState(1);
     const [formState, setFormState] = useState<FormState>(null);
     const [deleteTarget, setDeleteTarget] = useState<ShippingAddress | null>(null);
     const [defaultRequiredAlert, setDefaultRequiredAlert] = useState(false);
-    const [restoreDefaultAddressSignal, setRestoreDefaultAddressSignal] = useState(0);
+    const [shouldRestoreDefaultAddress, setShouldRestoreDefaultAddress] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [notice, setNotice] = useState<Notice | null>(null);
+    const formOwnerScopeRef = useRef<string | null>(null);
+    const previousMemberScopeRef = useRef(memberScope);
 
     const pageCount = Math.ceil(addresses.length / SHIPPING_ADDRESS_PAGE_SIZE);
     const currentPage = pageCount === 0 ? 1 : Math.min(page, pageCount);
@@ -60,11 +75,34 @@ export function ShippingAddressPage() {
         }
     }, [page, pageCount]);
 
+    // 다른 탭·세션에서 회원이 바뀌면 작성 중이던 폼과 확인창을 닫는다.
+    useEffect(() => {
+        if (previousMemberScopeRef.current === memberScope) {
+            return;
+        }
+
+        previousMemberScopeRef.current = memberScope;
+        formOwnerScopeRef.current = null;
+        setFormState(null);
+        setDeleteTarget(null);
+        setDefaultRequiredAlert(false);
+        setShouldRestoreDefaultAddress(false);
+        setSubmitting(false);
+        setNotice(null);
+    }, [memberScope]);
+
     const description = useMemo(
         () =>
             `이름, 전화번호, 주소, 상세주소, 우편번호, 기본 배송지는 모두 필수예요. ${addresses.length}/${SHIPPING_ADDRESS_LIMIT}개`,
         [addresses.length],
     );
+
+    function clearFormOverlays() {
+        formOwnerScopeRef.current = null;
+        setFormState(null);
+        setDefaultRequiredAlert(false);
+        setShouldRestoreDefaultAddress(false);
+    }
 
     function openCreateForm() {
         if (addresses.length >= SHIPPING_ADDRESS_LIMIT) {
@@ -76,13 +114,15 @@ export function ShippingAddressPage() {
         }
 
         setNotice(null);
-        setRestoreDefaultAddressSignal(0);
+        setShouldRestoreDefaultAddress(false);
+        formOwnerScopeRef.current = memberScope;
         setFormState({ mode: "create" });
     }
 
     function openEditForm(address: ShippingAddress) {
         setNotice(null);
-        setRestoreDefaultAddressSignal(0);
+        setShouldRestoreDefaultAddress(false);
+        formOwnerScopeRef.current = memberScope;
         setFormState({ mode: "edit", address });
     }
 
@@ -91,13 +131,12 @@ export function ShippingAddressPage() {
             return;
         }
 
-        setFormState(null);
-        setRestoreDefaultAddressSignal(0);
+        clearFormOverlays();
     }
 
     function dismissDefaultRequiredAlert() {
         setDefaultRequiredAlert(false);
-        setRestoreDefaultAddressSignal((current) => current + 1);
+        setShouldRestoreDefaultAddress(true);
     }
 
     function commitAddresses(next: ShippingAddress[]) {
@@ -108,8 +147,29 @@ export function ShippingAddressPage() {
         return sorted;
     }
 
+    function assertFormOwner(): boolean {
+        const currentScope = getShippingAddressMemberScope();
+
+        if (formOwnerScopeRef.current && formOwnerScopeRef.current === currentScope) {
+            return true;
+        }
+
+        clearFormOverlays();
+        setDeleteTarget(null);
+        setNotice({
+            text: "회원 정보가 바뀌어 배송지를 저장하지 못했어요. 다시 시도해 주세요.",
+            tone: "error",
+        });
+
+        return false;
+    }
+
     function submitForm(draft: ShippingAddressDraft) {
         if (submitting || !formState) {
+            return;
+        }
+
+        if (!assertFormOwner()) {
             return;
         }
 
@@ -125,6 +185,10 @@ export function ShippingAddressPage() {
             setSubmitting(true);
 
             try {
+                if (!assertFormOwner()) {
+                    return;
+                }
+
                 const next = addresses.map((address) =>
                     address.id === editingId
                         ? {
@@ -140,8 +204,7 @@ export function ShippingAddressPage() {
 
                 commitAddresses(withSingleDefaultAddress(next, preferredId));
                 setNotice({ text: "배송지를 수정했어요.", tone: "success" });
-                setFormState(null);
-                setRestoreDefaultAddressSignal(0);
+                clearFormOverlays();
             } finally {
                 setSubmitting(false);
             }
@@ -154,13 +217,17 @@ export function ShippingAddressPage() {
                 text: `배송지는 최대 ${SHIPPING_ADDRESS_LIMIT}개까지 등록할 수 있어요.`,
                 tone: "error",
             });
-            setFormState(null);
+            clearFormOverlays();
             return;
         }
 
         setSubmitting(true);
 
         try {
+            if (!assertFormOwner()) {
+                return;
+            }
+
             const created: ShippingAddress = {
                 id: crypto.randomUUID(),
                 ...draft,
@@ -174,8 +241,7 @@ export function ShippingAddressPage() {
 
             setPage(Math.ceil(sorted.length / SHIPPING_ADDRESS_PAGE_SIZE));
             setNotice({ text: "배송지를 등록했어요.", tone: "success" });
-            setFormState(null);
-            setRestoreDefaultAddressSignal(0);
+            clearFormOverlays();
         } finally {
             setSubmitting(false);
         }
@@ -183,6 +249,15 @@ export function ShippingAddressPage() {
 
     function confirmDelete() {
         if (!deleteTarget || submitting) {
+            return;
+        }
+
+        if (getShippingAddressMemberScope() !== memberScope) {
+            setDeleteTarget(null);
+            setNotice({
+                text: "회원 정보가 바뀌어 배송지를 삭제하지 못했어요. 다시 시도해 주세요.",
+                tone: "error",
+            });
             return;
         }
 
@@ -269,7 +344,9 @@ export function ShippingAddressPage() {
                             ? toShippingAddressDraft(formState.address)
                             : createEmptyShippingAddressDraft()
                     }
-                    restoreDefaultAddressSignal={restoreDefaultAddressSignal}
+                    shouldRestoreDefaultAddress={shouldRestoreDefaultAddress}
+                    onDefaultAddressRestored={() => setShouldRestoreDefaultAddress(false)}
+                    blockEscape={defaultRequiredAlert}
                     submitting={submitting}
                     onClose={closeForm}
                     onSubmit={submitForm}
