@@ -6,18 +6,12 @@ import {
     readUserApiErrorMessage,
     requestUserApiResponse,
 } from "@/features/auth/api/UserApiClient";
-import { requireUserAuth } from "@/features/mypage/api/RequireUserAuth";
 import {
-    toMemberProfileDto,
-    type MemberProfileDto,
-} from "@/features/mypage/model/MemberProfile";
-
-export const MEMBER_PROFILE_MISMATCH_MESSAGE =
-    "회원 정보가 바뀌어 요청을 처리하지 못했어요. 다시 시도해 주세요.";
-
-export type GetMemberProfileResult =
-    | { ok: true; profile: MemberProfileDto }
-    | { ok: false; message: string; reason?: "member_mismatch" };
+    MEMBER_PROFILE_MISMATCH_MESSAGE,
+    type GetMemberProfileResult,
+} from "@/features/mypage/api/MemberProfileResult";
+import { requireUserAuth } from "@/features/mypage/api/RequireUserAuth";
+import { toMemberProfileDto } from "@/features/mypage/model/MemberProfile";
 
 export async function getMemberProfile(
     expectedMemberId: string,

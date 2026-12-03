@@ -6,10 +6,8 @@ import { ProfileEditForm } from "@/components/organisms/ProfileEditForm";
 import { ProfileEditTemplate } from "@/components/templates/ProfileEditTemplate";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 import { checkNicknameAvailability } from "@/features/mypage/api/CheckNickname";
-import {
-    MEMBER_PROFILE_MISMATCH_MESSAGE,
-    getMemberProfile,
-} from "@/features/mypage/api/GetMemberProfile";
+import { getMemberProfile } from "@/features/mypage/api/GetMemberProfile";
+import { MEMBER_PROFILE_MISMATCH_MESSAGE } from "@/features/mypage/api/MemberProfileResult";
 import { updateMemberProfile } from "@/features/mypage/api/UpdateMemberProfile";
 import {
     normalizeNickname,

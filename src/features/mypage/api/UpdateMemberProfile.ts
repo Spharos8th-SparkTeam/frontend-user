@@ -7,10 +7,12 @@ import {
     requestUserApiResponse,
 } from "@/features/auth/api/UserApiClient";
 import { checkNicknameAvailability } from "@/features/mypage/api/CheckNickname";
+import { getMemberProfile } from "@/features/mypage/api/GetMemberProfile";
 import {
     MEMBER_PROFILE_MISMATCH_MESSAGE,
-    getMemberProfile,
-} from "@/features/mypage/api/GetMemberProfile";
+    type MemberProfileUpdateInput,
+    type MemberProfileUpdateResult,
+} from "@/features/mypage/api/MemberProfileResult";
 import { requireUserAuth } from "@/features/mypage/api/RequireUserAuth";
 import {
     normalizeNickname,
@@ -20,26 +22,6 @@ import {
 import { toMemberProfileDto } from "@/features/mypage/model/MemberProfile";
 
 const PROFILE_IMAGE_KEY_MAX_LENGTH = 255;
-
-export type MemberProfileUpdateInput = {
-    nickname: string;
-    imageUrl?: string;
-    currentNickname: string;
-    nicknameChecked: boolean;
-    expectedMemberId: string;
-};
-
-export type MemberProfileUpdateResult =
-    | {
-          ok: true;
-          nickname: string;
-          imageUrl?: string;
-          email: string;
-          memberId: string;
-          // data URL은 회원 API 255자 제한으로 못 보낼 수 있다. 상점 프로필 저장이 필요하다.
-          remoteImageSaved: boolean;
-      }
-    | { ok: false; message: string; reason?: "member_mismatch" };
 
 export async function updateMemberProfile(
     input: MemberProfileUpdateInput,

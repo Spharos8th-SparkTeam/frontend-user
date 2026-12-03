@@ -1,0 +1,30 @@
+import type { MemberProfileDto } from "@/features/mypage/model/MemberProfile";
+
+export const MEMBER_PROFILE_MISMATCH_MESSAGE =
+    "회원 정보가 바뀌어 요청을 처리하지 못했어요. 다시 시도해 주세요.";
+
+export type MemberProfileFailureReason = "member_mismatch";
+
+export type GetMemberProfileResult =
+    | { ok: true; profile: MemberProfileDto }
+    | { ok: false; message: string; reason?: MemberProfileFailureReason };
+
+export type MemberProfileUpdateInput = {
+    nickname: string;
+    imageUrl?: string;
+    currentNickname: string;
+    nicknameChecked: boolean;
+    expectedMemberId: string;
+};
+
+export type MemberProfileUpdateResult =
+    | {
+          ok: true;
+          nickname: string;
+          imageUrl?: string;
+          email: string;
+          memberId: string;
+          // data URL은 회원 API 255자 제한으로 못 보낼 수 있다. 상점 프로필 저장이 필요하다.
+          remoteImageSaved: boolean;
+      }
+    | { ok: false; message: string; reason?: MemberProfileFailureReason };
