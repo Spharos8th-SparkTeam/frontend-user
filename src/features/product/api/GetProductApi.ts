@@ -131,6 +131,18 @@ export type UserShopProductPage = {
     nextCursor?: string;
 };
 
+export type UserShopRequestErrorReason = "invalid_kind" | "invalid_cursor" | "request_failed";
+
+export class UserShopRequestError extends Error {
+    readonly reason: UserShopRequestErrorReason;
+
+    constructor(message: string, reason: UserShopRequestErrorReason) {
+        super(message);
+        this.name = "UserShopRequestError";
+        this.reason = reason;
+    }
+}
+
 /** 백엔드 유저 상점 API 페이지 크기와 동일하다. */
 export const USER_SHOP_PAGE_SIZE = 25;
 
@@ -140,12 +152,29 @@ const EMPTY_USER_SHOP_PAGE: UserShopProductPage = {
     hasNext: false,
 };
 
+export function readUserShopKind(value: unknown): UserShopKind | undefined {
+    if (value === "sell" || value === "sold") {
+        return value;
+    }
+
+    return undefined;
+}
+
 // GET /api/v1/products/{userUuid}/sell|sold. cursor 없으면 첫 페이지.
 export async function fetchUserShopProductPage(
     userUuid: string,
     kind: UserShopKind,
     cursor?: string,
 ): Promise<UserShopProductPage> {
+    const safeKind = readUserShopKind(kind);
+
+    if (!safeKind) {
+        throw new UserShopRequestError(
+            "지원하지 않는 상점 상품 목록입니다.",
+            "invalid_kind",
+        );
+    }
+
     const trimmed = userUuid.trim();
 
     if (trimmed === "" || !isProductUuidCandidate(trimmed)) {
@@ -160,26 +189,42 @@ export async function fetchUserShopProductPage(
     }
 
     const qs = params.toString();
-    const path = `/api/v1/products/${encodeURIComponent(trimmed)}/${kind}${
+    const path = `/api/v1/products/${encodeURIComponent(trimmed)}/${safeKind}${
         qs ? `?${qs}` : ""
     }`;
     const response = await requestProductApi(path);
 
-    // 잘못된 유저 UUID·커서 등은 빈 목록으로 본다.
     if (response.status === 400 || response.status === 404) {
+        // 커서 이어 읽기 실패는 목록 끝과 구분한다.
+        if (trimmedCursor) {
+            const detail = await readErrorMessage(response);
+
+            throw new UserShopRequestError(
+                detail ?? "유효하지 않은 커서입니다. 목록을 처음부터 다시 불러와 주세요.",
+                "invalid_cursor",
+            );
+        }
+
+        // 첫 페이지의 잘못된 유저 UUID 등은 빈 목록으로 본다.
         return EMPTY_USER_SHOP_PAGE;
     }
 
     if (!response.ok) {
         const detail = await readErrorMessage(response);
 
-        throw new Error(detail ?? `상품 서비스 응답 ${response.status}. ${path}`);
+        throw new UserShopRequestError(
+            detail ?? `상품 서비스 응답 ${response.status}. ${path}`,
+            "request_failed",
+        );
     }
 
     const body: unknown = await response.json();
 
     if (!isRecord(body) || !Array.isArray(body.content)) {
-        throw new Error("상점 상품 목록 응답 형식이 다릅니다.");
+        throw new UserShopRequestError(
+            "상점 상품 목록 응답 형식이 다릅니다.",
+            "request_failed",
+        );
     }
 
     const size = readNumber(body.size) ?? USER_SHOP_PAGE_SIZE;

@@ -1,32 +1,50 @@
 "use server";
 
 import {
+    UserShopRequestError,
     fetchUserShopProductPage,
+    readUserShopKind,
     type UserShopKind,
     type UserShopProductPage,
+    type UserShopRequestErrorReason,
 } from "@/features/product/api/GetProductApi";
 
 export type LoadSellerShopProductPageResult =
-    | { ok: true; page: UserShopProductPage }
-    | { ok: false; message: string };
+    | { ok: true; page: UserShopProductPage; kind: UserShopKind }
+    | { ok: false; message: string; reason: UserShopRequestErrorReason };
 
 // 상점 탭 더 보기. 판매중(sell)·판매완료(sold) 커서 페이지를 이어서 읽는다.
 export async function loadSellerShopProductPage(input: {
     userUuid: string;
-    kind: UserShopKind;
+    kind: string;
     cursor?: string;
 }): Promise<LoadSellerShopProductPageResult> {
-    try {
-        const page = await fetchUserShopProductPage(
-            input.userUuid,
-            input.kind,
-            input.cursor,
-        );
+    const kind = readUserShopKind(input.kind);
 
-        return { ok: true, page };
-    } catch (error) {
+    if (!kind) {
         return {
             ok: false,
+            reason: "invalid_kind",
+            message: "지원하지 않는 상점 상품 목록입니다.",
+        };
+    }
+
+    try {
+        const page = await fetchUserShopProductPage(input.userUuid, kind, input.cursor);
+
+        return { ok: true, page, kind };
+    } catch (error) {
+        if (error instanceof UserShopRequestError) {
+            return {
+                ok: false,
+                reason: error.reason,
+                message: error.message,
+            };
+        }
+
+        return {
+            ok: false,
+            reason: "request_failed",
             message:
                 error instanceof Error
                     ? error.message

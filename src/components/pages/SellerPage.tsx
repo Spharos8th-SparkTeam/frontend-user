@@ -16,6 +16,7 @@ import {
     USER_SHOP_PAGE_SIZE,
     type HomeProduct,
     type UserShopKind,
+    type UserShopRequestErrorReason,
 } from "@/features/product/api/GetProductApi";
 import { loadSellerShopProductPage } from "@/features/product/api/GetSellerShopProducts";
 import { toggleProductWish, useWishedIds } from "@/features/product/model/WishList";
@@ -114,12 +115,36 @@ function appendShopList(
     };
 }
 
+function toShopListFromCards(
+    cards: HomeProduct[],
+    hasNext: boolean,
+    nextCursor: string | undefined,
+): SellerShopList {
+    return {
+        products: cards.map((card, index) => toShopProduct(card, cards.length - index)),
+        hasNext,
+        nextCursor,
+    };
+}
+
+type ShopKindUiState = {
+    loading: boolean;
+    error: string;
+    reason: UserShopRequestErrorReason | null;
+};
+
+type ShopKindState = Record<UserShopKind, ShopKindUiState>;
+
+const EMPTY_SHOP_KIND_STATE: ShopKindState = {
+    sell: { loading: false, error: "", reason: null },
+    sold: { loading: false, error: "", reason: null },
+};
+
 export function SellerPage({ profile }: SellerPageProps) {
     const [tab, setTab] = useState<SellerTab>(SELLER_TAB.LISTINGS);
     const [selling, setSelling] = useState(profile.selling);
     const [sold, setSold] = useState(profile.sold);
-    const [loadingMore, setLoadingMore] = useState(false);
-    const [loadError, setLoadError] = useState("");
+    const [kindState, setKindState] = useState<ShopKindState>(EMPTY_SHOP_KIND_STATE);
     const wishedIds = useWishedIds();
     const { member } = useMemberSession();
     const liveSellerProfile = useSellerPublicProfile(profile.seller.id);
@@ -130,53 +155,115 @@ export function SellerPage({ profile }: SellerPageProps) {
         liveSellerProfile?.name ||
         seller.name;
     const shopImageUrl = liveSellerProfile?.imageUrl || seller.imageUrl;
-    const activeList = tab === SELLER_TAB.SOLD ? sold : selling;
     const activeKind: UserShopKind = tab === SELLER_TAB.SOLD ? "sold" : "sell";
+    const activeList = activeKind === "sold" ? sold : selling;
+    const activeKindState = kindState[activeKind];
 
     function toggleWish(productId: string) {
         toggleProductWish(productId);
     }
 
-    async function loadMore() {
-        if (loadingMore || !activeList.hasNext || !activeList.nextCursor) {
+    function setShopList(kind: UserShopKind, nextList: SellerShopList) {
+        if (kind === "sold") {
+            setSold(nextList);
             return;
         }
 
-        setLoadingMore(true);
-        setLoadError("");
+        setSelling(nextList);
+    }
+
+    function patchKindState(kind: UserShopKind, patch: Partial<ShopKindUiState>) {
+        setKindState((prev) => ({
+            ...prev,
+            [kind]: {
+                ...prev[kind],
+                ...patch,
+            },
+        }));
+    }
+
+    async function loadMore(kind: UserShopKind) {
+        const currentList = kind === "sold" ? sold : selling;
+
+        if (kindState[kind].loading || !currentList.hasNext || !currentList.nextCursor) {
+            return;
+        }
+
+        patchKindState(kind, { loading: true, error: "", reason: null });
 
         try {
             const result = await loadSellerShopProductPage({
                 userUuid: seller.id,
-                kind: activeKind,
-                cursor: activeList.nextCursor,
+                kind,
+                cursor: currentList.nextCursor,
             });
 
             if (!result.ok) {
-                setLoadError(result.message);
+                patchKindState(kind, {
+                    error: result.message,
+                    reason: result.reason,
+                });
                 return;
             }
 
-            const nextList = appendShopList(
-                activeList,
-                result.page.content,
-                result.page.hasNext,
-                result.page.nextCursor,
+            setShopList(
+                kind,
+                appendShopList(
+                    currentList,
+                    result.page.content,
+                    result.page.hasNext,
+                    result.page.nextCursor,
+                ),
             );
-
-            if (activeKind === "sold") {
-                setSold(nextList);
-            } else {
-                setSelling(nextList);
-            }
         } catch (error) {
-            setLoadError(
-                error instanceof Error
-                    ? error.message
-                    : "상점 상품을 더 불러오지 못했어요.",
-            );
+            patchKindState(kind, {
+                error:
+                    error instanceof Error
+                        ? error.message
+                        : "상점 상품을 더 불러오지 못했어요.",
+                reason: "request_failed",
+            });
         } finally {
-            setLoadingMore(false);
+            patchKindState(kind, { loading: false });
+        }
+    }
+
+    // 유효하지 않은 커서면 해당 탭 목록만 첫 페이지부터 다시 읽는다.
+    async function reloadFromStart(kind: UserShopKind) {
+        patchKindState(kind, { loading: true, error: "", reason: null });
+
+        try {
+            const result = await loadSellerShopProductPage({
+                userUuid: seller.id,
+                kind,
+            });
+
+            if (!result.ok) {
+                patchKindState(kind, {
+                    error: result.message,
+                    reason: result.reason,
+                });
+                return;
+            }
+
+            setShopList(
+                kind,
+                toShopListFromCards(
+                    result.page.content,
+                    result.page.hasNext,
+                    result.page.nextCursor,
+                ),
+            );
+        } catch (error) {
+            patchKindState(kind, {
+                error:
+                    error instanceof Error
+                        ? error.message
+                        : "상점 상품을 다시 불러오지 못했어요.",
+                reason: "request_failed",
+            });
+        } finally {
+            patchKindState(kind, { loading: false });
         }
     }
 
@@ -210,7 +297,6 @@ export function SellerPage({ profile }: SellerPageProps) {
                             aria-selected={selected}
                             onClick={() => {
                                 setTab(item.value);
-                                setLoadError("");
                             }}
                             className={
                                 selected
@@ -232,7 +318,24 @@ export function SellerPage({ profile }: SellerPageProps) {
                         wishedIds={wishedIds}
                         onToggleWish={toggleWish}
                     />
-                    {loadError ? <p className="text-sm text-[#BA5847]">{loadError}</p> : null}
+                    {activeKindState.error ? (
+                        <div className="flex flex-col items-center gap-2">
+                            <p className="text-sm text-[#BA5847]">{activeKindState.error}</p>
+                            {activeKindState.reason === "invalid_cursor" ? (
+                                <Button
+                                    variant="secondary"
+                                    disabled={activeKindState.loading}
+                                    onClick={() => {
+                                        void reloadFromStart(activeKind);
+                                    }}
+                                >
+                                    {activeKindState.loading
+                                        ? "불러오는 중"
+                                        : "처음부터 다시 불러오기"}
+                                </Button>
+                            ) : null}
+                        </div>
+                    ) : null}
                     {activeList.products.length > 0 ? (
                         <p className="text-center text-xs text-[#8A8178]">
                             {activeList.products.length}개 · {USER_SHOP_PAGE_SIZE}개씩 더 보기
@@ -242,12 +345,12 @@ export function SellerPage({ profile }: SellerPageProps) {
                         <div className="flex justify-center">
                             <Button
                                 variant="secondary"
-                                disabled={loadingMore}
+                                disabled={activeKindState.loading}
                                 onClick={() => {
-                                    void loadMore();
+                                    void loadMore(activeKind);
                                 }}
                             >
-                                {loadingMore ? "불러오는 중" : "더 보기"}
+                                {activeKindState.loading ? "불러오는 중" : "더 보기"}
                             </Button>
                         </div>
                     ) : null}
