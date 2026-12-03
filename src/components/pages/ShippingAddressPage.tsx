@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/atoms/Button";
 import { Icon } from "@/components/atoms/Icon";
 import { Pagination } from "@/components/molecules/Pagination";
@@ -9,20 +10,24 @@ import { ShippingAddressCard } from "@/components/organisms/ShippingAddressCard"
 import { ShippingAddressFormDialog } from "@/components/organisms/ShippingAddressFormDialog";
 import { ShippingAddressTemplate } from "@/components/templates/ShippingAddressTemplate";
 import {
-    getShippingAddressMemberScope,
-    saveShippingAddressList,
-    useShippingAddressList,
-} from "@/features/address/api/GetShippingAddressList";
+    createShippingAddress,
+    deleteShippingAddress,
+    listShippingAddresses,
+    updateShippingAddress,
+} from "@/features/address/api/ShippingAddressApi";
+import {
+    SHIPPING_ADDRESS_AUTH_REQUIRED_MESSAGE,
+    type ShippingAddressActionResult,
+} from "@/features/address/api/ShippingAddressResult";
 import {
     SHIPPING_ADDRESS_LIMIT,
     SHIPPING_ADDRESS_PAGE_SIZE,
     createEmptyShippingAddressDraft,
-    sortShippingAddresses,
     toShippingAddressDraft,
-    withSingleDefaultAddress,
     type ShippingAddress,
     type ShippingAddressDraft,
 } from "@/features/address/model/ShippingAddress";
+import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 
 type FormState =
@@ -34,6 +39,8 @@ type Notice = {
     text: string;
     tone: "success" | "error";
 };
+
+const ADDRESSES_LOGIN_NEXT = "/mypage/addresses";
 
 function readMemberScope(member: { memberId?: string; email: string } | null): string {
     if (!member) {
@@ -47,10 +54,23 @@ function readMemberScope(member: { memberId?: string; email: string } | null): s
     return member.email.trim() || "guest";
 }
 
+function isAuthFailure(
+    result: Extract<ShippingAddressActionResult<unknown>, { ok: false }>,
+): boolean {
+    return (
+        result.reason === "expired" ||
+        result.reason === "unauthorized" ||
+        result.message === AUTH_SESSION_EXPIRED_MESSAGE ||
+        result.message === SHIPPING_ADDRESS_AUTH_REQUIRED_MESSAGE
+    );
+}
+
 export function ShippingAddressPage() {
-    const { member } = useMemberSession();
+    const router = useRouter();
+    const { member, clearDisplayMember } = useMemberSession();
     const memberScope = readMemberScope(member);
-    const addresses = useShippingAddressList();
+    const [addresses, setAddresses] = useState<ShippingAddress[]>([]);
+    const [loading, setLoading] = useState(true);
     const [page, setPage] = useState(1);
     const [formState, setFormState] = useState<FormState>(null);
     const [deleteTarget, setDeleteTarget] = useState<ShippingAddress | null>(null);
@@ -74,6 +94,97 @@ export function ShippingAddressPage() {
             setPage(pageCount);
         }
     }, [page, pageCount]);
+
+    function redirectToLogin(message: string) {
+        clearDisplayMember();
+        clearFormOverlays();
+        setDeleteTarget(null);
+        setNotice({ text: message, tone: "error" });
+        router.replace(`/login?next=${encodeURIComponent(ADDRESSES_LOGIN_NEXT)}`);
+    }
+
+    function handleActionFailure(
+        result: Extract<ShippingAddressActionResult<unknown>, { ok: false }>,
+    ): boolean {
+        if (isAuthFailure(result)) {
+            redirectToLogin(result.message);
+            return true;
+        }
+
+        setNotice({ text: result.message, tone: "error" });
+        return false;
+    }
+
+    async function reloadAddresses(options?: {
+        silent?: boolean;
+    }): Promise<ShippingAddress[] | undefined> {
+        if (!options?.silent) {
+            setLoading(true);
+        }
+
+        const result = await listShippingAddresses();
+
+        if (!result.ok) {
+            // 조용한 재조회 실패 때는 기존 목록을 유지한다.
+            if (!options?.silent) {
+                setAddresses([]);
+            }
+
+            handleActionFailure(result);
+            setLoading(false);
+            return undefined;
+        }
+
+        setAddresses(result.data.addresses);
+        setLoading(false);
+
+        return result.data.addresses;
+    }
+
+    useEffect(() => {
+        let cancelled = false;
+
+        async function load() {
+            if (!member) {
+                setAddresses([]);
+                setLoading(false);
+                setNotice({ text: "로그인이 필요합니다.", tone: "error" });
+                router.replace(`/login?next=${encodeURIComponent(ADDRESSES_LOGIN_NEXT)}`);
+                return;
+            }
+
+            setLoading(true);
+            const result = await listShippingAddresses();
+
+            if (cancelled) {
+                return;
+            }
+
+            if (!result.ok) {
+                setAddresses([]);
+                setLoading(false);
+
+                if (isAuthFailure(result)) {
+                    clearDisplayMember();
+                    setNotice({ text: result.message, tone: "error" });
+                    router.replace(`/login?next=${encodeURIComponent(ADDRESSES_LOGIN_NEXT)}`);
+                    return;
+                }
+
+                setNotice({ text: result.message, tone: "error" });
+                return;
+            }
+
+            setAddresses(result.data.addresses);
+            setLoading(false);
+        }
+
+        void load();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [member, memberScope, clearDisplayMember, router]);
 
     // 다른 탭·세션에서 회원이 바뀌면 작성 중이던 폼과 확인창을 닫는다.
     useEffect(() => {
@@ -139,18 +250,8 @@ export function ShippingAddressPage() {
         setShouldRestoreDefaultAddress(true);
     }
 
-    function commitAddresses(next: ShippingAddress[]) {
-        const sorted = sortShippingAddresses(next);
-
-        saveShippingAddressList(sorted);
-
-        return sorted;
-    }
-
     function assertFormOwner(): boolean {
-        const currentScope = getShippingAddressMemberScope();
-
-        if (formOwnerScopeRef.current && formOwnerScopeRef.current === currentScope) {
+        if (formOwnerScopeRef.current && formOwnerScopeRef.current === memberScope) {
             return true;
         }
 
@@ -164,7 +265,7 @@ export function ShippingAddressPage() {
         return false;
     }
 
-    function submitForm(draft: ShippingAddressDraft) {
+    async function submitForm(draft: ShippingAddressDraft) {
         if (submitting || !formState) {
             return;
         }
@@ -174,9 +275,7 @@ export function ShippingAddressPage() {
         }
 
         if (formState.mode === "edit") {
-            const editingId = formState.address.id;
-
-            // 기본 배송지 체크를 해제만 하면 기본이 비므로, 다른 주소를 기본으로 고르게 한다.
+            // 기본 배송지 체크를 해제만 하면 서버가 거절하므로, 다른 주소를 기본으로 고르게 한다.
             if (formState.address.defaultAddress && !draft.defaultAddress) {
                 setDefaultRequiredAlert(true);
                 return;
@@ -189,20 +288,19 @@ export function ShippingAddressPage() {
                     return;
                 }
 
-                const next = addresses.map((address) =>
-                    address.id === editingId
-                        ? {
-                              ...address,
-                              ...draft,
-                          }
-                        : address,
-                );
-                const preferredId = draft.defaultAddress
-                    ? editingId
-                    : next.find((address) => address.defaultAddress && address.id !== editingId)
-                          ?.id;
+                const result = await updateShippingAddress(formState.address.id, draft);
 
-                commitAddresses(withSingleDefaultAddress(next, preferredId));
+                if (!result.ok) {
+                    handleActionFailure(result);
+                    return;
+                }
+
+                const nextList = await reloadAddresses({ silent: true });
+
+                if (!nextList) {
+                    return;
+                }
+
                 setNotice({ text: "배송지를 수정했어요.", tone: "success" });
                 clearFormOverlays();
             } finally {
@@ -228,18 +326,24 @@ export function ShippingAddressPage() {
                 return;
             }
 
-            const created: ShippingAddress = {
-                id: crypto.randomUUID(),
+            const payload: ShippingAddressDraft = {
                 ...draft,
                 defaultAddress: draft.defaultAddress || addresses.length === 0,
             };
-            const next = [...addresses, created];
-            const preferredId = created.defaultAddress
-                ? created.id
-                : next.find((address) => address.defaultAddress)?.id;
-            const sorted = commitAddresses(withSingleDefaultAddress(next, preferredId));
+            const result = await createShippingAddress(payload);
 
-            setPage(Math.ceil(sorted.length / SHIPPING_ADDRESS_PAGE_SIZE));
+            if (!result.ok) {
+                handleActionFailure(result);
+                return;
+            }
+
+            const nextList = await reloadAddresses({ silent: true });
+
+            if (!nextList) {
+                return;
+            }
+
+            setPage(Math.ceil(nextList.length / SHIPPING_ADDRESS_PAGE_SIZE));
             setNotice({ text: "배송지를 등록했어요.", tone: "success" });
             clearFormOverlays();
         } finally {
@@ -247,12 +351,12 @@ export function ShippingAddressPage() {
         }
     }
 
-    function confirmDelete() {
+    async function confirmDelete() {
         if (!deleteTarget || submitting) {
             return;
         }
 
-        if (getShippingAddressMemberScope() !== memberScope) {
+        if (readMemberScope(member) !== memberScope) {
             setDeleteTarget(null);
             setNotice({
                 text: "회원 정보가 바뀌어 배송지를 삭제하지 못했어요. 다시 시도해 주세요.",
@@ -261,7 +365,8 @@ export function ShippingAddressPage() {
             return;
         }
 
-        if (deleteTarget.defaultAddress && addresses.length > 1) {
+        // 서버는 기본 배송지 삭제를 거절한다.
+        if (deleteTarget.defaultAddress) {
             setNotice({
                 text: "기본 배송지는 다른 주소를 기본으로 바꾼 뒤에만 삭제할 수 있어요.",
                 tone: "error",
@@ -273,12 +378,24 @@ export function ShippingAddressPage() {
         setSubmitting(true);
 
         try {
-            const next = addresses.filter((address) => address.id !== deleteTarget.id);
+            const result = await deleteShippingAddress(deleteTarget.id);
 
-            commitAddresses(withSingleDefaultAddress(next));
+            if (!result.ok) {
+                handleActionFailure(result);
+                setDeleteTarget(null);
+                return;
+            }
+
+            const nextList = await reloadAddresses({ silent: true });
+
+            if (!nextList) {
+                setDeleteTarget(null);
+                return;
+            }
+
             setNotice({
                 text:
-                    next.length === 0
+                    nextList.length === 0
                         ? "등록된 배송지가 없어요. 새 배송지를 추가해 주세요."
                         : "배송지를 삭제했어요.",
                 tone: "success",
@@ -294,7 +411,7 @@ export function ShippingAddressPage() {
             <ShippingAddressTemplate
                 description={description}
                 actions={
-                    <Button onClick={openCreateForm}>
+                    <Button onClick={openCreateForm} disabled={loading || submitting}>
                         <Icon name="plus" className="h-4 w-4" />
                         배송지 추가
                     </Button>
@@ -318,7 +435,11 @@ export function ShippingAddressPage() {
                     ) : null
                 }
             >
-                {addresses.length === 0 ? (
+                {loading ? (
+                    <p className="rounded-2xl border border-dashed border-[#E7DFD6] bg-white px-5 py-10 text-center text-sm text-[#8A8178]">
+                        배송지를 불러오는 중이에요.
+                    </p>
+                ) : addresses.length === 0 ? (
                     <p className="rounded-2xl border border-dashed border-[#E7DFD6] bg-white px-5 py-10 text-center text-sm text-[#8A8178]">
                         아직 등록된 배송지가 없어요. 배송지를 추가해 주세요.
                     </p>
@@ -349,7 +470,9 @@ export function ShippingAddressPage() {
                     blockEscape={defaultRequiredAlert}
                     submitting={submitting}
                     onClose={closeForm}
-                    onSubmit={submitForm}
+                    onSubmit={(draft) => {
+                        void submitForm(draft);
+                    }}
                 />
             ) : null}
             {deleteTarget ? (
@@ -358,7 +481,9 @@ export function ShippingAddressPage() {
                     cancelLabel="닫기"
                     confirmLabel="삭제"
                     onCancel={() => setDeleteTarget(null)}
-                    onConfirm={confirmDelete}
+                    onConfirm={() => {
+                        void confirmDelete();
+                    }}
                 />
             ) : null}
             {defaultRequiredAlert ? (
