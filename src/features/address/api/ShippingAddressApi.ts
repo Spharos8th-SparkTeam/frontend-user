@@ -170,7 +170,7 @@ function assertExpectedMember(
     if (expected === "" || expected !== authMemberId) {
         return {
             ok: false,
-            reason: "unauthorized",
+            reason: "member_mismatch",
             message: "회원 정보가 바뀌어 배송지를 저장하지 못했어요. 다시 시도해 주세요.",
         };
     }

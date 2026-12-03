@@ -65,6 +65,11 @@ function readMemberId(member: { memberId?: string } | null): string | undefined 
 function isAuthFailure(
     result: Extract<ShippingAddressActionResult<unknown>, { ok: false }>,
 ): boolean {
+    // member_mismatch는 세션이 유효해도 탭/회원 불일치이므로 로그인으로 보내지 않는다.
+    if (result.reason === "member_mismatch") {
+        return false;
+    }
+
     return (
         result.reason === "expired" ||
         result.reason === "unauthorized" ||
