@@ -138,6 +138,29 @@ async function requestAuthorized(
     });
 }
 
+async function toHttpFailure(
+    response: Response,
+    fallbackMessage: string,
+): Promise<Extract<ShippingAddressActionResult, { ok: false }>> {
+    const detail = await readUserApiErrorMessage(response);
+
+    // 로컬 검증과 요청 사이에 토큰이 만료되면 회원 서비스가 401을 낸다.
+    if (response.status === 401) {
+        await clearAuthSession();
+
+        return {
+            ok: false,
+            reason: "unauthorized",
+            message: detail ?? AUTH_SESSION_EXPIRED_MESSAGE,
+        };
+    }
+
+    return {
+        ok: false,
+        message: detail ?? fallbackMessage,
+    };
+}
+
 // GET /api/v1/users/{userId}/address
 export async function listShippingAddresses(): Promise<ShippingAddressListResult> {
     const auth = await requireAuthMember();
@@ -152,12 +175,10 @@ export async function listShippingAddresses(): Promise<ShippingAddressListResult
         const response = await requestAuthorized(addressPath(auth.memberId), auth.authorization);
 
         if (!response.ok) {
-            const detail = await readUserApiErrorMessage(response);
-
-            return {
-                ok: false,
-                message: detail ?? `배송지 목록을 불러오지 못했어요. (${response.status})`,
-            };
+            return toHttpFailure(
+                response,
+                `배송지 목록을 불러오지 못했어요. (${response.status})`,
+            );
         }
 
         const body: unknown = await response.json();
@@ -202,12 +223,10 @@ export async function createShippingAddress(
         });
 
         if (!response.ok) {
-            const detail = await readUserApiErrorMessage(response);
-
-            return {
-                ok: false,
-                message: detail ?? `배송지를 등록하지 못했어요. (${response.status})`,
-            };
+            return toHttpFailure(
+                response,
+                `배송지를 등록하지 못했어요. (${response.status})`,
+            );
         }
 
         const body: unknown = await response.json();
@@ -256,12 +275,10 @@ export async function updateShippingAddress(
         );
 
         if (!response.ok) {
-            const detail = await readUserApiErrorMessage(response);
-
-            return {
-                ok: false,
-                message: detail ?? `배송지를 수정하지 못했어요. (${response.status})`,
-            };
+            return toHttpFailure(
+                response,
+                `배송지를 수정하지 못했어요. (${response.status})`,
+            );
         }
 
         const body: unknown = await response.json();
@@ -306,12 +323,10 @@ export async function deleteShippingAddress(
         );
 
         if (!response.ok) {
-            const detail = await readUserApiErrorMessage(response);
-
-            return {
-                ok: false,
-                message: detail ?? `배송지를 삭제하지 못했어요. (${response.status})`,
-            };
+            return toHttpFailure(
+                response,
+                `배송지를 삭제하지 못했어요. (${response.status})`,
+            );
         }
 
         return { ok: true };

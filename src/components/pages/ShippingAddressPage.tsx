@@ -65,11 +65,23 @@ function isAuthFailure(
     );
 }
 
+function pageForAddressId(addresses: ShippingAddress[], addressId: string): number {
+    const index = addresses.findIndex((address) => address.id === addressId);
+
+    if (index < 0) {
+        return 1;
+    }
+
+    return Math.floor(index / SHIPPING_ADDRESS_PAGE_SIZE) + 1;
+}
+
 export function ShippingAddressPage() {
     const router = useRouter();
     const { member, clearDisplayMember } = useMemberSession();
     const memberScope = readMemberScope(member);
     const [addresses, setAddresses] = useState<ShippingAddress[]>([]);
+    const [listReady, setListReady] = useState(false);
+    const [listRefreshFailed, setListRefreshFailed] = useState(false);
     const [loading, setLoading] = useState(true);
     const [page, setPage] = useState(1);
     const [formState, setFormState] = useState<FormState>(null);
@@ -88,12 +100,20 @@ export function ShippingAddressPage() {
 
         return addresses.slice(start, start + SHIPPING_ADDRESS_PAGE_SIZE);
     }, [addresses, currentPage]);
+    const showListRetry = (!listReady || listRefreshFailed) && !loading;
 
     useEffect(() => {
         if (pageCount > 0 && page > pageCount) {
             setPage(pageCount);
         }
     }, [page, pageCount]);
+
+    function clearFormOverlays() {
+        formOwnerScopeRef.current = null;
+        setFormState(null);
+        setDefaultRequiredAlert(false);
+        setShouldRestoreDefaultAddress(false);
+    }
 
     function redirectToLogin(message: string) {
         clearDisplayMember();
@@ -128,6 +148,7 @@ export function ShippingAddressPage() {
             // 조용한 재조회 실패 때는 기존 목록을 유지한다.
             if (!options?.silent) {
                 setAddresses([]);
+                setListReady(false);
             }
 
             handleActionFailure(result);
@@ -136,6 +157,8 @@ export function ShippingAddressPage() {
         }
 
         setAddresses(result.data.addresses);
+        setListReady(true);
+        setListRefreshFailed(false);
         setLoading(false);
 
         return result.data.addresses;
@@ -147,6 +170,7 @@ export function ShippingAddressPage() {
         async function load() {
             if (!member) {
                 setAddresses([]);
+                setListReady(false);
                 setLoading(false);
                 setNotice({ text: "로그인이 필요합니다.", tone: "error" });
                 router.replace(`/login?next=${encodeURIComponent(ADDRESSES_LOGIN_NEXT)}`);
@@ -154,6 +178,7 @@ export function ShippingAddressPage() {
             }
 
             setLoading(true);
+            setListReady(false);
             const result = await listShippingAddresses();
 
             if (cancelled) {
@@ -162,6 +187,7 @@ export function ShippingAddressPage() {
 
             if (!result.ok) {
                 setAddresses([]);
+                setListReady(false);
                 setLoading(false);
 
                 if (isAuthFailure(result)) {
@@ -176,6 +202,8 @@ export function ShippingAddressPage() {
             }
 
             setAddresses(result.data.addresses);
+            setListReady(true);
+            setListRefreshFailed(false);
             setLoading(false);
         }
 
@@ -199,6 +227,8 @@ export function ShippingAddressPage() {
         setDefaultRequiredAlert(false);
         setShouldRestoreDefaultAddress(false);
         setSubmitting(false);
+        setListReady(false);
+        setListRefreshFailed(false);
         setNotice(null);
     }, [memberScope]);
 
@@ -208,14 +238,15 @@ export function ShippingAddressPage() {
         [addresses.length],
     );
 
-    function clearFormOverlays() {
-        formOwnerScopeRef.current = null;
-        setFormState(null);
-        setDefaultRequiredAlert(false);
-        setShouldRestoreDefaultAddress(false);
-    }
-
     function openCreateForm() {
+        if (!listReady) {
+            setNotice({
+                text: "배송지 목록을 불러온 뒤에 추가할 수 있어요.",
+                tone: "error",
+            });
+            return;
+        }
+
         if (addresses.length >= SHIPPING_ADDRESS_LIMIT) {
             setNotice({
                 text: `배송지는 최대 ${SHIPPING_ADDRESS_LIMIT}개까지 등록할 수 있어요.`,
@@ -231,6 +262,14 @@ export function ShippingAddressPage() {
     }
 
     function openEditForm(address: ShippingAddress) {
+        if (!listReady) {
+            setNotice({
+                text: "배송지 목록을 불러온 뒤에 수정할 수 있어요.",
+                tone: "error",
+            });
+            return;
+        }
+
         setNotice(null);
         setShouldRestoreDefaultAddress(false);
         formOwnerScopeRef.current = memberScope;
@@ -265,12 +304,38 @@ export function ShippingAddressPage() {
         return false;
     }
 
+    async function retryListLoad() {
+        const wasRefreshFailure = listRefreshFailed;
+
+        setNotice(null);
+        const nextList = await reloadAddresses();
+
+        if (!nextList) {
+            return;
+        }
+
+        setNotice({
+            text: wasRefreshFailure
+                ? "배송지 목록을 다시 불러왔어요."
+                : "배송지 목록을 불러왔어요.",
+            tone: "success",
+        });
+    }
+
     async function submitForm(draft: ShippingAddressDraft) {
         if (submitting || !formState) {
             return;
         }
 
         if (!assertFormOwner()) {
+            return;
+        }
+
+        if (!listReady) {
+            setNotice({
+                text: "배송지 목록을 불러온 뒤에 저장할 수 있어요.",
+                tone: "error",
+            });
             return;
         }
 
@@ -298,9 +363,16 @@ export function ShippingAddressPage() {
                 const nextList = await reloadAddresses({ silent: true });
 
                 if (!nextList) {
+                    setListRefreshFailed(true);
+                    setNotice({
+                        text: "배송지는 수정했어요. 목록을 다시 불러오지 못했어요.",
+                        tone: "error",
+                    });
+                    clearFormOverlays();
                     return;
                 }
 
+                setPage(pageForAddressId(nextList, result.data.address.id));
                 setNotice({ text: "배송지를 수정했어요.", tone: "success" });
                 clearFormOverlays();
             } finally {
@@ -326,6 +398,7 @@ export function ShippingAddressPage() {
                 return;
             }
 
+            // 목록을 정상 조회한 뒤에만 첫 배송지를 기본으로 둔다.
             const payload: ShippingAddressDraft = {
                 ...draft,
                 defaultAddress: draft.defaultAddress || addresses.length === 0,
@@ -337,15 +410,21 @@ export function ShippingAddressPage() {
                 return;
             }
 
+            // 중복 등록을 막기 위해 POST 성공 뒤에는 폼을 먼저 닫는다.
+            clearFormOverlays();
             const nextList = await reloadAddresses({ silent: true });
 
             if (!nextList) {
+                setListRefreshFailed(true);
+                setNotice({
+                    text: "배송지는 등록했어요. 목록을 다시 불러오지 못했어요.",
+                    tone: "error",
+                });
                 return;
             }
 
-            setPage(Math.ceil(nextList.length / SHIPPING_ADDRESS_PAGE_SIZE));
+            setPage(pageForAddressId(nextList, result.data.address.id));
             setNotice({ text: "배송지를 등록했어요.", tone: "success" });
-            clearFormOverlays();
         } finally {
             setSubmitting(false);
         }
@@ -389,6 +468,11 @@ export function ShippingAddressPage() {
             const nextList = await reloadAddresses({ silent: true });
 
             if (!nextList) {
+                setListRefreshFailed(true);
+                setNotice({
+                    text: "배송지는 삭제했어요. 목록을 다시 불러오지 못했어요.",
+                    tone: "error",
+                });
                 setDeleteTarget(null);
                 return;
             }
@@ -411,22 +495,42 @@ export function ShippingAddressPage() {
             <ShippingAddressTemplate
                 description={description}
                 actions={
-                    <Button onClick={openCreateForm} disabled={loading || submitting}>
+                    <Button
+                        onClick={openCreateForm}
+                        disabled={loading || submitting || !listReady}
+                    >
                         <Icon name="plus" className="h-4 w-4" />
                         배송지 추가
                     </Button>
                 }
                 notice={
-                    notice ? (
-                        <p
-                            className={
-                                notice.tone === "error"
-                                    ? "text-sm text-[#BA5847]"
-                                    : "text-sm text-[#2F7D4A]"
-                            }
-                        >
-                            {notice.text}
-                        </p>
+                    notice || showListRetry ? (
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                            {notice ? (
+                                <p
+                                    className={
+                                        notice.tone === "error"
+                                            ? "text-sm text-[#BA5847]"
+                                            : "text-sm text-[#2F7D4A]"
+                                    }
+                                >
+                                    {notice.text}
+                                </p>
+                            ) : (
+                                <span />
+                            )}
+                            {showListRetry ? (
+                                <Button
+                                    variant="secondary"
+                                    disabled={loading || submitting}
+                                    onClick={() => {
+                                        void retryListLoad();
+                                    }}
+                                >
+                                    목록 다시 불러오기
+                                </Button>
+                            ) : null}
+                        </div>
                     ) : null
                 }
                 footer={
@@ -438,6 +542,10 @@ export function ShippingAddressPage() {
                 {loading ? (
                     <p className="rounded-2xl border border-dashed border-[#E7DFD6] bg-white px-5 py-10 text-center text-sm text-[#8A8178]">
                         배송지를 불러오는 중이에요.
+                    </p>
+                ) : !listReady ? (
+                    <p className="rounded-2xl border border-dashed border-[#E7DFD6] bg-white px-5 py-10 text-center text-sm text-[#8A8178]">
+                        배송지 목록을 불러오지 못했어요. 다시 불러와 주세요.
                     </p>
                 ) : addresses.length === 0 ? (
                     <p className="rounded-2xl border border-dashed border-[#E7DFD6] bg-white px-5 py-10 text-center text-sm text-[#8A8178]">
