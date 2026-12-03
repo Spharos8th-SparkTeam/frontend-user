@@ -161,6 +161,23 @@ async function toHttpFailure(
     };
 }
 
+function assertExpectedMember(
+    authMemberId: string,
+    expectedMemberId: string,
+): Extract<ShippingAddressActionResult, { ok: false }> | undefined {
+    const expected = expectedMemberId.trim();
+
+    if (expected === "" || expected !== authMemberId) {
+        return {
+            ok: false,
+            reason: "unauthorized",
+            message: "회원 정보가 바뀌어 배송지를 저장하지 못했어요. 다시 시도해 주세요.",
+        };
+    }
+
+    return undefined;
+}
+
 // GET /api/v1/users/{userId}/address
 export async function listShippingAddresses(): Promise<ShippingAddressListResult> {
     const auth = await requireAuthMember();
@@ -208,11 +225,18 @@ export async function listShippingAddresses(): Promise<ShippingAddressListResult
 // POST /api/v1/users/{userId}/address
 export async function createShippingAddress(
     draft: ShippingAddressDraft,
+    expectedMemberId: string,
 ): Promise<ShippingAddressItemResult> {
     const auth = await requireAuthMember();
 
     if (!auth.ok) {
         return auth;
+    }
+
+    const memberMismatch = assertExpectedMember(auth.memberId, expectedMemberId);
+
+    if (memberMismatch) {
+        return memberMismatch;
     }
 
     try {
@@ -250,11 +274,18 @@ export async function createShippingAddress(
 export async function updateShippingAddress(
     addressId: string,
     draft: ShippingAddressDraft,
+    expectedMemberId: string,
 ): Promise<ShippingAddressItemResult> {
     const auth = await requireAuthMember();
 
     if (!auth.ok) {
         return auth;
+    }
+
+    const memberMismatch = assertExpectedMember(auth.memberId, expectedMemberId);
+
+    if (memberMismatch) {
+        return memberMismatch;
     }
 
     const trimmedId = addressId.trim();
@@ -301,11 +332,18 @@ export async function updateShippingAddress(
 // DELETE /api/v1/users/{userId}/address/{addressId}
 export async function deleteShippingAddress(
     addressId: string,
+    expectedMemberId: string,
 ): Promise<ShippingAddressActionResult> {
     const auth = await requireAuthMember();
 
     if (!auth.ok) {
         return auth;
+    }
+
+    const memberMismatch = assertExpectedMember(auth.memberId, expectedMemberId);
+
+    if (memberMismatch) {
+        return memberMismatch;
     }
 
     const trimmedId = addressId.trim();
