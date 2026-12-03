@@ -18,6 +18,15 @@ const AUTH_COOKIE_OPTIONS = {
     maxAge: 60 * 60 * 24,
 };
 
+// 운영에서는 끄고, 로컬·미리보기만 ALLOW_DEMO_AUTH=true 로 명시적으로 연다.
+function isDemoAuthEnabled(): boolean {
+    if (process.env.NODE_ENV === "production") {
+        return false;
+    }
+
+    return process.env.ALLOW_DEMO_AUTH === "true";
+}
+
 function isUuid(value: string): boolean {
     return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
         value,
@@ -107,8 +116,12 @@ export async function setAuthSession(authorization: string, memberId: string): P
     jar.delete("respark-member-id");
 }
 
-// 소셜 목업 로그인용. 실 JWT 없이 데모 회원으로만 프로필 수정을 허용한다.
+// 소셜 목업 로그인용. 데모 모드에서만 실 JWT 없이 데모 회원 프로필 쓰기를 연다.
 export async function setDemoMemberSession(memberId: string): Promise<void> {
+    if (!isDemoAuthEnabled()) {
+        throw new Error("데모 로그인은 로컬 데모 모드에서만 사용할 수 있습니다.");
+    }
+
     const trimmedMemberId = memberId.trim();
 
     if (trimmedMemberId !== TEST_ACCOUNT.memberId) {
@@ -179,12 +192,16 @@ export async function readVerifiedAuthMemberId(): Promise<string | undefined> {
     return session.ok ? session.memberId : undefined;
 }
 
-// 프로필 쓰기용. JWT 회원을 우선하고, 없으면 소셜 목업 데모 세션만 허용한다.
+// 프로필 쓰기용. JWT 회원을 우선하고, 데모 모드일 때만 소셜 목업 세션을 허용한다.
 export async function readAuthorizedMemberId(): Promise<string | undefined> {
     const verifiedMemberId = await readVerifiedAuthMemberId();
 
     if (verifiedMemberId) {
         return verifiedMemberId;
+    }
+
+    if (!isDemoAuthEnabled()) {
+        return undefined;
     }
 
     const jar = await cookies();
