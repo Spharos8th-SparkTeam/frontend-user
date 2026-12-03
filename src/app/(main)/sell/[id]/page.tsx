@@ -22,7 +22,7 @@ export default function Page({ params }: ProductEditRouteProps) {
 
 async function ProductEditRoute({ params }: ProductEditRouteProps) {
     const { id } = await params;
-    const detail = getProductDetail(id);
+    const detail = await getProductDetail(id);
 
     if (!detail) {
         notFound();

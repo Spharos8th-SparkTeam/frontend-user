@@ -10,11 +10,18 @@ type ProductRouteProps = {
 
 export async function generateMetadata({ params }: ProductRouteProps): Promise<Metadata> {
     const { id } = await params;
-    const detail = getProductDetail(id);
 
-    return {
-        title: detail ? `${detail.product.title} · ReSpark` : "상품 상세 · ReSpark",
-    };
+    try {
+        const detail = await getProductDetail(id);
+
+        return {
+            title: detail ? `${detail.product.title} · ReSpark` : "상품 상세 · ReSpark",
+        };
+    } catch {
+        return {
+            title: "상품 상세 · ReSpark",
+        };
+    }
 }
 
 export default function Page({ params }: ProductRouteProps) {
@@ -27,7 +34,7 @@ export default function Page({ params }: ProductRouteProps) {
 
 async function ProductRoute({ params }: ProductRouteProps) {
     const { id } = await params;
-    const detail = getProductDetail(id);
+    const detail = await getProductDetail(id);
 
     if (!detail) {
         notFound();
