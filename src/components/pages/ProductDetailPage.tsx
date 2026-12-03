@@ -64,6 +64,7 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
     const [reported, setReported] = useState(false);
     const [loginOpen, setLoginOpen] = useState(false);
     const [deleteOpen, setDeleteOpen] = useState(false);
+    const [reserveChatOpen, setReserveChatOpen] = useState(false);
     const [actionMessage, setActionMessage] = useState("");
     const { product, seller } = detail;
     const wished = wishedIds.has(product.id);
@@ -83,6 +84,21 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
         }
 
         action();
+    }
+
+    function openProductChat() {
+        const room = openOrCreateProductChatRoom({
+            productId: product.id,
+            productTitle: product.title,
+            productImageUrl: product.imageUrl,
+            productPrice: product.price,
+            productStatus: STATUS_LABEL[product.saleStatus],
+            sellerId: seller.id,
+            sellerName: sellerDisplayName,
+            sellerHandle: seller.handle,
+        });
+
+        return room;
     }
 
     return (
@@ -173,16 +189,7 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                                 variant="secondary"
                                 onClick={() =>
                                     requireMember(() => {
-                                        const room = openOrCreateProductChatRoom({
-                                            productId: product.id,
-                                            productTitle: product.title,
-                                            productImageUrl: product.imageUrl,
-                                            productPrice: product.price,
-                                            productStatus: STATUS_LABEL[product.saleStatus],
-                                            sellerId: seller.id,
-                                            sellerName: seller.name,
-                                            sellerHandle: seller.handle,
-                                        });
+                                        const room = openProductChat();
 
                                         setActionMessage("해당 상품 채팅방으로 이동합니다.");
                                         router.push(getChatHref(room.id));
@@ -195,16 +202,13 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                                 <Button
                                     onClick={() =>
                                         requireMember(() => {
-                                            const room = openOrCreateProductChatRoom({
-                                                productId: product.id,
-                                                productTitle: product.title,
-                                                productImageUrl: product.imageUrl,
-                                                productPrice: product.price,
-                                                productStatus: STATUS_LABEL[product.saleStatus],
-                                                sellerId: seller.id,
-                                                sellerName: seller.name,
-                                                sellerHandle: seller.handle,
-                                            });
+                                            // 예약중이면 구매신청 대신 먼저 메시지 안내 모달을 연다.
+                                            if (reserved) {
+                                                setReserveChatOpen(true);
+                                                return;
+                                            }
+
+                                            const room = openProductChat();
 
                                             sendPurchaseRequestMessage(room.id, {
                                                 productId: product.id,
@@ -275,6 +279,22 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                         router.push(
                             member?.memberId ? `/sellers/${member.memberId}` : "/mypage",
                         );
+                    }}
+                />
+            ) : null}
+            {reserveChatOpen ? (
+                <ConfirmDialog
+                    message="판매자에게 먼저 메시지를 남겨 주세요."
+                    cancelLabel="취소"
+                    confirmLabel="확인"
+                    onCancel={() => setReserveChatOpen(false)}
+                    onConfirm={() => {
+                        setReserveChatOpen(false);
+
+                        const room = openProductChat();
+
+                        setActionMessage("해당 상품 채팅방으로 이동합니다.");
+                        router.push(getChatHref(room.id));
                     }}
                 />
             ) : null}
