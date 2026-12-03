@@ -40,5 +40,6 @@ async function SellerRoute({ params }: SellerRouteProps) {
         notFound();
     }
 
-    return <SellerPage profile={profile} />;
+    // 판매자가 바뀌면 상점 목록·탭 상태를 처음부터 다시 연다.
+    return <SellerPage key={profile.seller.id} profile={profile} />;
 }

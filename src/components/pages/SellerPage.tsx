@@ -2,12 +2,22 @@
 
 import { useState } from "react";
 import { Avatar } from "@/components/atoms/Avatar";
+import { Button } from "@/components/atoms/Button";
 import { type SaleBadgeStatus } from "@/components/atoms/Badge";
 import { Heading } from "@/components/atoms/Heading";
 import { Text } from "@/components/atoms/Text";
 import { ProductCard } from "@/components/organisms/ProductCard";
-import type { SellerProfile } from "@/features/product/api/GetProductDetail";
+import type {
+    SellerProfile,
+    SellerShopList,
+} from "@/features/product/api/GetProductDetail";
 import { getVisibleLikeCount } from "@/features/product/api/GetHomeProductList";
+import {
+    USER_SHOP_PAGE_SIZE,
+    type HomeProduct,
+    type UserShopKind,
+} from "@/features/product/api/GetProductApi";
+import { loadSellerShopProductPage } from "@/features/product/api/GetSellerShopProducts";
 import { toggleProductWish, useWishedIds } from "@/features/product/model/WishList";
 import {
     SALE_STATUS,
@@ -63,23 +73,111 @@ function averageRating(reviews: ProductReview[]): string {
     return (total / reviews.length).toFixed(1);
 }
 
+function toShopProduct(card: HomeProduct, postedOrder: number): Product {
+    return {
+        id: card.id,
+        title: card.title,
+        imageUrl: card.imageUrl,
+        category: card.category,
+        country: "",
+        price: card.price,
+        condition: "",
+        saleStatus: card.saleStatus,
+        description: "",
+        likes: card.likes,
+        postedOrder,
+    };
+}
+
+function appendShopList(
+    current: SellerShopList,
+    cards: HomeProduct[],
+    hasNext: boolean,
+    nextCursor: string | undefined,
+): SellerShopList {
+    const seen = new Set(current.products.map((product) => product.id));
+    const nextProducts = [...current.products];
+
+    for (const card of cards) {
+        if (seen.has(card.id)) {
+            continue;
+        }
+
+        seen.add(card.id);
+        nextProducts.push(toShopProduct(card, nextProducts.length + 1));
+    }
+
+    return {
+        products: nextProducts,
+        hasNext,
+        nextCursor,
+    };
+}
+
 export function SellerPage({ profile }: SellerPageProps) {
     const [tab, setTab] = useState<SellerTab>(SELLER_TAB.LISTINGS);
+    const [selling, setSelling] = useState(profile.selling);
+    const [sold, setSold] = useState(profile.sold);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const [loadError, setLoadError] = useState("");
     const wishedIds = useWishedIds();
     const { member } = useMemberSession();
     const liveSellerProfile = useSellerPublicProfile(profile.seller.id);
-    const { seller, products, reviews } = profile;
+    const { seller, reviews } = profile;
     // 서버 seller.imageUrl을 쓰고, 내 상점이면 로그인 닉네임을 우선한다.
     const shopName =
         (isMemberSeller(seller.id, member?.memberId) && member?.name) ||
         liveSellerProfile?.name ||
         seller.name;
     const shopImageUrl = liveSellerProfile?.imageUrl || seller.imageUrl;
-    const listings = products.filter((product) => product.saleStatus !== SALE_STATUS.SOLD);
-    const soldProducts = products.filter((product) => product.saleStatus === SALE_STATUS.SOLD);
+    const activeList = tab === SELLER_TAB.SOLD ? sold : selling;
+    const activeKind: UserShopKind = tab === SELLER_TAB.SOLD ? "sold" : "sell";
 
     function toggleWish(productId: string) {
         toggleProductWish(productId);
+    }
+
+    async function loadMore() {
+        if (loadingMore || !activeList.hasNext || !activeList.nextCursor) {
+            return;
+        }
+
+        setLoadingMore(true);
+        setLoadError("");
+
+        try {
+            const result = await loadSellerShopProductPage({
+                userUuid: seller.id,
+                kind: activeKind,
+                cursor: activeList.nextCursor,
+            });
+
+            if (!result.ok) {
+                setLoadError(result.message);
+                return;
+            }
+
+            const nextList = appendShopList(
+                activeList,
+                result.page.content,
+                result.page.hasNext,
+                result.page.nextCursor,
+            );
+
+            if (activeKind === "sold") {
+                setSold(nextList);
+            } else {
+                setSelling(nextList);
+            }
+        } catch (error) {
+            setLoadError(
+                error instanceof Error
+                    ? error.message
+                    : "상점 상품을 더 불러오지 못했어요.",
+            );
+        } finally {
+            setLoadingMore(false);
+        }
     }
 
     return (
@@ -110,7 +208,10 @@ export function SellerPage({ profile }: SellerPageProps) {
                             type="button"
                             role="tab"
                             aria-selected={selected}
-                            onClick={() => setTab(item.value)}
+                            onClick={() => {
+                                setTab(item.value);
+                                setLoadError("");
+                            }}
                             className={
                                 selected
                                     ? "text-sm font-semibold text-[#BA5847]"
@@ -125,11 +226,32 @@ export function SellerPage({ profile }: SellerPageProps) {
             {tab === SELLER_TAB.REVIEWS ? (
                 <ReviewList reviews={reviews} />
             ) : (
-                <ProductGrid
-                    products={tab === SELLER_TAB.SOLD ? soldProducts : listings}
-                    wishedIds={wishedIds}
-                    onToggleWish={toggleWish}
-                />
+                <div className="flex flex-col gap-4">
+                    <ProductGrid
+                        products={activeList.products}
+                        wishedIds={wishedIds}
+                        onToggleWish={toggleWish}
+                    />
+                    {loadError ? <p className="text-sm text-[#BA5847]">{loadError}</p> : null}
+                    {activeList.products.length > 0 ? (
+                        <p className="text-center text-xs text-[#8A8178]">
+                            {activeList.products.length}개 · {USER_SHOP_PAGE_SIZE}개씩 더 보기
+                        </p>
+                    ) : null}
+                    {activeList.hasNext ? (
+                        <div className="flex justify-center">
+                            <Button
+                                variant="secondary"
+                                disabled={loadingMore}
+                                onClick={() => {
+                                    void loadMore();
+                                }}
+                            >
+                                {loadingMore ? "불러오는 중" : "더 보기"}
+                            </Button>
+                        </div>
+                    ) : null}
+                </div>
             )}
         </section>
     );
