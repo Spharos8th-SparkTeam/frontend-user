@@ -72,46 +72,63 @@ export function ProfileEditPage() {
         setLoadingProfile(true);
         setError("");
 
-        void getMemberProfile(expectedMemberId).then((result) => {
-            if (cancelled || requestId !== loadRequestIdRef.current) {
-                return;
-            }
+        void getMemberProfile(expectedMemberId)
+            .then((result) => {
+                if (cancelled || requestId !== loadRequestIdRef.current) {
+                    return;
+                }
 
-            // 응답 전에 화면 회원이 바뀌었으면 이 결과를 버린다.
-            if (memberIdRef.current !== expectedMemberId) {
-                return;
-            }
+                // 응답 전에 화면 회원이 바뀌었으면 이 결과를 버린다.
+                if (memberIdRef.current !== expectedMemberId) {
+                    return;
+                }
 
-            if (!result.ok) {
-                setError(result.message);
+                if (!result.ok) {
+                    setError(result.message);
+                    setLoadingProfile(false);
+                    return;
+                }
+
+                const { profile } = result;
+                const serverImage = toDisplayProfileImageUrl(profile.profileImageKey);
+
+                setEmail(profile.email);
+                setNickname(profile.nickname);
+                currentNicknameRef.current = profile.nickname;
+                setCheckedNickname(undefined);
+                setNicknameStatus(undefined);
+
+                // 조회 성공만으로 localStorage 세션을 덮어쓰지 않는다. 폼 값만 맞춘다.
+                if (!imageTouchedRef.current) {
+                    setImageUrl(
+                        isPersistableImageUrl(serverImage)
+                            ? serverImage
+                            : isPersistableImageUrl(sellerProfile?.imageUrl)
+                              ? sellerProfile?.imageUrl
+                              : isPersistableImageUrl(member.imageUrl)
+                                ? member.imageUrl
+                                : undefined,
+                    );
+                }
+
                 setLoadingProfile(false);
-                return;
-            }
+            })
+            .catch((loadError: unknown) => {
+                if (cancelled || requestId !== loadRequestIdRef.current) {
+                    return;
+                }
 
-            const { profile } = result;
-            const serverImage = toDisplayProfileImageUrl(profile.profileImageKey);
+                if (memberIdRef.current !== expectedMemberId) {
+                    return;
+                }
 
-            setEmail(profile.email);
-            setNickname(profile.nickname);
-            currentNicknameRef.current = profile.nickname;
-            setCheckedNickname(undefined);
-            setNicknameStatus(undefined);
-
-            // 조회 성공만으로 localStorage 세션을 덮어쓰지 않는다. 폼 값만 맞춘다.
-            if (!imageTouchedRef.current) {
-                setImageUrl(
-                    isPersistableImageUrl(serverImage)
-                        ? serverImage
-                        : isPersistableImageUrl(sellerProfile?.imageUrl)
-                          ? sellerProfile?.imageUrl
-                          : isPersistableImageUrl(member.imageUrl)
-                            ? member.imageUrl
-                            : undefined,
+                setError(
+                    loadError instanceof Error
+                        ? loadError.message
+                        : "회원 정보를 불러오지 못했어요.",
                 );
-            }
-
-            setLoadingProfile(false);
-        });
+                setLoadingProfile(false);
+            });
 
         return () => {
             cancelled = true;
@@ -205,10 +222,13 @@ export function ProfileEditPage() {
         try {
             const nicknameChanged =
                 normalizeNickname(nickname) !== normalizeNickname(currentNicknameRef.current);
-            const nextImageUrl = isPersistableImageUrl(imageUrl) ? imageUrl : undefined;
+            const imageTouched = imageTouchedRef.current;
+            const selectedImageUrl = isPersistableImageUrl(imageUrl) ? imageUrl : undefined;
             const result = await updateMemberProfile({
                 nickname,
-                imageUrl: nextImageUrl,
+                imageTouched,
+                // 사진을 바꾼 요청에만 URL을 넘겨 다른 탭의 최신 사진을 덮지 않는다.
+                imageUrl: imageTouched ? selectedImageUrl : undefined,
                 currentNickname: currentNicknameRef.current,
                 nicknameChecked:
                     !nicknameChanged || checkedNickname === normalizeNickname(nickname),
@@ -225,15 +245,16 @@ export function ProfileEditPage() {
                 return;
             }
 
-            // 닉네임만 저장할 때는 사진을 건드리지 않는다. data URL은 상점 프로필에 둔다.
+            // 상점 저장에는 새로 고른 data URL을 우선 넘긴다. API에 못 보낸 경우에도 반영한다.
+            const sellerImageUrl = imageTouched
+                ? selectedImageUrl ?? result.imageUrl
+                : undefined;
+
             await saveSellerPublicProfile({
+                expectedMemberId,
                 name: result.nickname,
-                imageUrl: result.imageUrl,
-                imageMode: imageTouchedRef.current
-                    ? result.imageUrl
-                        ? "set"
-                        : "clear"
-                    : "omit",
+                imageUrl: sellerImageUrl,
+                imageMode: imageTouched ? (sellerImageUrl ? "set" : "clear") : "omit",
             });
 
             if (memberIdRef.current !== expectedMemberId) {
@@ -242,14 +263,17 @@ export function ProfileEditPage() {
             }
 
             currentNicknameRef.current = result.nickname;
-            const photoSavedLocallyOnly = Boolean(nextImageUrl) && !result.remoteImageSaved;
+            const photoSavedLocallyOnly = imageTouched && Boolean(selectedImageUrl) && !result.remoteImageSaved;
+            const displayImageUrl = imageTouched
+                ? sellerImageUrl
+                : result.imageUrl ?? selectedImageUrl;
 
             imageTouchedRef.current = false;
             loginWithProfile({
                 email: result.email || currentMember.email,
                 name: result.nickname,
                 memberId: expectedMemberId,
-                imageUrl: result.imageUrl,
+                imageUrl: displayImageUrl,
             });
             setSuccess(
                 photoSavedLocallyOnly

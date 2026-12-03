@@ -66,13 +66,17 @@ export async function updateMemberProfile(
         } = {
             nickname,
         };
-        const profileImageKey = toProfileImageKey(input.imageUrl);
-        const localImageUrl = input.imageUrl?.trim() || undefined;
-        const wantsImage = Boolean(localImageUrl);
+        const localImageUrl = input.imageTouched
+            ? input.imageUrl?.trim() || undefined
+            : undefined;
+        const wantsImage = input.imageTouched && Boolean(localImageUrl);
+        const profileImageKey = input.imageTouched
+            ? toProfileImageKey(localImageUrl)
+            : undefined;
         const remoteImageSaved = Boolean(profileImageKey);
 
-        // 255자를 넘는 data URL은 회원 API에 넣을 수 없다. 닉네임만 보내고 사진은 상점 프로필에 둔다.
-        if (profileImageKey !== undefined) {
+        // 사진을 바꾼 요청만 profileImageKey를 보낸다. 255자를 넘으면 생략하고 상점 프로필에 둔다.
+        if (input.imageTouched && profileImageKey !== undefined) {
             body.profileImageKey = profileImageKey;
         }
 
@@ -128,14 +132,20 @@ export async function updateMemberProfile(
         }
 
         const apiImageUrl = toDisplayProfileImageUrl(profile.profileImageKey);
+        // 새 사진을 API에 못 보냈으면 응답의 기존 URL보다 사용자가 고른 값을 쓴다.
+        const imageUrl =
+            input.imageTouched && wantsImage && !remoteImageSaved
+                ? localImageUrl
+                : input.imageTouched && !wantsImage
+                  ? undefined
+                  : (apiImageUrl ?? localImageUrl);
 
         return {
             ok: true,
             nickname: profile.nickname,
             email: profile.email,
             memberId: profile.userId,
-            // API에 못 보낸 data URL은 로컬·상점 프로필 표시용으로 유지한다.
-            imageUrl: apiImageUrl ?? localImageUrl,
+            imageUrl,
             remoteImageSaved: remoteImageSaved && wantsImage,
         };
     } catch (error) {

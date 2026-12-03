@@ -11,7 +11,9 @@ export type GetMemberProfileResult =
 
 export type MemberProfileUpdateInput = {
     nickname: string;
+    // 사진을 바꾼 요청에만 넣는다. 없으면 PATCH에서 profileImageKey를 생략한다.
     imageUrl?: string;
+    imageTouched: boolean;
     currentNickname: string;
     nicknameChecked: boolean;
     expectedMemberId: string;

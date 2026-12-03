@@ -224,6 +224,7 @@ async function migrateLegacyProfilePhotos(memberId: string | undefined) {
 
     if (imageUrl || ownedLegacyName) {
         await saveSellerPublicProfile({
+            expectedMemberId: memberId,
             name,
             imageUrl,
             imageMode: imageUrl ? "set" : "omit",

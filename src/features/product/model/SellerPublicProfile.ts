@@ -63,6 +63,7 @@ export async function loadSellerPublicProfile(
 }
 
 export async function saveSellerPublicProfile(input: {
+    expectedMemberId: string;
     name?: string;
     imageUrl?: string;
     imageMode: SellerImageMode;
