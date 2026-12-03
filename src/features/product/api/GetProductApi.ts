@@ -66,15 +66,43 @@ function readProductApiUrl(): string {
 }
 
 async function getProductApi(path: string): Promise<unknown> {
-    let response: Response;
+    const response = await requestProductApi(path);
 
+    if (!response.ok) {
+        const detail = await readErrorMessage(response);
+
+        throw new Error(detail ?? `상품 서비스 응답 ${response.status}. ${path}`);
+    }
+
+    return response.json() as Promise<unknown>;
+}
+
+async function requestProductApi(path: string): Promise<Response> {
     try {
-        response = await fetch(`${readProductApiUrl()}${path}`, {
+        return await fetch(`${readProductApiUrl()}${path}`, {
             signal: AbortSignal.timeout(PRODUCT_API_TIMEOUT_MS),
             cache: "no-store",
         });
     } catch {
         throw new Error(`상품 서비스에 연결하지 못했습니다. ${path}`);
+    }
+}
+
+// GET /api/v1/products/{productUuid}. 없거나 삭제된 상품은 undefined.
+export async function fetchProductDetailBody(
+    productUuid: string,
+): Promise<unknown | undefined> {
+    const trimmed = productUuid.trim();
+
+    if (trimmed === "") {
+        return undefined;
+    }
+
+    const path = `/api/v1/products/${encodeURIComponent(trimmed)}`;
+    const response = await requestProductApi(path);
+
+    if (response.status === 404) {
+        return undefined;
     }
 
     if (!response.ok) {
@@ -84,6 +112,22 @@ async function getProductApi(path: string): Promise<unknown> {
     }
 
     return response.json() as Promise<unknown>;
+}
+
+export function resolveProductMediaUrl(fileName: string): string {
+    return resolveProductImageUrl(fileName);
+}
+
+export function readProductSaleStatus(status: unknown): SaleStatus | undefined {
+    return SALE_STATUS_BY_API[status as keyof typeof SALE_STATUS_BY_API];
+}
+
+export function readProductNumber(value: unknown): number | undefined {
+    return readNumber(value);
+}
+
+export function isProductApiRecord(value: unknown): value is Record<string, unknown> {
+    return isRecord(value);
 }
 
 function buildProductListQuery(query: ProductListQuery): string {
@@ -255,15 +299,27 @@ function toHomeProduct(value: unknown): HomeProduct {
     };
 }
 
-// 시드 썸네일이 상대 경로만 오면 Next/Image가 public에서 404를 내므로 절대 URL만 쓴다.
+// 절대 URL은 그대로 쓰고, 상대 경로(/products/...)는 PRODUCT_MEDIA_BASE_URL과 합친다.
 function resolveProductImageUrl(thumbnailFileName: string): string {
     const value = thumbnailFileName.trim();
+
+    if (value === "") {
+        return "";
+    }
 
     if (value.startsWith("http://") || value.startsWith("https://")) {
         return value;
     }
 
-    return "";
+    const base = process.env.PRODUCT_MEDIA_BASE_URL?.trim().replace(/\/$/, "");
+
+    if (!base) {
+        return "";
+    }
+
+    const path = value.startsWith("/") ? value : `/${value}`;
+
+    return `${base}${path}`;
 }
 
 function readHomeProducts(value: unknown): HomeProduct[] {

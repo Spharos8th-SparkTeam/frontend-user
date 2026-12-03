@@ -1,4 +1,11 @@
-import { getViewCount } from "@/features/product/api/GetHomeProductList";
+import { cache } from "react";
+import {
+    fetchProductDetailBody,
+    isProductApiRecord,
+    readProductNumber,
+    readProductSaleStatus,
+    resolveProductMediaUrl,
+} from "@/features/product/api/GetProductApi";
 import {
     applySellerPublicProfile,
     readSellerPublicProfile,
@@ -81,41 +88,6 @@ function resolveProductOwnerId(product: Product): string {
     return resolveSellerId(pickSeller(product.id).id);
 }
 
-function resolveSeller(product: Product): Seller {
-    const ownerId = resolveProductOwnerId(product);
-    const seller = findSeller(ownerId);
-    const resolved = seller ?? createFallbackSeller(ownerId);
-
-    // 판매자 공개 프로필(사진 등)을 seller.imageUrl에 합친다.
-    return applySellerPublicProfile(resolved);
-}
-
-function getPostedLabel(product: Product, extra: ProductExtra | undefined): string {
-    if (extra?.postedLabel) {
-        return extra.postedLabel;
-    }
-
-    const newest = PRODUCT_MOCK_LIST.reduce(
-        (maxOrder, item) => Math.max(maxOrder, item.postedOrder),
-        0,
-    );
-    const age = newest - product.postedOrder;
-
-    if (age <= 0) {
-        return "방금 전";
-    }
-
-    if (age < 6) {
-        return `${age}시간 전`;
-    }
-
-    if (age < 12) {
-        return "어제";
-    }
-
-    return `${age}일 전`;
-}
-
 function getSellerReviews(sellerId: string): ProductReview[] {
     const resolvedId = resolveSellerId(sellerId);
 
@@ -124,29 +96,170 @@ function getSellerReviews(sellerId: string): ProductReview[] {
     );
 }
 
-export function getProductDetail(productId: string): ProductDetail | undefined {
-    const product = PRODUCT_MOCK_LIST.find((item) => item.id === productId);
-
-    if (!product) {
-        return undefined;
+function formatPostedLabel(createdAt: string | undefined): string {
+    if (!createdAt) {
+        return "";
     }
 
-    const extra = extraByProductId.get(product.id);
-    const seller = resolveSeller(product);
-    const reviews = getSellerReviews(seller.id);
+    const created = new Date(createdAt);
+
+    if (Number.isNaN(created.getTime())) {
+        return "";
+    }
+
+    const diffMs = Date.now() - created.getTime();
+    const hours = Math.floor(diffMs / (1000 * 60 * 60));
+
+    if (hours < 1) {
+        return "방금 전";
+    }
+
+    if (hours < 24) {
+        return `${hours}시간 전`;
+    }
+
+    const days = Math.floor(hours / 24);
+
+    if (days === 1) {
+        return "어제";
+    }
+
+    if (days < 30) {
+        return `${days}일 전`;
+    }
+
+    return created.toLocaleDateString("ko-KR");
+}
+
+function isImageMediaFileName(fileName: string): boolean {
+    return /\.(jpe?g|png|gif|webp|avif)$/i.test(fileName.trim());
+}
+
+function readMediaImages(value: unknown): string[] {
+    if (!Array.isArray(value)) {
+        return [];
+    }
+
+    const sorted = [...value].sort((left, right) => {
+        const leftOrder =
+            isProductApiRecord(left) && typeof left.sortOrder === "number" ? left.sortOrder : 0;
+        const rightOrder =
+            isProductApiRecord(right) && typeof right.sortOrder === "number"
+                ? right.sortOrder
+                : 0;
+
+        return leftOrder - rightOrder;
+    });
+    const images: string[] = [];
+
+    for (const item of sorted) {
+        if (!isProductApiRecord(item) || typeof item.fileName !== "string") {
+            continue;
+        }
+
+        const fileName = item.fileName.trim();
+
+        if (!isImageMediaFileName(fileName)) {
+            continue;
+        }
+
+        const url = resolveProductMediaUrl(fileName);
+
+        if (url) {
+            images.push(url);
+        }
+    }
+
+    return images;
+}
+
+function resolveDetailSeller(sellerUuid: string): Seller {
+    const resolvedId = resolveSellerId(sellerUuid);
+    const seller = findSeller(resolvedId) ?? createFallbackSeller(resolvedId);
+
+    return applySellerPublicProfile({ ...seller, id: resolvedId });
+}
+
+// 응답 형식 오류는 throw. 호출부는 404(undefined)와 구분한다.
+function toProductDetail(value: unknown): ProductDetail {
+    if (!isProductApiRecord(value)) {
+        throw new Error("상품 상세 응답 형식이 다릅니다.");
+    }
+
+    const saleStatus = readProductSaleStatus(value.status);
+    const price = readProductNumber(value.price);
+    const likes = readProductNumber(value.wishCount) ?? 0;
+    const viewCount = readProductNumber(value.viewCount) ?? 0;
+    const productUuid =
+        typeof value.productUuid === "string" && value.productUuid.trim() !== ""
+            ? value.productUuid.trim()
+            : undefined;
+    const title =
+        typeof value.title === "string" && value.title.trim() !== ""
+            ? value.title.trim()
+            : undefined;
+    const sellerUuid =
+        typeof value.sellerUuid === "string" && value.sellerUuid.trim() !== ""
+            ? value.sellerUuid.trim()
+            : undefined;
+
+    if (!productUuid || !title || !saleStatus || price === undefined || !sellerUuid) {
+        throw new Error("상품 상세 응답 형식이 다릅니다.");
+    }
+
+    const topCategoryName =
+        typeof value.topCategoryName === "string" ? value.topCategoryName.trim() : "";
+    const subCategoryName =
+        typeof value.subCategoryName === "string" ? value.subCategoryName.trim() : "";
+    const description = typeof value.description === "string" ? value.description : "";
+    const createdAt = typeof value.createdAt === "string" ? value.createdAt : undefined;
+    const images = readMediaImages(value.medias);
+    const seller = resolveDetailSeller(sellerUuid);
+    const product: Product = {
+        id: productUuid,
+        title,
+        imageUrl: images[0] ?? "",
+        category: topCategoryName || "기타",
+        country: subCategoryName,
+        price,
+        condition: "",
+        saleStatus,
+        description,
+        likes,
+        postedOrder: createdAt ? new Date(createdAt).getTime() : 0,
+    };
 
     return {
         product,
         seller,
-        reviews,
-        reviewCount: reviews.length,
-        shippingFee: extra?.shippingFee ?? 3,
-        location: extra?.location ?? `${seller.city} · 택배`,
-        postedLabel: getPostedLabel(product, extra),
-        viewCount: getViewCount(product.id),
-        images: product.imageUrl ? [product.imageUrl] : [],
+        // 후기 API 연동 전. 목업 후기를 실 sellerUuid에 섞지 않는다.
+        reviews: [],
+        reviewCount: 0,
+        // 상세 API에 배송비 필드가 없어 화면 기본값만 둔다.
+        shippingFee: 0,
+        location: subCategoryName
+            ? `${subCategoryName} · 택배`
+            : seller.city
+              ? `${seller.city} · 택배`
+              : "택배",
+        postedLabel: formatPostedLabel(createdAt),
+        viewCount,
+        images,
     };
 }
+
+// GET /api/v1/products/{productUuid}. 404만 undefined. 같은 요청 내 metadata·본문이 한 번만 호출한다.
+export const getProductDetail = cache(
+    async (productId: string): Promise<ProductDetail | undefined> => {
+        const body = await fetchProductDetailBody(productId);
+
+        if (body === undefined) {
+            return undefined;
+        }
+
+        return toProductDetail(body);
+    },
+);
 
 export function getSellerProfile(sellerId: string): SellerProfile | undefined {
     const resolvedId = resolveSellerId(sellerId);
