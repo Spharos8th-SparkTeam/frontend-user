@@ -3,7 +3,7 @@ import { Button } from "@/components/atoms/Button";
 
 type ConfirmDialogProps = {
     message: string;
-    cancelLabel: string;
+    cancelLabel?: string;
     confirmLabel: string;
     onCancel: () => void;
     onConfirm: () => void;
@@ -49,7 +49,9 @@ export function ConfirmDialog({
             }
 
             if (event.key === "Escape") {
+                // 아래에 열린 폼보다 먼저 Escape를 소비한다.
                 event.preventDefault();
+                event.stopImmediatePropagation();
                 onCancelRef.current();
                 return;
             }
@@ -81,10 +83,10 @@ export function ConfirmDialog({
             }
         }
 
-        document.addEventListener("keydown", onKeyDown);
+        document.addEventListener("keydown", onKeyDown, true);
 
         return () => {
-            document.removeEventListener("keydown", onKeyDown);
+            document.removeEventListener("keydown", onKeyDown, true);
             releaseInert?.();
 
             if (restoreFocusRef.current && previous?.isConnected) {
@@ -116,9 +118,11 @@ export function ConfirmDialog({
                     {message}
                 </p>
                 <div className="mt-6 flex gap-2">
-                    <Button variant="secondary" className="flex-1" onClick={cancel}>
-                        {cancelLabel}
-                    </Button>
+                    {cancelLabel ? (
+                        <Button variant="secondary" className="flex-1" onClick={cancel}>
+                            {cancelLabel}
+                        </Button>
+                    ) : null}
                     <Button variant="accent" className="flex-1" onClick={confirm}>
                         {confirmLabel}
                     </Button>
