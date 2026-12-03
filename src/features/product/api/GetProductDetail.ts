@@ -1,34 +1,31 @@
 import { cache } from "react";
 import {
     fetchProductDetailBody,
+    fetchUserShopProducts,
     isProductApiRecord,
     readProductNumber,
     readProductSaleStatus,
     resolveProductMediaUrl,
+    type HomeProduct,
 } from "@/features/product/api/GetProductApi";
 import {
     applySellerPublicProfile,
     readSellerPublicProfile,
 } from "@/features/product/api/SellerPublicProfileStore";
-import { PRODUCT_MOCK_LIST } from "@/features/product/mocks/ProductMock";
-import extraJson from "@/features/product/mocks/productExtras.json";
 import reviewJson from "@/features/product/mocks/reviews.json";
 import sellerJson from "@/features/product/mocks/sellers.json";
 import type { Product } from "@/features/product/model/Product";
 import {
     isMemberSellerId,
     resolveSellerId,
-    type ProductExtra,
     type ProductReview,
     type Seller,
 } from "@/features/product/model/Seller";
 
 const SELLER_LIST = sellerJson as Seller[];
-const EXTRA_LIST = extraJson as ProductExtra[];
 const REVIEW_LIST = reviewJson as ProductReview[];
 
 const sellerById = new Map(SELLER_LIST.map((seller) => [seller.id, seller]));
-const extraByProductId = new Map(EXTRA_LIST.map((extra) => [extra.id, extra]));
 
 export type ProductDetail = {
     product: Product;
@@ -48,16 +45,6 @@ export type SellerProfile = {
     reviews: ProductReview[];
 };
 
-function pickSeller(productId: string): Seller {
-    let hash = 0;
-
-    for (let index = 0; index < productId.length; index += 1) {
-        hash = (hash + productId.charCodeAt(index)) % SELLER_LIST.length;
-    }
-
-    return SELLER_LIST[hash];
-}
-
 function createFallbackSeller(sellerId: string): Seller {
     return {
         id: sellerId,
@@ -74,18 +61,6 @@ function findSeller(sellerId: string): Seller | undefined {
     const resolvedId = resolveSellerId(sellerId);
 
     return sellerById.get(resolvedId) ?? sellerById.get(sellerId);
-}
-
-// 공개 프로필 파일을 읽지 않고 상품 소유 판매자 ID만 구한다.
-function resolveProductOwnerId(product: Product): string {
-    const extra = extraByProductId.get(product.id);
-    const sellerId = extra?.sellerId;
-
-    if (sellerId) {
-        return resolveSellerId(sellerId);
-    }
-
-    return resolveSellerId(pickSeller(product.id).id);
 }
 
 function getSellerReviews(sellerId: string): ProductReview[] {
@@ -180,6 +155,22 @@ function resolveDetailSeller(sellerUuid: string): Seller {
     return applySellerPublicProfile({ ...seller, id: resolvedId });
 }
 
+function toShopProduct(card: HomeProduct, postedOrder: number): Product {
+    return {
+        id: card.id,
+        title: card.title,
+        imageUrl: card.imageUrl,
+        category: card.category,
+        country: "",
+        price: card.price,
+        condition: "",
+        saleStatus: card.saleStatus,
+        description: "",
+        likes: card.likes,
+        postedOrder,
+    };
+}
+
 // 응답 형식 오류는 throw. 호출부는 404(undefined)와 구분한다.
 function toProductDetail(value: unknown): ProductDetail {
     if (!isProductApiRecord(value)) {
@@ -248,7 +239,7 @@ function toProductDetail(value: unknown): ProductDetail {
     };
 }
 
-// GET /api/v1/products/{productUuid}. 404만 undefined. 같은 요청 내 metadata·본문이 한 번만 호출한다.
+// GET /api/v1/products/{productUuid}. 404·잘못된 ID만 undefined. 같은 요청 내 metadata·본문이 한 번만 호출한다.
 export const getProductDetail = cache(
     async (productId: string): Promise<ProductDetail | undefined> => {
         const body = await fetchProductDetailBody(productId);
@@ -261,25 +252,34 @@ export const getProductDetail = cache(
     },
 );
 
-export function getSellerProfile(sellerId: string): SellerProfile | undefined {
-    const resolvedId = resolveSellerId(sellerId);
-    const seller = findSeller(resolvedId);
-    const publicProfile = readSellerPublicProfile(resolvedId);
+export const getSellerProfile = cache(
+    async (sellerId: string): Promise<SellerProfile | undefined> => {
+        const resolvedId = resolveSellerId(sellerId);
+        const seller = findSeller(resolvedId);
+        const publicProfile = readSellerPublicProfile(resolvedId);
 
-    // 목업 판매자·저장된 공개 프로필이 있으면 상점 표시.
-    // 회원 UUID만 있고 프로필 파일이 없으면 빈 상점. 그 외 슬러그는 404.
-    if (!seller && !publicProfile && !isMemberSellerId(resolvedId)) {
-        return undefined;
-    }
+        // 목업 판매자·저장된 공개 프로필이 있으면 상점 표시.
+        // 회원 UUID만 있고 프로필 파일이 없으면 빈 상점. 그 외 슬러그는 404.
+        if (!seller && !publicProfile && !isMemberSellerId(resolvedId)) {
+            return undefined;
+        }
 
-    const baseSeller = seller ?? createFallbackSeller(resolvedId);
-    const products = PRODUCT_MOCK_LIST.filter(
-        (product) => resolveProductOwnerId(product) === resolvedId,
-    ).sort((left, right) => right.postedOrder - left.postedOrder);
+        const baseSeller = seller ?? createFallbackSeller(resolvedId);
+        // 상점 상품은 판매중·판매완료 API의 productUuid만 쓴다. 목업 슬러그 ID는 쓰지 않는다.
+        const shopCards = isMemberSellerId(resolvedId)
+            ? [
+                  ...(await fetchUserShopProducts(resolvedId, "sell")),
+                  ...(await fetchUserShopProducts(resolvedId, "sold")),
+              ]
+            : [];
+        const products = shopCards.map((card, index) =>
+            toShopProduct(card, shopCards.length - index),
+        );
 
-    return {
-        seller: applySellerPublicProfile({ ...baseSeller, id: resolvedId }),
-        products,
-        reviews: getSellerReviews(resolvedId),
-    };
-}
+        return {
+            seller: applySellerPublicProfile({ ...baseSeller, id: resolvedId }),
+            products,
+            reviews: getSellerReviews(resolvedId),
+        };
+    },
+);

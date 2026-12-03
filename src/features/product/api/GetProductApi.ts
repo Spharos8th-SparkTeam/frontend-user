@@ -88,20 +88,29 @@ async function requestProductApi(path: string): Promise<Response> {
     }
 }
 
-// GET /api/v1/products/{productUuid}. 없거나 삭제된 상품은 undefined.
+// 백엔드 ProductDetailValidator는 UUID 길이 36만 검사한다.
+const PRODUCT_UUID_LENGTH = 36;
+const USER_SHOP_FETCH_PAGE_LIMIT = 40;
+
+function isProductUuidCandidate(value: string): boolean {
+    return value.length === PRODUCT_UUID_LENGTH;
+}
+
+// GET /api/v1/products/{productUuid}. 없거나 잘못된 ID는 undefined(notFound).
 export async function fetchProductDetailBody(
     productUuid: string,
 ): Promise<unknown | undefined> {
     const trimmed = productUuid.trim();
 
-    if (trimmed === "") {
+    if (trimmed === "" || !isProductUuidCandidate(trimmed)) {
         return undefined;
     }
 
     const path = `/api/v1/products/${encodeURIComponent(trimmed)}`;
     const response = await requestProductApi(path);
 
-    if (response.status === 404) {
+    // 잘못된 UUID(400)와 없는 상품(404)은 상세 없음으로 처리한다.
+    if (response.status === 404 || response.status === 400) {
         return undefined;
     }
 
@@ -112,6 +121,80 @@ export async function fetchProductDetailBody(
     }
 
     return response.json() as Promise<unknown>;
+}
+
+type UserShopKind = "sell" | "sold";
+
+// GET /api/v1/products/{userUuid}/sell|sold 커서를 따라 상품 UUID 목록을 모은다.
+export async function fetchUserShopProducts(
+    userUuid: string,
+    kind: UserShopKind,
+): Promise<HomeProduct[]> {
+    const trimmed = userUuid.trim();
+
+    if (trimmed === "" || !isProductUuidCandidate(trimmed)) {
+        return [];
+    }
+
+    const products: HomeProduct[] = [];
+    const seenIds = new Set<string>();
+    let cursor: string | undefined;
+
+    for (let page = 0; page < USER_SHOP_FETCH_PAGE_LIMIT; page += 1) {
+        const params = new URLSearchParams();
+
+        if (cursor) {
+            params.set("cursor", cursor);
+        }
+
+        const qs = params.toString();
+        const path = `/api/v1/products/${encodeURIComponent(trimmed)}/${kind}${
+            qs ? `?${qs}` : ""
+        }`;
+        const response = await requestProductApi(path);
+
+        // 잘못된 유저 UUID 등은 상점 상품 없음으로 본다.
+        if (response.status === 400 || response.status === 404) {
+            return products;
+        }
+
+        if (!response.ok) {
+            const detail = await readErrorMessage(response);
+
+            throw new Error(detail ?? `상품 서비스 응답 ${response.status}. ${path}`);
+        }
+
+        const body: unknown = await response.json();
+
+        if (!isRecord(body) || !Array.isArray(body.content)) {
+            throw new Error("상점 상품 목록 응답 형식이 다릅니다.");
+        }
+
+        for (const item of body.content) {
+            const product = toHomeProduct(item);
+
+            if (seenIds.has(product.id)) {
+                continue;
+            }
+
+            seenIds.add(product.id);
+            products.push(product);
+        }
+
+        const hasNext = body.hasNext === true;
+        const nextCursor =
+            typeof body.nextCursor === "string" && body.nextCursor.trim() !== ""
+                ? body.nextCursor.trim()
+                : undefined;
+
+        if (!hasNext || !nextCursor) {
+            break;
+        }
+
+        cursor = nextCursor;
+    }
+
+    return products;
 }
 
 export function resolveProductMediaUrl(fileName: string): string {

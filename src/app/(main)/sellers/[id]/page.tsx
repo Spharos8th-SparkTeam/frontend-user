@@ -10,11 +10,18 @@ type SellerRouteProps = {
 
 export async function generateMetadata({ params }: SellerRouteProps): Promise<Metadata> {
     const { id } = await params;
-    const profile = getSellerProfile(id);
 
-    return {
-        title: profile ? `${profile.seller.name} · ReSpark` : "판매자 · ReSpark",
-    };
+    try {
+        const profile = await getSellerProfile(id);
+
+        return {
+            title: profile ? `${profile.seller.name} · ReSpark` : "판매자 · ReSpark",
+        };
+    } catch {
+        return {
+            title: "판매자 · ReSpark",
+        };
+    }
 }
 
 export default function Page({ params }: SellerRouteProps) {
@@ -27,7 +34,7 @@ export default function Page({ params }: SellerRouteProps) {
 
 async function SellerRoute({ params }: SellerRouteProps) {
     const { id } = await params;
-    const profile = getSellerProfile(id);
+    const profile = await getSellerProfile(id);
 
     if (!profile) {
         notFound();
