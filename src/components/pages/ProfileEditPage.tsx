@@ -6,8 +6,15 @@ import { ProfileEditForm } from "@/components/organisms/ProfileEditForm";
 import { ProfileEditTemplate } from "@/components/templates/ProfileEditTemplate";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 import { checkNicknameAvailability } from "@/features/mypage/api/CheckNickname";
+import {
+    MEMBER_PROFILE_MISMATCH_MESSAGE,
+    getMemberProfile,
+} from "@/features/mypage/api/GetMemberProfile";
 import { updateMemberProfile } from "@/features/mypage/api/UpdateMemberProfile";
-import { normalizeNickname } from "@/features/mypage/model/MemberProfileEdit";
+import {
+    normalizeNickname,
+    toDisplayProfileImageUrl,
+} from "@/features/mypage/model/MemberProfileEdit";
 import { createCompressedProfileImage } from "@/features/mypage/model/ProfileImage";
 import {
     saveSellerPublicProfile,
@@ -27,36 +34,103 @@ export function ProfileEditPage() {
     const router = useRouter();
     const { member, loginWithProfile } = useMemberSession();
     const sellerProfile = useSellerPublicProfile(member?.memberId);
+    const [email, setEmail] = useState(member?.email ?? "");
     const [nickname, setNickname] = useState(member?.name ?? "");
-    const [imageUrl, setImageUrl] = useState<string | undefined>();
-    const [imageTouched, setImageTouched] = useState(false);
+    const [imageUrl, setImageUrl] = useState(
+        isPersistableImageUrl(member?.imageUrl) ? member?.imageUrl : undefined,
+    );
     const [checkedNickname, setCheckedNickname] = useState<string | undefined>();
     const [nicknameStatus, setNicknameStatus] = useState<{ ok: boolean; message: string }>();
     const [error, setError] = useState("");
     const [success, setSuccess] = useState("");
     const [pending, setPending] = useState(false);
     const [photoReading, setPhotoReading] = useState(false);
+    const [loadingProfile, setLoadingProfile] = useState(Boolean(member));
     const photoReadIdRef = useRef(0);
+    const imageTouchedRef = useRef(false);
+    const currentNicknameRef = useRef(member?.name ?? "");
+    const memberIdRef = useRef(member?.memberId?.trim() || undefined);
+    const loadRequestIdRef = useRef(0);
+
+    memberIdRef.current = member?.memberId?.trim() || undefined;
 
     useEffect(() => {
         if (!member) {
+            setLoadingProfile(false);
             return;
         }
 
-        setNickname(member.name);
-        setCheckedNickname(undefined);
-        setNicknameStatus(undefined);
-    }, [member]);
+        const expectedMemberId = member.memberId?.trim();
+
+        if (!expectedMemberId) {
+            setLoadingProfile(false);
+            setError("로그인 회원 정보가 없어 프로필을 불러올 수 없어요. 다시 로그인해 주세요.");
+            return;
+        }
+
+        const requestId = ++loadRequestIdRef.current;
+        let cancelled = false;
+
+        setLoadingProfile(true);
+        setError("");
+
+        void getMemberProfile(expectedMemberId).then((result) => {
+            if (cancelled || requestId !== loadRequestIdRef.current) {
+                return;
+            }
+
+            // 응답 전에 화면 회원이 바뀌었으면 이 결과를 버린다.
+            if (memberIdRef.current !== expectedMemberId) {
+                return;
+            }
+
+            if (!result.ok) {
+                setError(result.message);
+                setLoadingProfile(false);
+                return;
+            }
+
+            const { profile } = result;
+            const serverImage = toDisplayProfileImageUrl(profile.profileImageKey);
+
+            setEmail(profile.email);
+            setNickname(profile.nickname);
+            currentNicknameRef.current = profile.nickname;
+            setCheckedNickname(undefined);
+            setNicknameStatus(undefined);
+
+            // 조회 성공만으로 localStorage 세션을 덮어쓰지 않는다. 폼 값만 맞춘다.
+            if (!imageTouchedRef.current) {
+                setImageUrl(
+                    isPersistableImageUrl(serverImage)
+                        ? serverImage
+                        : isPersistableImageUrl(sellerProfile?.imageUrl)
+                          ? sellerProfile?.imageUrl
+                          : isPersistableImageUrl(member.imageUrl)
+                            ? member.imageUrl
+                            : undefined,
+                );
+            }
+
+            setLoadingProfile(false);
+        });
+
+        return () => {
+            cancelled = true;
+        };
+        // 로그인 회원 UUID가 바뀔 때만 서버 프로필을 다시 읽는다.
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- member 객체 전체가 아니라 memberId만 본다
+    }, [member?.memberId]);
 
     useEffect(() => {
-        if (imageTouched) {
+        if (imageTouchedRef.current || loadingProfile) {
             return;
         }
 
-        setImageUrl(
-            isPersistableImageUrl(sellerProfile?.imageUrl) ? sellerProfile?.imageUrl : undefined,
-        );
-    }, [sellerProfile?.imageUrl, imageTouched]);
+        if (!isPersistableImageUrl(imageUrl) && isPersistableImageUrl(sellerProfile?.imageUrl)) {
+            setImageUrl(sellerProfile?.imageUrl);
+        }
+    }, [sellerProfile?.imageUrl, imageUrl, loadingProfile]);
 
     if (!member) {
         return null;
@@ -88,7 +162,7 @@ export function ProfileEditPage() {
                 return;
             }
 
-            setImageTouched(true);
+            imageTouchedRef.current = true;
             setImageUrl(dataUrl);
         } catch (readError) {
             if (readId !== photoReadIdRef.current) {
@@ -106,7 +180,7 @@ export function ProfileEditPage() {
     }
 
     function checkNickname() {
-        const result = checkNicknameAvailability(nickname, currentMember.name);
+        const result = checkNicknameAvailability(nickname, currentNicknameRef.current);
 
         setNicknameStatus(result);
         setCheckedNickname(result.ok ? normalizeNickname(nickname) : undefined);
@@ -115,11 +189,13 @@ export function ProfileEditPage() {
     }
 
     async function submit() {
-        if (pending || photoReading) {
+        if (pending || photoReading || loadingProfile) {
             return;
         }
 
-        if (!currentMember.memberId) {
+        const expectedMemberId = currentMember.memberId?.trim();
+
+        if (!expectedMemberId) {
             setError("로그인 회원 정보가 없어 프로필을 저장할 수 없어요. 다시 로그인해 주세요.");
             return;
         }
@@ -130,34 +206,58 @@ export function ProfileEditPage() {
 
         try {
             const nicknameChanged =
-                normalizeNickname(nickname) !== normalizeNickname(currentMember.name);
+                normalizeNickname(nickname) !== normalizeNickname(currentNicknameRef.current);
             const nextImageUrl = isPersistableImageUrl(imageUrl) ? imageUrl : undefined;
-            const result = updateMemberProfile({
+            const result = await updateMemberProfile({
                 nickname,
                 imageUrl: nextImageUrl,
-                currentNickname: currentMember.name,
+                currentNickname: currentNicknameRef.current,
                 nicknameChecked:
                     !nicknameChanged || checkedNickname === normalizeNickname(nickname),
+                expectedMemberId,
             });
+
+            if (memberIdRef.current !== expectedMemberId) {
+                setError(MEMBER_PROFILE_MISMATCH_MESSAGE);
+                return;
+            }
 
             if (!result.ok) {
                 setError(result.message);
                 return;
             }
 
-            // 닉네임만 저장할 때는 사진을 건드리지 않는다. 대상 판매자 ID는 서버 인증 세션이 정한다.
+            // 닉네임만 저장할 때는 사진을 건드리지 않는다. data URL은 상점 프로필에 둔다.
             await saveSellerPublicProfile({
                 name: result.nickname,
                 imageUrl: result.imageUrl,
-                imageMode: imageTouched ? (result.imageUrl ? "set" : "clear") : "omit",
+                imageMode: imageTouchedRef.current
+                    ? result.imageUrl
+                        ? "set"
+                        : "clear"
+                    : "omit",
             });
 
+            if (memberIdRef.current !== expectedMemberId) {
+                setError(MEMBER_PROFILE_MISMATCH_MESSAGE);
+                return;
+            }
+
+            currentNicknameRef.current = result.nickname;
+            const photoSavedLocallyOnly = Boolean(nextImageUrl) && !result.remoteImageSaved;
+
+            imageTouchedRef.current = false;
             loginWithProfile({
-                email: currentMember.email,
+                email: result.email || currentMember.email,
                 name: result.nickname,
-                memberId: currentMember.memberId,
+                memberId: expectedMemberId,
+                imageUrl: result.imageUrl,
             });
-            setSuccess("회원 정보를 저장했어요.");
+            setSuccess(
+                photoSavedLocallyOnly
+                    ? "회원 정보를 저장했어요. 프로필 사진은 상점 프로필에 반영했어요."
+                    : "회원 정보를 저장했어요.",
+            );
             router.push("/mypage");
             router.refresh();
         } catch (saveError) {
@@ -174,14 +274,14 @@ export function ProfileEditPage() {
     return (
         <ProfileEditTemplate description="프로필 사진과 닉네임을 수정할 수 있어요. 이메일은 바꿀 수 없습니다.">
             <ProfileEditForm
-                email={currentMember.email}
+                email={email || currentMember.email}
                 nickname={nickname}
                 imageUrl={imageUrl}
                 avatarInitial={nickname || currentMember.name}
                 nicknameStatus={nicknameStatus}
                 error={error}
                 success={success}
-                pending={pending}
+                pending={pending || loadingProfile}
                 photoReading={photoReading}
                 onNicknameChange={changeNickname}
                 onSelectPhoto={(file) => {

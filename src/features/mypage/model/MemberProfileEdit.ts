@@ -8,6 +8,23 @@ export function normalizeNickname(value: string): string {
     return value.trim();
 }
 
+// 회원 API의 profileImageKey를 화면용 URL로 쓴다. CDN 키만 오면 표시하지 않는다.
+export function toDisplayProfileImageUrl(profileImageKey: string | undefined): string | undefined {
+    if (!profileImageKey) {
+        return undefined;
+    }
+
+    if (
+        profileImageKey.startsWith("http://") ||
+        profileImageKey.startsWith("https://") ||
+        profileImageKey.startsWith("data:image/")
+    ) {
+        return profileImageKey;
+    }
+
+    return undefined;
+}
+
 export function validateNicknameInput(nickname: string): string | undefined {
     const normalized = normalizeNickname(nickname);
 
