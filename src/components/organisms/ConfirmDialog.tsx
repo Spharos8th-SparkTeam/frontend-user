@@ -3,7 +3,7 @@ import { Button } from "@/components/atoms/Button";
 
 type ConfirmDialogProps = {
     message: string;
-    cancelLabel: string;
+    cancelLabel?: string;
     confirmLabel: string;
     onCancel: () => void;
     onConfirm: () => void;
@@ -116,9 +116,11 @@ export function ConfirmDialog({
                     {message}
                 </p>
                 <div className="mt-6 flex gap-2">
-                    <Button variant="secondary" className="flex-1" onClick={cancel}>
-                        {cancelLabel}
-                    </Button>
+                    {cancelLabel ? (
+                        <Button variant="secondary" className="flex-1" onClick={cancel}>
+                            {cancelLabel}
+                        </Button>
+                    ) : null}
                     <Button variant="accent" className="flex-1" onClick={confirm}>
                         {confirmLabel}
                     </Button>
