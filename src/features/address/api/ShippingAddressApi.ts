@@ -223,7 +223,7 @@ function assertExpectedMember(
         return {
             ok: false,
             reason: "member_mismatch",
-            message: "회원 정보가 바뀌어 배송지를 저장하지 못했어요. 다시 시도해 주세요.",
+            message: "회원 정보가 바뀌어 요청을 처리하지 못했어요. 다시 시도해 주세요.",
         };
     }
 
@@ -231,11 +231,19 @@ function assertExpectedMember(
 }
 
 // GET /api/v1/users/{userId}/address
-export async function listShippingAddresses(): Promise<ShippingAddressListResult> {
+export async function listShippingAddresses(
+    expectedMemberId: string,
+): Promise<ShippingAddressListResult> {
     const auth = await requireAuthMember();
 
     if (!auth.ok) {
         return auth;
+    }
+
+    const memberMismatch = assertExpectedMember(auth.memberId, expectedMemberId);
+
+    if (memberMismatch) {
+        return memberMismatch;
     }
 
     try {

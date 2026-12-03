@@ -43,7 +43,7 @@ type Notice = {
 };
 
 const ADDRESSES_LOGIN_NEXT = "/mypage/addresses";
-const MEMBER_CHANGED_MESSAGE = "회원 정보가 바뀌어 배송지를 저장하지 못했어요. 다시 시도해 주세요.";
+const MEMBER_CHANGED_MESSAGE = "회원 정보가 바뀌어 요청을 처리하지 못했어요. 다시 시도해 주세요.";
 const LIST_LOAD_FAILED_MESSAGE = "배송지 목록을 불러오지 못했어요.";
 
 function readMemberScope(member: { memberId?: string; email: string } | null): string {
@@ -179,6 +179,8 @@ export function ShippingAddressPage() {
     }): Promise<ShippingAddress[] | undefined> {
         const requestId = ++listRequestIdRef.current;
         const scopeAtStart = memberScopeRef.current;
+        // 화면이 보고 있는 회원과 서버 쿠키 회원이 같은지 목록 조회에서도 맞춘다.
+        const expectedMemberId = memberIdRef.current;
 
         function isStaleRequest(): boolean {
             return (
@@ -187,12 +189,21 @@ export function ShippingAddressPage() {
             );
         }
 
+        if (!expectedMemberId) {
+            if (!options?.silent) {
+                setLoading(false);
+            }
+
+            redirectToLogin(SHIPPING_ADDRESS_AUTH_REQUIRED_MESSAGE);
+            return undefined;
+        }
+
         if (!options?.silent) {
             setLoading(true);
         }
 
         try {
-            const result = await listShippingAddresses();
+            const result = await listShippingAddresses(expectedMemberId);
 
             // 회원 전환·더 최신 재조회가 있으면 이전 응답의 성공·오류 처리를 모두 건너뛴다.
             if (isStaleRequest()) {
@@ -251,12 +262,25 @@ export function ShippingAddressPage() {
                 return;
             }
 
+            const expectedMemberId = readMemberId(member);
+
+            if (!expectedMemberId) {
+                setAddresses([]);
+                setListReady(false);
+                setListRefreshFailed(false);
+                setLoading(false);
+                clearDisplayMember();
+                setNotice({ text: SHIPPING_ADDRESS_AUTH_REQUIRED_MESSAGE, tone: "error" });
+                router.replace(`/login?next=${encodeURIComponent(ADDRESSES_LOGIN_NEXT)}`);
+                return;
+            }
+
             setLoading(true);
             setListReady(false);
             setListRefreshFailed(false);
 
             try {
-                const result = await listShippingAddresses();
+                const result = await listShippingAddresses(expectedMemberId);
 
                 if (cancelled) {
                     return;
