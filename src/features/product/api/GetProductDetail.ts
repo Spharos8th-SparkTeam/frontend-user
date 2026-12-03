@@ -1,7 +1,7 @@
 import { cache } from "react";
 import {
     fetchProductDetailBody,
-    fetchUserShopProducts,
+    fetchUserShopProductPage,
     isProductApiRecord,
     readProductNumber,
     readProductSaleStatus,
@@ -39,10 +39,22 @@ export type ProductDetail = {
     images: string[];
 };
 
+export type SellerShopList = {
+    products: Product[];
+    hasNext: boolean;
+    nextCursor?: string;
+};
+
 export type SellerProfile = {
     seller: Seller;
-    products: Product[];
+    selling: SellerShopList;
+    sold: SellerShopList;
     reviews: ProductReview[];
+};
+
+const EMPTY_SELLER_SHOP_LIST: SellerShopList = {
+    products: [],
+    hasNext: false,
 };
 
 function createFallbackSeller(sellerId: string): Seller {
@@ -171,6 +183,18 @@ function toShopProduct(card: HomeProduct, postedOrder: number): Product {
     };
 }
 
+function toSellerShopList(
+    cards: HomeProduct[],
+    hasNext: boolean,
+    nextCursor: string | undefined,
+): SellerShopList {
+    return {
+        products: cards.map((card, index) => toShopProduct(card, cards.length - index)),
+        hasNext,
+        nextCursor,
+    };
+}
+
 // 응답 형식 오류는 throw. 호출부는 404(undefined)와 구분한다.
 function toProductDetail(value: unknown): ProductDetail {
     if (!isProductApiRecord(value)) {
@@ -265,20 +289,26 @@ export const getSellerProfile = cache(
         }
 
         const baseSeller = seller ?? createFallbackSeller(resolvedId);
-        // 상점 상품은 판매중·판매완료 API의 productUuid만 쓴다. 목업 슬러그 ID는 쓰지 않는다.
-        const shopCards = isMemberSellerId(resolvedId)
-            ? [
-                  ...(await fetchUserShopProducts(resolvedId, "sell")),
-                  ...(await fetchUserShopProducts(resolvedId, "sold")),
-              ]
-            : [];
-        const products = shopCards.map((card, index) =>
-            toShopProduct(card, shopCards.length - index),
-        );
+        // 회원 UUID 상점만 sell/sold API 첫 페이지를 채운다. 이후는 커서 더 보기로 이어 읽는다.
+        const [sellingPage, soldPage] = isMemberSellerId(resolvedId)
+            ? await Promise.all([
+                  fetchUserShopProductPage(resolvedId, "sell"),
+                  fetchUserShopProductPage(resolvedId, "sold"),
+              ])
+            : [undefined, undefined];
 
         return {
             seller: applySellerPublicProfile({ ...baseSeller, id: resolvedId }),
-            products,
+            selling: sellingPage
+                ? toSellerShopList(
+                      sellingPage.content,
+                      sellingPage.hasNext,
+                      sellingPage.nextCursor,
+                  )
+                : EMPTY_SELLER_SHOP_LIST,
+            sold: soldPage
+                ? toSellerShopList(soldPage.content, soldPage.hasNext, soldPage.nextCursor)
+                : EMPTY_SELLER_SHOP_LIST,
             reviews: getSellerReviews(resolvedId),
         };
     },
