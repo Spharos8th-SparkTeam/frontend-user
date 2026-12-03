@@ -53,6 +53,16 @@ export function ProfileEditPage() {
     memberIdRef.current = member?.memberId?.trim() || undefined;
 
     useEffect(() => {
+        // 이전 회원의 사진 초안·진행 중 읽기는 새 회원 조회 전에 버린다.
+        photoReadIdRef.current += 1;
+        imageTouchedRef.current = false;
+        setPhotoReading(false);
+        setImageUrl(undefined);
+        setCheckedNickname(undefined);
+        setNicknameStatus(undefined);
+        setSuccess("");
+        setError("");
+
         if (!member) {
             setLoadingProfile(false);
             return;
@@ -70,7 +80,9 @@ export function ProfileEditPage() {
         let cancelled = false;
 
         setLoadingProfile(true);
-        setError("");
+        setEmail(member.email);
+        setNickname(member.name);
+        currentNicknameRef.current = member.name;
 
         void getMemberProfile(expectedMemberId)
             .then((result) => {
@@ -99,17 +111,15 @@ export function ProfileEditPage() {
                 setNicknameStatus(undefined);
 
                 // 조회 성공만으로 localStorage 세션을 덮어쓰지 않는다. 폼 값만 맞춘다.
-                if (!imageTouchedRef.current) {
-                    setImageUrl(
-                        isPersistableImageUrl(serverImage)
-                            ? serverImage
-                            : isPersistableImageUrl(sellerProfile?.imageUrl)
-                              ? sellerProfile?.imageUrl
-                              : isPersistableImageUrl(member.imageUrl)
-                                ? member.imageUrl
-                                : undefined,
-                    );
-                }
+                setImageUrl(
+                    isPersistableImageUrl(serverImage)
+                        ? serverImage
+                        : isPersistableImageUrl(sellerProfile?.imageUrl)
+                          ? sellerProfile?.imageUrl
+                          : isPersistableImageUrl(member.imageUrl)
+                            ? member.imageUrl
+                            : undefined,
+                );
 
                 setLoadingProfile(false);
             })
@@ -249,32 +259,51 @@ export function ProfileEditPage() {
             const sellerImageUrl = imageTouched
                 ? selectedImageUrl ?? result.imageUrl
                 : undefined;
-
-            await saveSellerPublicProfile({
-                expectedMemberId,
-                name: result.nickname,
-                imageUrl: sellerImageUrl,
-                imageMode: imageTouched ? (sellerImageUrl ? "set" : "clear") : "omit",
-            });
-
-            if (memberIdRef.current !== expectedMemberId) {
-                setError(MEMBER_PROFILE_MISMATCH_MESSAGE);
-                return;
-            }
-
-            currentNicknameRef.current = result.nickname;
-            const photoSavedLocallyOnly = imageTouched && Boolean(selectedImageUrl) && !result.remoteImageSaved;
             const displayImageUrl = imageTouched
                 ? sellerImageUrl
                 : result.imageUrl ?? selectedImageUrl;
 
-            imageTouchedRef.current = false;
+            currentNicknameRef.current = result.nickname;
             loginWithProfile({
                 email: result.email || currentMember.email,
                 name: result.nickname,
                 memberId: expectedMemberId,
                 imageUrl: displayImageUrl,
             });
+
+            try {
+                await saveSellerPublicProfile({
+                    expectedMemberId,
+                    name: result.nickname,
+                    imageUrl: sellerImageUrl,
+                    imageMode: imageTouched ? (sellerImageUrl ? "set" : "clear") : "omit",
+                });
+            } catch (sellerError) {
+                if (memberIdRef.current !== expectedMemberId) {
+                    setError(MEMBER_PROFILE_MISMATCH_MESSAGE);
+                    return;
+                }
+
+                // 회원 PATCH는 이미 성공했다. 사진 초안은 남겨 상점 저장을 다시 시도할 수 있게 한다.
+                const sellerDetail =
+                    sellerError instanceof Error
+                        ? sellerError.message
+                        : "상점 프로필을 저장하지 못했어요.";
+
+                setSuccess("회원 정보를 저장했어요.");
+                setError(`상점 프로필 반영에 실패했어요. ${sellerDetail}`);
+                return;
+            }
+
+            if (memberIdRef.current !== expectedMemberId) {
+                setError(MEMBER_PROFILE_MISMATCH_MESSAGE);
+                return;
+            }
+
+            const photoSavedLocallyOnly =
+                imageTouched && Boolean(selectedImageUrl) && !result.remoteImageSaved;
+
+            imageTouchedRef.current = false;
             setSuccess(
                 photoSavedLocallyOnly
                     ? "회원 정보를 저장했어요. 프로필 사진은 상점 프로필에 반영했어요."
