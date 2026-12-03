@@ -46,12 +46,25 @@ export function ShippingAddressFormDialog({
         initialDraft ?? createEmptyShippingAddressDraft(),
     );
     const [error, setError] = useState("");
+    // 이전 폼에서 남은 신호는 무시하고, 열린 뒤에 바뀐 값만 반영한다.
+    const appliedRestoreSignalRef = useRef<number | null>(null);
 
     useEffect(() => {
         onCloseRef.current = onClose;
     }, [onClose]);
 
     useEffect(() => {
+        if (appliedRestoreSignalRef.current === null) {
+            appliedRestoreSignalRef.current = restoreDefaultAddressSignal;
+            return;
+        }
+
+        if (restoreDefaultAddressSignal === appliedRestoreSignalRef.current) {
+            return;
+        }
+
+        appliedRestoreSignalRef.current = restoreDefaultAddressSignal;
+
         if (restoreDefaultAddressSignal === 0) {
             return;
         }

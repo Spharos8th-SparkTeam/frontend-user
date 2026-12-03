@@ -76,7 +76,14 @@ export function ShippingAddressPage() {
         }
 
         setNotice(null);
+        setRestoreDefaultAddressSignal(0);
         setFormState({ mode: "create" });
+    }
+
+    function openEditForm(address: ShippingAddress) {
+        setNotice(null);
+        setRestoreDefaultAddressSignal(0);
+        setFormState({ mode: "edit", address });
     }
 
     function closeForm() {
@@ -85,6 +92,7 @@ export function ShippingAddressPage() {
         }
 
         setFormState(null);
+        setRestoreDefaultAddressSignal(0);
     }
 
     function dismissDefaultRequiredAlert() {
@@ -133,6 +141,7 @@ export function ShippingAddressPage() {
                 commitAddresses(withSingleDefaultAddress(next, preferredId));
                 setNotice({ text: "배송지를 수정했어요.", tone: "success" });
                 setFormState(null);
+                setRestoreDefaultAddressSignal(0);
             } finally {
                 setSubmitting(false);
             }
@@ -166,6 +175,7 @@ export function ShippingAddressPage() {
             setPage(Math.ceil(sorted.length / SHIPPING_ADDRESS_PAGE_SIZE));
             setNotice({ text: "배송지를 등록했어요.", tone: "success" });
             setFormState(null);
+            setRestoreDefaultAddressSignal(0);
         } finally {
             setSubmitting(false);
         }
@@ -242,10 +252,7 @@ export function ShippingAddressPage() {
                         <ShippingAddressCard
                             key={address.id}
                             address={address}
-                            onEdit={(target) => {
-                                setNotice(null);
-                                setFormState({ mode: "edit", address: target });
-                            }}
+                            onEdit={openEditForm}
                             onDelete={(target) => {
                                 setNotice(null);
                                 setDeleteTarget(target);
