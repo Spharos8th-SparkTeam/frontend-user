@@ -15,7 +15,8 @@ import {
     type Product,
     type SaleStatus,
 } from "@/features/product/model/Product";
-import { MY_SELLER_ID, type ProductReview } from "@/features/product/model/Seller";
+import { isMemberSeller, type ProductReview } from "@/features/product/model/Seller";
+import { useSellerPublicProfile } from "@/features/product/model/SellerPublicProfile";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 
 const STATUS_BADGE: Record<SaleStatus, SaleBadgeStatus> = {
@@ -66,9 +67,14 @@ export function SellerPage({ profile }: SellerPageProps) {
     const [tab, setTab] = useState<SellerTab>(SELLER_TAB.LISTINGS);
     const wishedIds = useWishedIds();
     const { member } = useMemberSession();
+    const liveSellerProfile = useSellerPublicProfile(profile.seller.id);
     const { seller, products, reviews } = profile;
-    // 내 상점은 마이페이지와 같은 회원 닉네임을 보여 준다.
-    const shopName = seller.id === MY_SELLER_ID && member ? member.name : seller.name;
+    // 서버 seller.imageUrl을 쓰고, 내 상점이면 로그인 닉네임을 우선한다.
+    const shopName =
+        (isMemberSeller(seller.id, member?.memberId) && member?.name) ||
+        liveSellerProfile?.name ||
+        seller.name;
+    const shopImageUrl = liveSellerProfile?.imageUrl || seller.imageUrl;
     const listings = products.filter((product) => product.saleStatus !== SALE_STATUS.SOLD);
     const soldProducts = products.filter((product) => product.saleStatus === SALE_STATUS.SOLD);
 
@@ -80,7 +86,7 @@ export function SellerPage({ profile }: SellerPageProps) {
         <section className="mt-10 flex flex-col gap-8">
             <header className="flex flex-col gap-2 border border-[#E7DFD6] rounded-2xl bg-white p-4">
                 <div className="flex items-center gap-4">
-                    <Avatar initial={shopName} size="lg" />
+                    <Avatar initial={shopName} size="lg" imageUrl={shopImageUrl} />
                     <div>
                         <Heading level="h2">{shopName}</Heading>
                         <p className="mt-2 text-sm text-[#8A8178]">

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Avatar } from "@/components/atoms/Avatar";
 import { Badge, type SaleBadgeStatus } from "@/components/atoms/Badge";
 import { Button } from "@/components/atoms/Button";
 import { Text } from "@/components/atoms/Text";
@@ -21,7 +22,8 @@ import {
 import { getChatHref } from "@/features/chat/model/Chat";
 import { toggleProductWish, useWishedIds } from "@/features/product/model/WishList";
 import { SALE_STATUS, formatUsd, type SaleStatus } from "@/features/product/model/Product";
-import { MY_SELLER_ID, type ProductReview } from "@/features/product/model/Seller";
+import { isMemberSeller, type ProductReview } from "@/features/product/model/Seller";
+import { useSellerPublicProfile } from "@/features/product/model/SellerPublicProfile";
 
 const STATUS_BADGE: Record<SaleStatus, SaleBadgeStatus> = {
     [SALE_STATUS.ON_SALE]: "onSale",
@@ -56,6 +58,7 @@ function averageReviewRating(reviews: ProductReview[]): string {
 export function ProductDetailPage({ detail }: ProductDetailPageProps) {
     const router = useRouter();
     const { member } = useMemberSession();
+    const liveSellerProfile = useSellerPublicProfile(detail.seller.id);
     const wishedIds = useWishedIds();
     const [reportOpen, setReportOpen] = useState(false);
     const [reported, setReported] = useState(false);
@@ -68,7 +71,10 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
     const reserved = product.saleStatus === SALE_STATUS.RESERVED;
     const wishCount = getVisibleLikeCount(product, wished);
     // 로그인한 회원이 올린 상품이면 구매자용 버튼 대신 관리 영역을 보여 준다.
-    const isMine = member !== null && seller.id === MY_SELLER_ID;
+    const isMine = isMemberSeller(seller.id, member?.memberId);
+    // 서버 seller.imageUrl과 같은 판매자 공개 프로필을 쓴다.
+    const sellerDisplayName = liveSellerProfile?.name || seller.name;
+    const sellerDisplayImageUrl = liveSellerProfile?.imageUrl || seller.imageUrl;
 
     function requireMember(action: () => void) {
         if (!member) {
@@ -134,12 +140,13 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                             className="mt-6 block rounded-2xl border border-[#E7DFD6] bg-white p-4 transition hover:-translate-y-0.5 hover:border-[#CDBFB2]"
                         >
                             <div className="flex items-center gap-3">
-                                <span className="grid h-11 w-11 place-items-center rounded-full bg-[#49382F] text-sm font-semibold text-white">
-                                    {seller.name.slice(0, 1)}
-                                </span>
+                                <Avatar
+                                    initial={sellerDisplayName}
+                                    imageUrl={sellerDisplayImageUrl}
+                                />
                                 <div>
                                     <p className="text-sm font-medium text-[#1C1917]">
-                                        {seller.name}
+                                        {sellerDisplayName}
                                     </p>
                                     <p className="text-xs text-[#8A8178]">
                                         평점 {averageReviewRating(detail.reviews)} · 거래{" "}
@@ -265,7 +272,9 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                     onConfirm={() => {
                         // TODO: 상품 삭제 API가 열리면 DELETE /api/v1/products/{productUuid} 호출로 교체
                         setDeleteOpen(false);
-                        router.push(`/sellers/${MY_SELLER_ID}`);
+                        router.push(
+                            member?.memberId ? `/sellers/${member.memberId}` : "/mypage",
+                        );
                     }}
                 />
             ) : null}

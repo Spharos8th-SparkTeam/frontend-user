@@ -9,6 +9,10 @@ import { checkNicknameAvailability } from "@/features/mypage/api/CheckNickname";
 import { updateMemberProfile } from "@/features/mypage/api/UpdateMemberProfile";
 import { normalizeNickname } from "@/features/mypage/model/MemberProfileEdit";
 import { createCompressedProfileImage } from "@/features/mypage/model/ProfileImage";
+import {
+    saveSellerPublicProfile,
+    useSellerPublicProfile,
+} from "@/features/product/model/SellerPublicProfile";
 
 function isPersistableImageUrl(value: string | undefined): value is string {
     return Boolean(
@@ -22,10 +26,10 @@ function isPersistableImageUrl(value: string | undefined): value is string {
 export function ProfileEditPage() {
     const router = useRouter();
     const { member, loginWithProfile } = useMemberSession();
+    const sellerProfile = useSellerPublicProfile(member?.memberId);
     const [nickname, setNickname] = useState(member?.name ?? "");
-    const [imageUrl, setImageUrl] = useState(
-        isPersistableImageUrl(member?.imageUrl) ? member?.imageUrl : undefined,
-    );
+    const [imageUrl, setImageUrl] = useState<string | undefined>();
+    const [imageTouched, setImageTouched] = useState(false);
     const [checkedNickname, setCheckedNickname] = useState<string | undefined>();
     const [nicknameStatus, setNicknameStatus] = useState<{ ok: boolean; message: string }>();
     const [error, setError] = useState("");
@@ -40,10 +44,19 @@ export function ProfileEditPage() {
         }
 
         setNickname(member.name);
-        setImageUrl(isPersistableImageUrl(member.imageUrl) ? member.imageUrl : undefined);
         setCheckedNickname(undefined);
         setNicknameStatus(undefined);
     }, [member]);
+
+    useEffect(() => {
+        if (imageTouched) {
+            return;
+        }
+
+        setImageUrl(
+            isPersistableImageUrl(sellerProfile?.imageUrl) ? sellerProfile?.imageUrl : undefined,
+        );
+    }, [sellerProfile?.imageUrl, imageTouched]);
 
     if (!member) {
         return null;
@@ -75,6 +88,7 @@ export function ProfileEditPage() {
                 return;
             }
 
+            setImageTouched(true);
             setImageUrl(dataUrl);
         } catch (readError) {
             if (readId !== photoReadIdRef.current) {
@@ -100,8 +114,13 @@ export function ProfileEditPage() {
         setSuccess("");
     }
 
-    function submit() {
+    async function submit() {
         if (pending || photoReading) {
+            return;
+        }
+
+        if (!currentMember.memberId) {
+            setError("로그인 회원 정보가 없어 프로필을 저장할 수 없어요. 다시 로그인해 주세요.");
             return;
         }
 
@@ -112,9 +131,10 @@ export function ProfileEditPage() {
         try {
             const nicknameChanged =
                 normalizeNickname(nickname) !== normalizeNickname(currentMember.name);
+            const nextImageUrl = isPersistableImageUrl(imageUrl) ? imageUrl : undefined;
             const result = updateMemberProfile({
                 nickname,
-                imageUrl: isPersistableImageUrl(imageUrl) ? imageUrl : undefined,
+                imageUrl: nextImageUrl,
                 currentNickname: currentMember.name,
                 nicknameChecked:
                     !nicknameChanged || checkedNickname === normalizeNickname(nickname),
@@ -125,14 +145,21 @@ export function ProfileEditPage() {
                 return;
             }
 
+            // 닉네임만 저장할 때는 사진을 건드리지 않는다. 대상 판매자 ID는 서버 인증 세션이 정한다.
+            await saveSellerPublicProfile({
+                name: result.nickname,
+                imageUrl: result.imageUrl,
+                imageMode: imageTouched ? (result.imageUrl ? "set" : "clear") : "omit",
+            });
+
             loginWithProfile({
                 email: currentMember.email,
                 name: result.nickname,
                 memberId: currentMember.memberId,
-                imageUrl: result.imageUrl,
             });
             setSuccess("회원 정보를 저장했어요.");
             router.push("/mypage");
+            router.refresh();
         } catch (saveError) {
             setError(
                 saveError instanceof Error
@@ -161,7 +188,9 @@ export function ProfileEditPage() {
                     void selectPhoto(file);
                 }}
                 onCheckNickname={checkNickname}
-                onSubmit={submit}
+                onSubmit={() => {
+                    void submit();
+                }}
             />
         </ProfileEditTemplate>
     );

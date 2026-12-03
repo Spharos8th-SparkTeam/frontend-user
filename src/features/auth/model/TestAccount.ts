@@ -3,6 +3,6 @@ export const TEST_ACCOUNT = {
     email: "tester@spark.market",
     password: "SparkTest1!",
     name: "김스파크",
-    // 소셜 목업 표시용. 주문 조회는 검증된 로그인 JWT의 sub를 쓴다.
-    memberId: "11111111-1111-1111-1111-111111111111",
+    // 소셜 목업·데모 상점 공통 UUID. AuthSessionCookie isUuid(variant)를 통과해야 한다.
+    memberId: "11111111-1111-4111-8111-111111111111",
 } as const;

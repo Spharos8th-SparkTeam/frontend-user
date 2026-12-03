@@ -102,7 +102,7 @@ npm run dev
 
 소셜 로그인 목업에 쓰는 데모 계정은 `src/features/auth/model/TestAccount.ts`에 있습니다. 이메일 로그인은 회원 서비스에 가입된 실제 계정이 필요합니다. 비밀번호와 액세스 토큰은 README에 적지 않습니다.
 
-상품 서비스 주소는 `.env`의 `PRODUCT_API_URL`, 회원 서비스는 `USER_API_URL`, 구매/배송 서비스는 `TRADE_API_URL`입니다. 로그인 JWT 검증에는 `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`를 씁니다. `.env.example`을 복사해 로컬 값을 넣습니다. 이 값들은 서버에서만 읽고, 브라우저 번들에 넣지 않습니다. 개인키와 실제 Secret은 README에 적지 않습니다.
+상품 서비스 주소는 `.env`의 `PRODUCT_API_URL`, 회원 서비스는 `USER_API_URL`, 구매/배송 서비스는 `TRADE_API_URL`입니다. 로그인 JWT 검증에는 `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`를 씁니다. 소셜 목업 데모 세션은 `ALLOW_DEMO_AUTH=true`일 때만 켜지며, `NODE_ENV=production`에서는 발급·사용하지 않습니다. `.env.example`을 복사해 로컬 값을 넣습니다. 이 값들은 서버에서만 읽고, 브라우저 번들에 넣지 않습니다. 개인키와 실제 Secret은 README에 적지 않습니다.
 
 ```
 PRODUCT_API_URL=http://localhost:8080
@@ -111,6 +111,7 @@ TRADE_API_URL=http://localhost:8082
 JWT_PUBLIC_KEY=
 JWT_ISSUER=http://user-service.local
 JWT_AUDIENCE=respark
+ALLOW_DEMO_AUTH=true
 ```
 
 상품 서비스(`backend-product`)를 `8080`에서 실행하고, 메인 목록을 보려면 그 저장소의 `docs/dummy-data.sql`을 넣어 둡니다. 상품 서비스가 꺼져 있으면 메인은 목업 상품 대신 연결 실패 문구를 보여 줍니다.

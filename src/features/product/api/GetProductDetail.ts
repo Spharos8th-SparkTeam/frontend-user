@@ -1,10 +1,20 @@
 import { getViewCount } from "@/features/product/api/GetHomeProductList";
+import {
+    applySellerPublicProfile,
+    readSellerPublicProfile,
+} from "@/features/product/api/SellerPublicProfileStore";
 import { PRODUCT_MOCK_LIST } from "@/features/product/mocks/ProductMock";
 import extraJson from "@/features/product/mocks/productExtras.json";
 import reviewJson from "@/features/product/mocks/reviews.json";
 import sellerJson from "@/features/product/mocks/sellers.json";
 import type { Product } from "@/features/product/model/Product";
-import type { ProductExtra, ProductReview, Seller } from "@/features/product/model/Seller";
+import {
+    isMemberSellerId,
+    resolveSellerId,
+    type ProductExtra,
+    type ProductReview,
+    type Seller,
+} from "@/features/product/model/Seller";
 
 const SELLER_LIST = sellerJson as Seller[];
 const EXTRA_LIST = extraJson as ProductExtra[];
@@ -41,11 +51,43 @@ function pickSeller(productId: string): Seller {
     return SELLER_LIST[hash];
 }
 
-function resolveSeller(product: Product): Seller {
-    const extra = extraByProductId.get(product.id);
-    const seller = extra ? sellerById.get(extra.sellerId) : undefined;
+function createFallbackSeller(sellerId: string): Seller {
+    return {
+        id: sellerId,
+        name: "판매자",
+        handle: "@member",
+        rating: 0,
+        sales: 0,
+        bio: "",
+        city: "",
+    };
+}
 
-    return seller ?? pickSeller(product.id);
+function findSeller(sellerId: string): Seller | undefined {
+    const resolvedId = resolveSellerId(sellerId);
+
+    return sellerById.get(resolvedId) ?? sellerById.get(sellerId);
+}
+
+// 공개 프로필 파일을 읽지 않고 상품 소유 판매자 ID만 구한다.
+function resolveProductOwnerId(product: Product): string {
+    const extra = extraByProductId.get(product.id);
+    const sellerId = extra?.sellerId;
+
+    if (sellerId) {
+        return resolveSellerId(sellerId);
+    }
+
+    return resolveSellerId(pickSeller(product.id).id);
+}
+
+function resolveSeller(product: Product): Seller {
+    const ownerId = resolveProductOwnerId(product);
+    const seller = findSeller(ownerId);
+    const resolved = seller ?? createFallbackSeller(ownerId);
+
+    // 판매자 공개 프로필(사진 등)을 seller.imageUrl에 합친다.
+    return applySellerPublicProfile(resolved);
 }
 
 function getPostedLabel(product: Product, extra: ProductExtra | undefined): string {
@@ -75,7 +117,11 @@ function getPostedLabel(product: Product, extra: ProductExtra | undefined): stri
 }
 
 function getSellerReviews(sellerId: string): ProductReview[] {
-    return REVIEW_LIST.filter((review) => review.sellerId === sellerId);
+    const resolvedId = resolveSellerId(sellerId);
+
+    return REVIEW_LIST.filter(
+        (review) => resolveSellerId(review.sellerId) === resolvedId,
+    );
 }
 
 export function getProductDetail(productId: string): ProductDetail | undefined {
@@ -103,19 +149,24 @@ export function getProductDetail(productId: string): ProductDetail | undefined {
 }
 
 export function getSellerProfile(sellerId: string): SellerProfile | undefined {
-    const seller = sellerById.get(sellerId);
+    const resolvedId = resolveSellerId(sellerId);
+    const seller = findSeller(resolvedId);
+    const publicProfile = readSellerPublicProfile(resolvedId);
 
-    if (!seller) {
+    // 목업 판매자·저장된 공개 프로필이 있으면 상점 표시.
+    // 회원 UUID만 있고 프로필 파일이 없으면 빈 상점. 그 외 슬러그는 404.
+    if (!seller && !publicProfile && !isMemberSellerId(resolvedId)) {
         return undefined;
     }
 
+    const baseSeller = seller ?? createFallbackSeller(resolvedId);
     const products = PRODUCT_MOCK_LIST.filter(
-        (product) => resolveSeller(product).id === sellerId,
+        (product) => resolveProductOwnerId(product) === resolvedId,
     ).sort((left, right) => right.postedOrder - left.postedOrder);
 
     return {
-        seller,
+        seller: applySellerPublicProfile({ ...baseSeller, id: resolvedId }),
         products,
-        reviews: getSellerReviews(sellerId),
+        reviews: getSellerReviews(resolvedId),
     };
 }
