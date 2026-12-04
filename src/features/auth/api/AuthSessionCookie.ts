@@ -47,6 +47,26 @@ function readBearerToken(authorization: string): string | undefined {
     return token === "" ? undefined : token;
 }
 
+// 회원 서비스 Hs256Secret(Base64.getDecoder)과 같이 표준 Base64만 받는다.
+// 앞뒤 공백은 trim으로 허용하고, 중간 공백·URL-safe(-_)·잘못된 패딩은 형식 오류다.
+// 32바이트 키의 패딩 포함·생략 입력은 모두 허용한다.
+function isStandardBase64(value: string): boolean {
+    if (value.length === 0 || /\s/.test(value)) {
+        return false;
+    }
+
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(value)) {
+        return false;
+    }
+
+    if (value.includes("=")) {
+        return value.length % 4 === 0;
+    }
+
+    // 패딩 생략 시 Java Base64.getDecoder와 같이 length % 4 === 1은 거부한다.
+    return value.length % 4 !== 1;
+}
+
 function readJwtSecretKey(): Uint8Array {
     const value = process.env.JWT_SECRET_BASE64?.trim();
 
@@ -54,13 +74,11 @@ function readJwtSecretKey(): Uint8Array {
         throw new Error("JWT_SECRET_BASE64가 없습니다.");
     }
 
-    let decoded: Buffer;
-
-    try {
-        decoded = Buffer.from(value, "base64");
-    } catch {
+    if (!isStandardBase64(value)) {
         throw new Error("JWT_SECRET_BASE64 형식이 올바르지 않습니다.");
     }
+
+    const decoded = Buffer.from(value, "base64");
 
     if (decoded.length < JWT_SECRET_MIN_BYTES) {
         throw new Error("JWT_SECRET_BASE64가 너무 짧습니다.");
