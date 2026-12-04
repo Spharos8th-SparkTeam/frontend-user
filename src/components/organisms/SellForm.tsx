@@ -123,7 +123,7 @@ export function SellForm({
 
     return (
         <form
-            className="space-y-8 rounded-[28px] bg-white p-5 shadow-[0_10px_30px_rgba(90,60,30,0.04)] sm:p-6"
+            className="clay-panel space-y-8 rounded-clay p-5 sm:p-6"
             onSubmit={(event) => {
                 event.preventDefault();
                 onSubmit();

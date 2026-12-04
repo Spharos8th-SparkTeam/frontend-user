@@ -102,9 +102,9 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
     }
 
     return (
-        <article className="mt-20 grid gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
+        <article className="mt-10 grid gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
             <ProductGallery title={product.title} images={detail.images} />
-            <div className="flex flex-col">
+            <div className="clay-panel flex flex-col rounded-clay p-5 sm:p-6">
                 <Text variant="catalog">
                     {product.category} · {product.country}
                 </Text>
@@ -114,28 +114,31 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                         status={STATUS_BADGE[product.saleStatus]}
                         label={STATUS_LABEL[product.saleStatus]}
                     />
-                    <span className="text-xs text-[#8A8178]">{detail.postedLabel}</span>
+                    <span className="text-xs text-clay-muted">{detail.postedLabel}</span>
                 </div>
-                <h1 className="mt-3 text-2xl font-semibold tracking-tight text-[#1C1917] sm:text-3xl">
+                <h1
+                    className="mt-3 text-2xl font-bold tracking-tight text-clay-navy sm:text-3xl"
+                    style={{ fontFamily: "var(--font-nunito), Nunito, 'Noto Sans KR', sans-serif" }}
+                >
                     {product.title}
                 </h1>
-                <p className="mt-4 text-3xl font-semibold tabular-nums tracking-tight text-[#1C1917]">
+                <p className="mt-4 text-3xl font-bold tabular-nums tracking-tight text-clay-navy">
                     {formatUsd(product.price)}
                 </p>
-                <p className="mt-2 text-sm text-[#6F675F]">
+                <p className="mt-2 text-sm text-clay-muted">
                     배송비 {formatUsd(detail.shippingFee)} · {detail.location}
                 </p>
-                <p className="mt-6 text-sm leading-7 text-[#58473B]">{product.description}</p>
+                <p className="mt-6 text-sm leading-7 text-clay-muted">{product.description}</p>
                 <dl className="mt-6 grid grid-cols-2 gap-3 text-sm">
-                    <div className="rounded-2xl bg-white border border-[#E7DFD6] px-4 py-3">
-                        <dt className="text-[11px] text-[#8A8178]">조회수</dt>
-                        <dd className="mt-1 font-medium text-[#1C1917]">
+                    <div className="rounded-2xl border border-clay-line bg-white/80 px-4 py-3 shadow-clay-sm">
+                        <dt className="text-[11px] text-clay-muted">조회수</dt>
+                        <dd className="mt-1 font-medium text-clay-navy">
                             {formatCount(detail.viewCount)}
                         </dd>
                     </div>
-                    <div className="rounded-2xl bg-white border border-[#E7DFD6] px-4 py-3">
-                        <dt className="text-[11px] text-[#8A8178]">찜 수</dt>
-                        <dd className="mt-1 font-medium text-[#1C1917]">
+                    <div className="rounded-2xl border border-clay-line bg-white/80 px-4 py-3 shadow-clay-sm">
+                        <dt className="text-[11px] text-clay-muted">찜 수</dt>
+                        <dd className="mt-1 font-medium text-clay-navy">
                             {formatCount(wishCount)}
                         </dd>
                     </div>
@@ -153,7 +156,7 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                     <>
                         <Link
                             href={`/sellers/${seller.id}`}
-                            className="mt-6 block rounded-2xl border border-[#E7DFD6] bg-white p-4 transition hover:-translate-y-0.5 hover:border-[#CDBFB2]"
+                            className="mt-6 block rounded-2xl border border-clay-line bg-white/90 shadow-clay-sm p-4 shadow-clay-sm transition hover:-translate-y-0.5 hover:border-clay-lavender clay-motion"
                         >
                             <div className="flex items-center gap-3">
                                 <Avatar
@@ -161,28 +164,28 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                                     imageUrl={sellerDisplayImageUrl}
                                 />
                                 <div>
-                                    <p className="text-sm font-medium text-[#1C1917]">
+                                    <p className="text-sm font-medium text-[#29264B]">
                                         {sellerDisplayName}
                                     </p>
-                                    <p className="text-xs text-[#8A8178]">
+                                    <p className="text-xs text-[#6B678A]">
                                         평점 {averageReviewRating(detail.reviews)} · 거래{" "}
                                         {formatCount(seller.sales)} · 후기{" "}
                                         {formatCount(detail.reviewCount)}
                                     </p>
                                 </div>
                             </div>
-                            <p className="mt-3 text-sm leading-6 text-[#6F675F]">{seller.bio}</p>
-                            <p className="mt-2 text-xs text-[#8A8178]">
+                            <p className="mt-3 text-sm leading-6 text-[#6B678A]">{seller.bio}</p>
+                            <p className="mt-2 text-xs text-[#6B678A]">
                                 {seller.city} · 프로필 보기
                             </p>
                         </Link>
                         {reserved ? (
-                            <p className="mt-4 text-sm text-[#8A5A12]">
+                            <p className="mt-4 text-sm text-[#7A5C00]">
                                 예약 중이에요. 판매자에게 먼저 메시지를 남겨 주세요.
                             </p>
                         ) : null}
                         {sold ? (
-                            <p className="mt-4 text-sm text-[#6F675F]">판매가 완료된 매물이에요.</p>
+                            <p className="mt-4 text-sm text-[#6B678A]">판매가 완료된 매물이에요.</p>
                         ) : null}
                         <div className="mt-6 flex flex-wrap gap-2">
                             <Button
@@ -228,31 +231,31 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                             )}
                         </div>
                         {sold ? null : (
-                            <p className="mt-3 text-xs leading-5 text-[#8A8178]">
+                            <p className="mt-3 text-xs leading-5 text-[#6B678A]">
                                 구매신청은 채팅으로 전달됩니다.
                             </p>
                         )}
                         {actionMessage ? (
-                            <p className="mt-3 text-sm text-[#49382F]">{actionMessage}</p>
+                            <p className="mt-3 text-sm text-[#29264B]">{actionMessage}</p>
                         ) : null}
                         <div className="mt-3 flex gap-4">
                             <button
                                 type="button"
                                 onClick={() => requireMember(() => toggleProductWish(product.id))}
-                                className="text-sm text-[#6F675F] underline-offset-4 hover:underline"
+                                className="text-sm text-[#6B678A] underline-offset-4 hover:underline"
                             >
                                 {wished ? "찜 해제" : "찜하기"}
                             </button>
                             <button
                                 type="button"
                                 onClick={() => requireMember(() => setReportOpen(true))}
-                                className="text-sm text-[#6F675F] underline-offset-4 hover:underline"
+                                className="text-sm text-[#6B678A] underline-offset-4 hover:underline"
                             >
                                 신고
                             </button>
                         </div>
                         {reported ? (
-                            <p className="mt-3 text-sm text-[#49382F]">신고를 접수했습니다.</p>
+                            <p className="mt-3 text-sm text-[#29264B]">신고를 접수했습니다.</p>
                         ) : null}
                     </>
                 )}

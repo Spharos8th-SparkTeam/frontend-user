@@ -56,16 +56,16 @@ export function ProductCard({
     }
 
     return (
-        <article className="relative flex h-full flex-col rounded-[28px] p-0.5">
+        <article className="relative flex h-full flex-col rounded-clay bg-white p-2.5 shadow-card transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-clay clay-motion">
             <Link href={href} className="flex h-full flex-col gap-3">
                 <Image src={imageSrc} alt={imageAlt} />
                 <ProductMeta category={category} country={country} />
-                <p className="line-clamp-2 text-sm font-medium leading-5 text-[#1C1917]">{title}</p>
+                <p className="line-clamp-2 text-sm font-semibold leading-5 text-clay-navy">{title}</p>
                 <div className="mt-auto pt-1">
                     <PriceStatus price={price} status={status} statusLabel={statusLabel} />
                 </div>
             </Link>
-            <div className="absolute right-2 top-2">
+            <div className="absolute right-3 top-3">
                 <WishButton
                     wished={wished}
                     count={wishCount}

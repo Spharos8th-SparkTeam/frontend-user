@@ -80,26 +80,26 @@ export function TrackingDialog({ trackingNumber, productTitle, onClose }: Tracki
     }, []);
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/40 px-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#29264B]/40 px-4">
             <div
                 ref={dialogRef}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={titleId}
-                className="w-full max-w-md rounded-[28px] bg-white p-5 shadow-[0_10px_30px_rgba(90,60,30,0.04)] sm:p-6"
+                className="w-full max-w-md clay-panel rounded-clay p-5 sm:p-6"
             >
-                <h2 id={titleId} className="text-base font-semibold text-[#1C1917]">
+                <h2 id={titleId} className="text-base font-semibold text-[#29264B]">
                     배송 조회
                 </h2>
-                <p className="mt-2 text-sm text-[#6F675F]">{productTitle}</p>
-                <dl className="mt-5 flex flex-col gap-3 rounded-2xl border border-[#E7DFD6] bg-[#FFF9F4] p-4">
+                <p className="mt-2 text-sm text-[#6B678A]">{productTitle}</p>
+                <dl className="mt-5 flex flex-col gap-3 rounded-2xl border border-clay-line bg-white/70 p-4">
                     <div>
-                        <dt className="text-xs text-[#8A8178]">운송장 번호</dt>
-                        <dd className="mt-1 text-sm font-medium text-[#1C1917]">{trackingNumber}</dd>
+                        <dt className="text-xs text-[#6B678A]">운송장 번호</dt>
+                        <dd className="mt-1 text-sm font-medium text-[#29264B]">{trackingNumber}</dd>
                     </div>
                     <div>
-                        <dt className="text-xs text-[#8A8178]">배송 상태</dt>
-                        <dd className="mt-1 text-sm text-[#1C1917]">
+                        <dt className="text-xs text-[#6B678A]">배송 상태</dt>
+                        <dd className="mt-1 text-sm text-[#29264B]">
                             택배사 API 연동 후 자동으로 조회됩니다.
                         </dd>
                     </div>

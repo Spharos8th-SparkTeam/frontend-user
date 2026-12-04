@@ -88,7 +88,7 @@ export function LoginPage() {
                 description="이메일로 들어오거나, 아래 소셜 계정을 사용할 수 있어요."
             />
             <form
-                className="space-y-6 rounded-[28px] bg-white p-5 shadow-[0_10px_30px_rgba(90,60,30,0.04)] sm:p-6"
+                className="space-y-6 clay-panel rounded-clay p-5 sm:p-6"
                 onSubmit={(event) => {
                     event.preventDefault();
                     void submit();
@@ -114,14 +114,14 @@ export function LoginPage() {
                         onChange={setPassword}
                     />
                 </FormField>
-                {error ? <p className="text-sm text-[#BA5847]">{error}</p> : null}
+                {error ? <p className="text-sm text-[#8454E8]">{error}</p> : null}
                 <Button variant="accent" type="submit" className="w-full" disabled={pending}>
                     {pending ? "로그인 중" : "이메일로 로그인"}
                 </Button>
-                <p className="text-center text-sm text-[#6F675F]">
+                <p className="text-center text-sm text-[#6B678A]">
                     계정이 없으신가요? <InlineLink href="/signup">회원가입</InlineLink>
                 </p>
-                <div className="border-t border-[#E7DFD6] pt-6">
+                <div className="border-t border-clay-line pt-6">
                     <SocialAuthGroup
                         title="또는 소셜 계정으로 계속하기"
                         options={[

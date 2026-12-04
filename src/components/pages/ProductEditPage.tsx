@@ -21,7 +21,7 @@ export function ProductEditPage({ detail }: ProductEditPageProps) {
     if (!isMemberSeller(detail.seller.id, member.memberId)) {
         return (
             <div className="mx-auto flex w-full max-w-xl flex-col items-start gap-4 pt-8">
-                <p className="text-sm text-[#1C1917]">내가 등록한 상품만 수정할 수 있어요.</p>
+                <p className="text-sm text-[#29264B]">내가 등록한 상품만 수정할 수 있어요.</p>
                 <Button href={`/products/${detail.product.id}`} variant="secondary">
                     상품으로 돌아가기
                 </Button>

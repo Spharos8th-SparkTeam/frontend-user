@@ -170,7 +170,7 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
 
     return (
         <PageLocaleContext.Provider value={locale}>
-            <div className="flex min-h-full flex-col bg-[#FFF9F4] text-[#1C1917]">
+            <div className="flex min-h-full flex-col text-clay-navy">
                 <Header
                     searchLabel={translate(locale, "search")}
                     searchValue={query}
@@ -198,7 +198,7 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
                     categoryNav={
                         <>
                             {categoryMessage ? (
-                                <p className="pt-3 text-sm text-[#6F675F]">{categoryMessage}</p>
+                                <p className="pt-3 text-sm text-[#6B678A]">{categoryMessage}</p>
                             ) : null}
                             <Suspense
                                 fallback={

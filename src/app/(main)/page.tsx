@@ -4,7 +4,7 @@ import { getMainNewProducts, getMainPopularProducts } from "@/features/product/a
 
 export default function Page() {
     return (
-        <Suspense fallback={<p className="text-sm text-[#6F675F]">상품을 불러오는 중</p>}>
+        <Suspense fallback={<p className="text-sm text-[#6B678A]">상품을 불러오는 중</p>}>
             <HomeRoute />
         </Suspense>
     );

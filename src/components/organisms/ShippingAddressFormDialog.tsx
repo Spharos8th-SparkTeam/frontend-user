@@ -170,27 +170,27 @@ export function ShippingAddressFormDialog({
     }
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/40 px-4 py-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#29264B]/40 px-4 py-6">
             <form
                 ref={dialogRef}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={titleId}
-                className="max-h-[min(90vh,720px)] w-full max-w-md overflow-y-auto rounded-[28px] bg-white p-5 shadow-[0_10px_30px_rgba(90,60,30,0.04)] sm:p-6"
+                className="max-h-[min(90vh,720px)] w-full max-w-md overflow-y-auto clay-panel rounded-clay p-5 sm:p-6"
                 onSubmit={(event) => {
                     event.preventDefault();
                     submit();
                 }}
             >
                 <div className="flex items-start justify-between gap-3">
-                    <h2 id={titleId} className="text-lg font-semibold text-[#1C1917]">
+                    <h2 id={titleId} className="text-lg font-semibold text-[#29264B]">
                         {mode === "create" ? "새 배송지" : "배송지 수정"}
                     </h2>
                     <Button variant="ghost" ariaLabel="닫기" onClick={onClose}>
                         닫기
                     </Button>
                 </div>
-                <p className="mt-2 text-sm leading-6 text-[#6F675F]">
+                <p className="mt-2 text-sm leading-6 text-[#6B678A]">
                     기본 배송지는 항상 1개입니다. 기본 배송지는 다른 주소를 기본으로 바꾼 뒤에만
                     삭제할 수 있어요.
                 </p>
@@ -250,7 +250,7 @@ export function ShippingAddressFormDialog({
                         기본 배송지로 설정
                     </Checkbox>
                 </div>
-                {error ? <p className="mt-4 text-sm text-[#BA5847]">{error}</p> : null}
+                {error ? <p className="mt-4 text-sm text-[#8454E8]">{error}</p> : null}
                 <div className="mt-6 flex gap-2">
                     <Button
                         variant="secondary"

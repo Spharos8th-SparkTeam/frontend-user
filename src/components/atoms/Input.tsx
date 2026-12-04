@@ -1,6 +1,6 @@
 const VARIANT_CLASS = {
-    pill: "rounded-full bg-[#F4EDE7] py-2.5 pl-13 text-[#686B60] placeholder:text-[#686B60]",
-    field: "rounded-2xl border border-[#E7DFD6] bg-white px-4 py-3 text-[#1C1917] placeholder:text-[#B3A89F] focus:border-[#CDBFB2]",
+    pill: "rounded-full bg-clay-peach/50 py-2.5 pl-13 text-clay-navy placeholder:text-clay-muted shadow-clay-sm",
+    field: "rounded-2xl border border-clay-line bg-white px-4 py-3 text-clay-navy placeholder:text-clay-muted focus:border-clay-lavender shadow-clay-sm",
 } as const;
 
 type InputProps = {
@@ -36,7 +36,7 @@ export function Input({
             readOnly={readOnly}
             onChange={(event) => onChange(event.target.value)}
             className={`w-full text-sm outline-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden ${VARIANT_CLASS[variant]} ${
-                readOnly ? "bg-[#FBF7F3] text-[#6F675F]" : ""
+                readOnly ? "bg-clay-pink/40 text-clay-muted" : ""
             } ${className}`}
         />
     );

@@ -1,5 +1,6 @@
 "use client";
 
+import { CategoryShowcase } from "@/components/organisms/CategoryShowcase";
 import { HeroSection } from "@/components/organisms/HeroSection";
 import { ProductSection, type ProductSectionItem } from "@/components/organisms/ProductSection";
 import { usePageLocale } from "@/components/templates/MainTemplate";
@@ -7,6 +8,7 @@ import { getVisibleLikeCount } from "@/features/product/api/GetHomeProductList";
 import type { HomeProduct } from "@/features/product/api/GetProductApi";
 import {
     CATEGORY_ALL_SLUG,
+    CATEGORY_LIST,
     SALE_STATUS,
     formatUsd,
     type SaleStatus,
@@ -38,13 +40,21 @@ export function HomePage({ popularProducts, newProducts, loadError }: HomePagePr
 
     return (
         <>
-            {loadError ? <p className="text-sm text-[#BA5847]">{loadError}</p> : null}
+            {loadError ? <p className="text-sm text-clay-purple">{loadError}</p> : null}
             <HeroSection
                 eyebrow={translate(locale, "heroEyebrow")}
                 title={translate(locale, "heroTitle")}
                 description={translate(locale, "heroBody")}
                 primaryAction={{ href: "/sell", label: translate(locale, "sell") }}
                 secondaryAction={{ href: "/orders", label: translate(locale, "orders") }}
+            />
+            <CategoryShowcase
+                title={translate(locale, "categoryNav")}
+                description={translate(locale, "footerTagline")}
+                categories={CATEGORY_LIST.map((category) => ({
+                    href: `/c/${category.slug}`,
+                    label: category.label,
+                }))}
             />
             <ProductSection
                 title={translate(locale, "popularTitle")}

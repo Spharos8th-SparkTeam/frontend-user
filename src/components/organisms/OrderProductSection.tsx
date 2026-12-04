@@ -8,12 +8,12 @@ type OrderProductSectionProps = {
 
 export function OrderProductSection({ order }: OrderProductSectionProps) {
     return (
-        <section className="rounded-2xl border border-[#E7DFD6] bg-white p-5 sm:p-6">
-            <h2 className="text-sm font-semibold text-[#8A8178]">상품</h2>
+        <section className="rounded-2xl border border-clay-line bg-white/90 shadow-clay-sm p-5 sm:p-6">
+            <h2 className="text-sm font-semibold text-[#6B678A]">상품</h2>
             <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-start">
                 <Link
                     href={`/products/${order.productId}`}
-                    className="relative h-28 w-28 shrink-0 overflow-hidden rounded-[18px] bg-[#F4EFE9]"
+                    className="relative h-28 w-28 shrink-0 overflow-hidden rounded-[18px] bg-[#FFF0E8]"
                 >
                     {order.productImageUrl ? (
                         <NextImage
@@ -28,13 +28,13 @@ export function OrderProductSection({ order }: OrderProductSectionProps) {
                 <div className="min-w-0">
                     <Link
                         href={`/products/${order.productId}`}
-                        className="text-base font-semibold text-[#1C1917] hover:text-[#BA5847]"
+                        className="text-base font-semibold text-[#29264B] hover:text-[#8454E8]"
                     >
                         {order.productTitle}
                     </Link>
-                    <p className="mt-2 text-sm text-[#6F675F]">수량 {order.quantity}</p>
+                    <p className="mt-2 text-sm text-[#6B678A]">수량 {order.quantity}</p>
                     {order.productDescription ? (
-                        <p className="mt-3 text-sm leading-6 text-[#58473B]">
+                        <p className="mt-3 text-sm leading-6 text-[#6B678A]">
                             {order.productDescription}
                         </p>
                     ) : null}

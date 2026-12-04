@@ -15,16 +15,16 @@ type OrderPaymentSectionProps = {
 function InfoRow({ label, value }: { label: string; value: string }) {
     return (
         <div className="grid gap-1 sm:grid-cols-[140px_minmax(0,1fr)] sm:gap-4">
-            <dt className="text-sm text-[#8A8178]">{label}</dt>
-            <dd className="text-sm text-[#1C1917]">{value}</dd>
+            <dt className="text-sm text-[#6B678A]">{label}</dt>
+            <dd className="text-sm text-[#29264B]">{value}</dd>
         </div>
     );
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
     return (
-        <section className="rounded-2xl border border-[#E7DFD6] bg-white p-5 sm:p-6">
-            <h2 className="text-sm font-semibold text-[#8A8178]">{title}</h2>
+        <section className="rounded-2xl border border-clay-line bg-white/90 shadow-clay-sm p-5 sm:p-6">
+            <h2 className="text-sm font-semibold text-[#6B678A]">{title}</h2>
             <dl className="mt-4 flex flex-col gap-3">{children}</dl>
         </section>
     );
@@ -36,9 +36,9 @@ function PartyCard({ order }: { order: Order }) {
         <>
             <Avatar initial={order.counterparty.name} />
             <div>
-                <p className="text-sm font-semibold text-[#1C1917]">{order.counterparty.name}</p>
+                <p className="text-sm font-semibold text-[#29264B]">{order.counterparty.name}</p>
                 {order.counterparty.handle || order.counterparty.city ? (
-                    <p className="mt-1 text-sm text-[#6F675F]">
+                    <p className="mt-1 text-sm text-[#6B678A]">
                         {[order.counterparty.handle, order.counterparty.city]
                             .filter(Boolean)
                             .join(" · ")}
@@ -49,8 +49,8 @@ function PartyCard({ order }: { order: Order }) {
     );
 
     return (
-        <section className="rounded-2xl border border-[#E7DFD6] bg-white p-5 sm:p-6">
-            <h2 className="text-sm font-semibold text-[#8A8178]">{partyLabel}</h2>
+        <section className="rounded-2xl border border-clay-line bg-white/90 shadow-clay-sm p-5 sm:p-6">
+            <h2 className="text-sm font-semibold text-[#6B678A]">{partyLabel}</h2>
             {order.counterparty.id ? (
                 <Link href={`/sellers/${order.counterparty.id}`} className="mt-4 flex items-center gap-3">
                     {profile}
