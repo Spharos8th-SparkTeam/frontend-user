@@ -2,13 +2,15 @@
 
 // 액세스 토큰은 localStorage에 두지 않고 HttpOnly 쿠키로만 보관한다.
 // 주문 조회 주체는 쿠키의 회원 UUID가 아니라, 서명·만료가 검증된 JWT sub다.
-import { errors, importSPKI, jwtVerify } from "jose";
+import { errors, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { TEST_ACCOUNT } from "@/features/auth/model/TestAccount";
 
 const ACCESS_TOKEN_COOKIE = "respark-access-token";
 // 소셜 목업 전용. JWT 대신 데모 회원 UUID만 담아 프로필 쓰기 권한을 연다.
 const DEMO_MEMBER_COOKIE = "respark-demo-member-id";
+// backend-user HS256 비밀값과 같다. 표준 Base64 디코드 후 32바이트 이상이어야 한다.
+const JWT_SECRET_MIN_BYTES = 32;
 
 const AUTH_COOKIE_OPTIONS = {
     httpOnly: true,
@@ -45,14 +47,26 @@ function readBearerToken(authorization: string): string | undefined {
     return token === "" ? undefined : token;
 }
 
-function readJwtPublicKeyPem(): string {
-    const pem = process.env.JWT_PUBLIC_KEY?.trim();
+function readJwtSecretKey(): Uint8Array {
+    const value = process.env.JWT_SECRET_BASE64?.trim();
 
-    if (!pem) {
-        throw new Error("JWT_PUBLIC_KEY가 없습니다.");
+    if (!value) {
+        throw new Error("JWT_SECRET_BASE64가 없습니다.");
     }
 
-    return pem.replace(/\\n/g, "\n");
+    let decoded: Buffer;
+
+    try {
+        decoded = Buffer.from(value, "base64");
+    } catch {
+        throw new Error("JWT_SECRET_BASE64 형식이 올바르지 않습니다.");
+    }
+
+    if (decoded.length < JWT_SECRET_MIN_BYTES) {
+        throw new Error("JWT_SECRET_BASE64가 너무 짧습니다.");
+    }
+
+    return new Uint8Array(decoded);
 }
 
 function readJwtIssuer(): string {
@@ -75,11 +89,10 @@ function readJwtAudience(): string {
     return audience;
 }
 
-// 회원 서비스 RS256 액세스 토큰의 서명·만료·iss·aud를 확인한 뒤 sub(회원 UUID)를 반환한다.
+// 회원 서비스 HS256 액세스 토큰의 서명·만료·iss·aud를 확인한 뒤 sub(회원 UUID)를 반환한다.
 async function verifyAccessTokenMemberId(token: string): Promise<string> {
-    const key = await importSPKI(readJwtPublicKeyPem(), "RS256");
-    const { payload } = await jwtVerify(token, key, {
-        algorithms: ["RS256"],
+    const { payload } = await jwtVerify(token, readJwtSecretKey(), {
+        algorithms: ["HS256"],
         issuer: readJwtIssuer(),
         audience: readJwtAudience(),
         requiredClaims: ["sub", "exp"],
