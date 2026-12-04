@@ -269,21 +269,21 @@ export function SellerPage({ profile }: SellerPageProps) {
 
     return (
         <section className="mt-10 flex flex-col gap-8">
-            <header className="flex flex-col gap-2 border border-[#E7DFD6] rounded-2xl bg-white p-4">
+            <header className="flex flex-col gap-2 border border-clay-line rounded-2xl bg-white p-4">
                 <div className="flex items-center gap-4">
                     <Avatar initial={shopName} size="lg" imageUrl={shopImageUrl} />
                     <div>
                         <Heading level="h2">{shopName}</Heading>
-                        <p className="mt-2 text-sm text-[#8A8178]">
+                        <p className="mt-2 text-sm text-[#6B678A]">
                             {seller.handle} · {seller.city}
                         </p>
-                        <p className="mt-3 text-sm text-[#6F675F]">
+                        <p className="mt-3 text-sm text-[#6B678A]">
                             평균 평점 {averageRating(reviews)} · 거래 {formatCount(seller.sales)} ·
                             후기 {formatCount(reviews.length)}
                         </p>
                     </div>
                 </div>
-                <p className="mt-4 max-w-2xl text-sm leading-7 text-[#58473B]">{seller.bio}</p>
+                <p className="mt-4 max-w-2xl text-sm leading-7 text-[#6B678A]">{seller.bio}</p>
             </header>
             <div role="tablist" aria-label="판매자 상품" className="flex flex-wrap gap-4">
                 {TAB_LIST.map((item) => {
@@ -300,8 +300,8 @@ export function SellerPage({ profile }: SellerPageProps) {
                             }}
                             className={
                                 selected
-                                    ? "text-sm font-semibold text-[#BA5847]"
-                                    : "text-sm text-[#8A8178]"
+                                    ? "text-sm font-semibold text-[#8454E8]"
+                                    : "text-sm text-[#6B678A]"
                             }
                         >
                             {item.label}
@@ -320,7 +320,7 @@ export function SellerPage({ profile }: SellerPageProps) {
                     />
                     {activeKindState.error ? (
                         <div className="flex flex-col items-center gap-2">
-                            <p className="text-sm text-[#BA5847]">{activeKindState.error}</p>
+                            <p className="text-sm text-[#8454E8]">{activeKindState.error}</p>
                             {activeKindState.reason === "invalid_cursor" ? (
                                 <Button
                                     variant="secondary"
@@ -337,7 +337,7 @@ export function SellerPage({ profile }: SellerPageProps) {
                         </div>
                     ) : null}
                     {activeList.products.length > 0 ? (
-                        <p className="text-center text-xs text-[#8A8178]">
+                        <p className="text-center text-xs text-[#6B678A]">
                             {activeList.products.length}개 · {USER_SHOP_PAGE_SIZE}개씩 더 보기
                         </p>
                     ) : null}
@@ -371,7 +371,7 @@ function ProductGrid({
 }) {
     if (products.length === 0) {
         return (
-            <Text variant="caption" className="text-sm tracking-normal text-[#8A8178]">
+            <Text variant="caption" className="text-sm tracking-normal text-[#6B678A]">
                 보여줄 상품이 없어요.
             </Text>
         );
@@ -409,7 +409,7 @@ function ProductGrid({
 function ReviewList({ reviews }: { reviews: ProductReview[] }) {
     if (reviews.length === 0) {
         return (
-            <Text variant="caption" className="text-sm tracking-normal text-[#8A8178]">
+            <Text variant="caption" className="text-sm tracking-normal text-[#6B678A]">
                 아직 후기가 없어요.
             </Text>
         );
@@ -418,13 +418,13 @@ function ReviewList({ reviews }: { reviews: ProductReview[] }) {
     return (
         <ul className="flex flex-col gap-3">
             {reviews.map((review) => (
-                <li key={review.id} className="rounded-2xl border border-[#E7DFD6] bg-white p-4">
+                <li key={review.id} className="rounded-2xl border border-clay-line bg-white/90 shadow-clay-sm p-4">
                     <div className="flex items-center justify-between gap-3">
-                        <p className="text-sm font-medium text-[#1C1917]">{review.author}</p>
-                        <p className="text-sm text-[#BA5847]">평점 {review.rating.toFixed(1)}</p>
+                        <p className="text-sm font-medium text-[#29264B]">{review.author}</p>
+                        <p className="text-sm text-[#8454E8]">평점 {review.rating.toFixed(1)}</p>
                     </div>
-                    <p className="mt-2 text-sm leading-6 text-[#58473B]">{review.text}</p>
-                    <p className="mt-2 text-xs text-[#8A8178]">{review.createdAt}</p>
+                    <p className="mt-2 text-sm leading-6 text-[#6B678A]">{review.text}</p>
+                    <p className="mt-2 text-xs text-[#6B678A]">{review.createdAt}</p>
                 </li>
             ))}
         </ul>

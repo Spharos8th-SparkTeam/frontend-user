@@ -110,7 +110,7 @@ export function OrderDetailPage({
 
     if (loading) {
         return (
-            <p className="mx-auto max-w-4xl pt-10 text-sm text-[#8A8178]">
+            <p className="mx-auto max-w-4xl pt-10 text-sm text-[#6B678A]">
                 거래 상세를 불러오는 중이에요.
             </p>
         );
@@ -118,7 +118,7 @@ export function OrderDetailPage({
 
     if (!order) {
         return (
-            <p className="mx-auto max-w-4xl pt-10 text-sm text-[#BA5847]">
+            <p className="mx-auto max-w-4xl pt-10 text-sm text-[#8454E8]">
                 {loadError || "거래를 찾을 수 없어요."}
             </p>
         );
@@ -165,13 +165,13 @@ export function OrderDetailPage({
                             ) : null}
                         </div>
                         {showConfirm ? (
-                            <p className="text-sm leading-6 text-[#6F675F]">
+                            <p className="text-sm leading-6 text-[#6B678A]">
                                 배송완료 후 5일이 지나면 자동으로 구매 확정됩니다. 구매 확정
                                 이후에는 거래 취소할 수 없어요.
                             </p>
                         ) : null}
                         {showCancel && !showConfirm ? (
-                            <p className="text-sm leading-6 text-[#6F675F]">
+                            <p className="text-sm leading-6 text-[#6B678A]">
                                 결제 완료 이전은 바로 취소되고, 배송 완료 이후는 관리자 확인 후
                                 처리됩니다.
                             </p>

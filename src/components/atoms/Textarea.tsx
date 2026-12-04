@@ -28,7 +28,7 @@ export function Textarea({
             required={required}
             placeholder={placeholder}
             onChange={(event) => onChange(event.target.value)}
-            className={`min-h-36 w-full resize-y rounded-2xl border border-[#E7DFD6] bg-white px-4 py-3 text-sm leading-6 text-[#1C1917] outline-none placeholder:text-[#B3A89F] focus:border-[#CDBFB2] ${className}`}
+            className={`min-h-36 w-full resize-y rounded-2xl border border-clay-line bg-white px-4 py-3 text-sm leading-6 text-clay-navy outline-none placeholder:text-[#9A96B0] shadow-clay-sm focus:border-clay-lavender ${className}`}
         />
     );
 }

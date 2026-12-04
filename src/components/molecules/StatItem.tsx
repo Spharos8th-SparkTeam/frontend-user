@@ -7,8 +7,8 @@ export type StatItemProps = {
 export function StatItem({ label, value }: StatItemProps) {
     return (
         <div className="flex flex-col items-center gap-1">
-            <dt className="text-xs text-[#8A8178]">{label}</dt>
-            <dd className="text-xl font-semibold tabular-nums text-[#49382F]">
+            <dt className="text-xs text-[#6B678A]">{label}</dt>
+            <dd className="text-xl font-semibold tabular-nums text-[#29264B]">
                 {new Intl.NumberFormat("ko-KR").format(value)}
             </dd>
         </div>

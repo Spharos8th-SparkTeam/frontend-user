@@ -11,12 +11,12 @@ type CheckListProps = {
 export function CheckList({ title, items, guideHref, guideLabel }: CheckListProps) {
     return (
         <div>
-            <Text variant="caption" className="tracking-normal text-[#1C1917]">
+            <Text variant="caption" className="tracking-normal text-[#29264B]">
                 {title}
             </Text>
             <ul className="mt-3 space-y-1">
                 {items.map((item) => (
-                    <li key={item} className="flex gap-2 text-xs leading-4 text-[#6F675F]">
+                    <li key={item} className="flex gap-2 text-xs leading-4 text-[#6B678A]">
                         <span aria-hidden="true">•</span>
                         <span>{item}</span>
                     </li>

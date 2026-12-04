@@ -24,7 +24,7 @@ export function ShippingAddressTemplate({
                 <InlineLink href="/mypage">마이페이지</InlineLink>
                 <Text variant="eyebrow">ADDRESS</Text>
                 <Heading level="h2">배송지 관리</Heading>
-                <p className="max-w-2xl text-sm leading-6 text-[#6F675F]">{description}</p>
+                <p className="max-w-2xl text-sm leading-6 text-[#6B678A]">{description}</p>
                 <div className="flex flex-wrap gap-2">{actions}</div>
             </header>
             {notice}

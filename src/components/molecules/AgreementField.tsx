@@ -28,7 +28,7 @@ export function AgreementField({
                 <button
                     type="button"
                     onClick={onView}
-                    className="shrink-0 text-xs font-medium text-[#BA5847] hover:text-[#D47B68]"
+                    className="shrink-0 text-xs font-medium text-[#8454E8] hover:text-[#9565F5]"
                 >
                     {viewLabel}
                 </button>

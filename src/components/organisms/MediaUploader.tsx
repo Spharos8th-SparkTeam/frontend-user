@@ -51,7 +51,7 @@ export function MediaUploader({
                     <div
                         key={item.id}
                         className={`w-28 sm:w-32 ${
-                            overIndex === index ? "rounded-2xl ring-2 ring-[#E08B78]" : ""
+                            overIndex === index ? "rounded-2xl ring-2 ring-[#8454E8]" : ""
                         } ${item.video ? "" : "cursor-grab active:cursor-grabbing"}`}
                         draggable={!item.video}
                         onDragStart={(event) => {

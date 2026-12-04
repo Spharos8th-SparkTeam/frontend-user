@@ -275,6 +275,7 @@ export function CategoryPage({
                 page: currentPage,
                 pageCount,
                 onPageChange: setPage,
+                loading,
             }}
         />
     );

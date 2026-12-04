@@ -698,7 +698,7 @@ export function ShippingAddressPage() {
                                 <p
                                     className={
                                         notice.tone === "error"
-                                            ? "text-sm text-[#BA5847]"
+                                            ? "text-sm text-[#8454E8]"
                                             : "text-sm text-[#2F7D4A]"
                                     }
                                 >
@@ -728,17 +728,17 @@ export function ShippingAddressPage() {
                 }
             >
                 {loading ? (
-                    <p className="rounded-2xl border border-dashed border-[#E7DFD6] bg-white px-5 py-10 text-center text-sm text-[#8A8178]">
+                    <p className="rounded-2xl border border-dashed border-clay-line bg-white px-5 py-10 text-center text-sm text-[#6B678A]">
                         배송지를 불러오는 중이에요.
                     </p>
                 ) : !listReady && addresses.length === 0 ? (
-                    <p className="rounded-2xl border border-dashed border-[#E7DFD6] bg-white px-5 py-10 text-center text-sm text-[#8A8178]">
+                    <p className="rounded-2xl border border-dashed border-clay-line bg-white px-5 py-10 text-center text-sm text-[#6B678A]">
                         {listRefreshFailed
                             ? "목록을 다시 불러온 뒤에 배송지를 변경할 수 있어요."
                             : "배송지 목록을 불러오지 못했어요. 다시 불러와 주세요."}
                     </p>
                 ) : addresses.length === 0 ? (
-                    <p className="rounded-2xl border border-dashed border-[#E7DFD6] bg-white px-5 py-10 text-center text-sm text-[#8A8178]">
+                    <p className="rounded-2xl border border-dashed border-clay-line bg-white px-5 py-10 text-center text-sm text-[#6B678A]">
                         아직 등록된 배송지가 없어요. 배송지를 추가해 주세요.
                     </p>
                 ) : (

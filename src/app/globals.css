@@ -1,20 +1,76 @@
 @import "tailwindcss";
 
-:root {
-    --background: #fff9f5;
-    --foreground: #49382f;
-}
-
 @theme inline {
-    --color-background: var(--background);
-    --color-foreground: var(--foreground);
+    --color-background: #fff8f2;
+    --color-foreground: #29264b;
+
+    --color-clay-peach: #ffd6c2;
+    --color-clay-pink: #ffe4e8;
+    --color-clay-lavender: #dccbff;
+    --color-clay-butter: #ffe28a;
+    /* #9565F5는 흰 글자 대비 3.85:1 → 버튼용 #8454E8 */
+    --color-clay-purple: #8454e8;
+    --color-clay-purple-bright: #9565f5;
+    --color-clay-cream: #fff8f2;
+    --color-clay-navy: #29264b;
+    --color-clay-card: #ffffff;
+    --color-clay-muted: #6b678a;
+    --color-clay-line: #f0e4da;
+
+    --color-status-sale-bg: #e4f6ec;
+    --color-status-sale-text: #1f6b3d;
+    --color-status-reserved-bg: #fff3c9;
+    --color-status-reserved-text: #7a5c00;
+    --color-status-sold-bg: #eeeaf4;
+    --color-status-sold-text: #5a5670;
+
     --font-sans: var(--font-noto), "Nanum Gothic", "Noto Sans KR", sans-serif;
+    --font-display: var(--font-nunito), "Nunito", "Noto Sans KR", "Nanum Gothic", sans-serif;
+
+    --radius-clay: 28px;
+    --radius-clay-sm: 18px;
+
+    --shadow-clay:
+        10px 12px 28px rgba(120, 90, 140, 0.14), -6px -6px 18px rgba(255, 255, 255, 0.95),
+        inset 3px 3px 8px rgba(255, 255, 255, 0.75), inset -3px -4px 10px rgba(140, 110, 160, 0.1);
+    --shadow-clay-sm:
+        6px 8px 18px rgba(120, 90, 140, 0.12), -4px -4px 12px rgba(255, 255, 255, 0.9),
+        inset 2px 2px 5px rgba(255, 255, 255, 0.7), inset -2px -2px 6px rgba(140, 110, 160, 0.08);
+    --shadow-clay-pressed:
+        inset 5px 5px 12px rgba(120, 90, 140, 0.18), inset -4px -4px 10px rgba(255, 255, 255, 0.85);
+    --shadow-float: 0 14px 36px rgba(90, 70, 120, 0.1);
+    --shadow-card: 0 12px 32px rgba(90, 70, 120, 0.08);
 }
 
+:root {
+    --background: #fff8f2;
+    --foreground: #29264b;
+    --font-display: var(--font-nunito), "Nunito", "Noto Sans KR", "Nanum Gothic", sans-serif;
+}
+
+html {
+    min-height: 100%;
+    background-color: #fff8f2;
+}
+
+/* 스크롤해도 이어지는 부드러운 배경 (구간 끊김 완화) */
 body {
-    background: var(--background);
-    color: var(--foreground);
+    min-height: 100%;
+    color: #29264b;
     font-family: var(--font-sans), "Nanum Gothic", sans-serif;
+    background-color: #fff8f2;
+    background-image: linear-gradient(
+        160deg,
+        #ffe9df 0%,
+        #fff4ee 18%,
+        #fff8f2 36%,
+        #f7f2ff 58%,
+        #fff6f8 78%,
+        #fff8f2 100%
+    );
+    background-attachment: fixed;
+    background-repeat: no-repeat;
+    background-size: cover;
 }
 
 .scroll-clean {
@@ -23,4 +79,18 @@ body {
 
 .scroll-clean::-webkit-scrollbar {
     display: none;
+}
+
+.clay-panel {
+    border: 1px solid rgba(255, 255, 255, 0.75);
+    background: rgba(255, 255, 255, 0.72);
+    box-shadow: var(--shadow-card);
+    backdrop-filter: blur(12px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .clay-motion {
+        transition: none !important;
+        transform: none !important;
+    }
 }

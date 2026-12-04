@@ -31,7 +31,7 @@ export function PriceRange({
 }: PriceRangeProps) {
     return (
         <div>
-            <p className="text-sm text-[#8A8178]">{label}</p>
+            <p className="text-sm text-clay-muted">{label}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
                 <input
                     inputMode="numeric"
@@ -39,9 +39,9 @@ export function PriceRange({
                     placeholder={minPlaceholder}
                     aria-label={minPlaceholder}
                     onChange={(event) => changeAmount(event.target.value, onMinChange)}
-                    className="w-28 rounded-full border border-[#E7DFD6] bg-white px-4 py-2 text-sm text-[#1C1917] outline-none placeholder:text-[#B3A89F] focus:border-[#CDBFB2]"
+                    className="w-28 rounded-full border border-clay-line bg-white px-4 py-2 text-sm text-clay-navy outline-none placeholder:text-[#9A96B0] shadow-clay-sm focus:border-clay-lavender"
                 />
-                <span className="text-sm" aria-hidden="true">
+                <span className="text-sm text-clay-muted" aria-hidden="true">
                     -
                 </span>
                 <input
@@ -50,17 +50,17 @@ export function PriceRange({
                     placeholder={maxPlaceholder}
                     aria-label={maxPlaceholder}
                     onChange={(event) => changeAmount(event.target.value, onMaxChange)}
-                    className="w-28 rounded-full border border-[#E7DFD6] bg-white px-4 py-2 text-sm text-[#1C1917] outline-none placeholder:text-[#B3A89F] focus:border-[#CDBFB2]"
+                    className="w-28 rounded-full border border-clay-line bg-white px-4 py-2 text-sm text-clay-navy outline-none placeholder:text-[#9A96B0] shadow-clay-sm focus:border-clay-lavender"
                 />
                 <button
                     type="button"
                     onClick={onApply}
-                    className="rounded-full bg-[#BA5847] px-4 py-2 text-sm font-semibold text-white"
+                    className="rounded-full bg-[#8454E8] px-4 py-2 text-sm font-semibold text-white shadow-clay-sm"
                 >
                     {actionLabel}
                 </button>
             </div>
-            {hint ? <p className="mt-2 text-xs text-[#B3A89F]">{hint}</p> : null}
+            {hint ? <p className="mt-2 text-xs text-[#9A96B0]">{hint}</p> : null}
         </div>
     );
 }

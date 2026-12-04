@@ -23,7 +23,7 @@ export function Avatar({ initial, size = "sm", imageUrl }: AvatarProps) {
         <span
             role="img"
             aria-label={`사용자 ${letter}`}
-            className={`grid place-items-center overflow-hidden rounded-full bg-[#49382F] font-medium text-white ${SIZE_CLASS[size]}`}
+            className={`grid place-items-center overflow-hidden rounded-full bg-[#29264B] font-medium text-white ${SIZE_CLASS[size]}`}
         >
             {showImage ? (
                 // 로컬 세션 이미지는 data URL일 수 있어 next/image 대신 img를 쓴다.

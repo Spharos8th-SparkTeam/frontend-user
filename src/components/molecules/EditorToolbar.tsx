@@ -20,8 +20,8 @@ type EditorToolbarProps = {
 
 export function EditorToolbar({ blockLabel, onBlockClick, onCommand }: EditorToolbarProps) {
     return (
-        <div className="flex flex-wrap items-center gap-1 rounded-t-2xl border border-[#E7DFD6] bg-[#FFFDF5] px-2 py-1.5">
-            <Button variant="ghost" onClick={onBlockClick} className="px-2 text-xs text-[#1C1917]">
+        <div className="flex flex-wrap items-center gap-1 rounded-t-2xl border border-clay-line bg-[#FFFFFF] px-2 py-1.5">
+            <Button variant="ghost" onClick={onBlockClick} className="px-2 text-xs text-[#29264B]">
                 {blockLabel}
                 <Icon name="arrow" className="h-3.5 w-3.5 rotate-90" />
             </Button>

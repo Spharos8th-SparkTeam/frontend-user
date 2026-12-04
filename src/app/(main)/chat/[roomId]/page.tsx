@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: ChatRoomRouteProps): Promise<
 
 export default function Page({ params }: ChatRoomRouteProps) {
     return (
-        <Suspense fallback={<p className="text-sm text-[#6F675F]">채팅방을 불러오는 중</p>}>
+        <Suspense fallback={<p className="text-sm text-[#6B678A]">채팅방을 불러오는 중</p>}>
             <ChatRoomRoute params={params} />
         </Suspense>
     );

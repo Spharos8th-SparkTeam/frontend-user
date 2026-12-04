@@ -11,14 +11,20 @@ export function PriceStatus({ price, status, statusLabel }: PriceStatusProps) {
     const sold = status === "sold";
 
     return (
-        <div className="flex w-full items-center justify-between">
+        <div className="ml-0.5 mb-1.5 flex w-full flex-wrap items-center justify-between gap-2">
             <Text
                 variant="price"
-                className={sold ? "text-xl text-[#B3A89F] line-through" : "text-xl text-[#1C1917]"}
+                className={
+                    sold
+                        ? "text-xl text-clay-muted line-through"
+                        : "text-xl font-bold tabular-nums text-clay-navy"
+                }
             >
                 {price}
             </Text>
-            <Badge kind="status" status={status} label={statusLabel} />
+            <span className="mr-1">
+                <Badge kind="status" status={status} label={statusLabel} />
+            </span>
         </div>
     );
 }

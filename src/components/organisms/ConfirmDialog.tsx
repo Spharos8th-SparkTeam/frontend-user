@@ -106,15 +106,15 @@ export function ConfirmDialog({
     }
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/40 px-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#29264B]/40 px-4">
             <div
                 ref={dialogRef}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={messageId}
-                className="w-full max-w-sm rounded-[28px] bg-white p-5 shadow-[0_10px_30px_rgba(90,60,30,0.04)] sm:p-6"
+                className="clay-panel w-full max-w-sm rounded-clay p-5 sm:p-6"
             >
-                <p id={messageId} className="text-sm text-[#1C1917]">
+                <p id={messageId} className="text-sm text-clay-navy">
                     {message}
                 </p>
                 <div className="mt-6 flex gap-2">

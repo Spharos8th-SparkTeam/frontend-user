@@ -58,9 +58,9 @@ export function CategoryFilter({
     onApplyPrice,
 }: CategoryFilterProps) {
     return (
-        <section className="rounded-[28px] border border-[#E7DFD6] bg-white p-5 sm:p-6">
+        <section className="clay-panel rounded-clay p-5 sm:p-6">
             <div className="flex items-center justify-between gap-3">
-                <h2 className="text-base font-semibold text-[#1C1917]">{title}</h2>
+                <h2 className="text-base font-semibold text-clay-navy">{title}</h2>
                 <Button variant="secondary" onClick={onReset}>
                     {resetLabel}
                 </Button>

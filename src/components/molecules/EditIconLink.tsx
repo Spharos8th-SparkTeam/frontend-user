@@ -12,7 +12,7 @@ export function EditIconLink({ href, label }: EditIconLinkProps) {
         <Link
             href={href}
             aria-label={label}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#8A8178] hover:bg-[#FBF7F3] hover:text-[#49382F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#BA5847]"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#6B678A] hover:bg-[#FFF8F2] hover:text-[#29264B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8454E8]"
         >
             <Icon name="pencil" className="h-4 w-4" />
         </Link>

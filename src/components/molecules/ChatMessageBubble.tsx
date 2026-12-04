@@ -22,8 +22,8 @@ export function ChatMessageBubble({
                 <div
                     className={`rounded-2xl px-4 py-3 text-sm leading-6 ${
                         mine
-                            ? "bg-[#49382F] text-white"
-                            : "border border-[#E7DFD6] bg-white text-[#1C1917]"
+                            ? "bg-[#29264B] text-white"
+                            : "border border-clay-line bg-white/90 text-[#29264B]"
                     }`}
                 >
                     <p className="whitespace-pre-wrap">{body}</p>
@@ -32,7 +32,7 @@ export function ChatMessageBubble({
                             {message.attachments.map((file) => (
                                 <li
                                     key={file.id}
-                                    className={`text-xs ${mine ? "text-white/80" : "text-[#8A8178]"}`}
+                                    className={`text-xs ${mine ? "text-white/80" : "text-[#6B678A]"}`}
                                 >
                                     {file.kind === "video" ? "동영상" : "사진"} · {file.name}
                                 </li>
@@ -43,11 +43,11 @@ export function ChatMessageBubble({
                 <div
                     className={`mt-1 flex items-center gap-2 ${mine ? "justify-end" : "justify-start"}`}
                 >
-                    <span className="text-[11px] text-[#8A8178]">{message.createdAt}</span>
+                    <span className="text-[11px] text-[#6B678A]">{message.createdAt}</span>
                     {!mine && message.sender === "peer" ? (
                         <Button
                             variant="ghost"
-                            className="h-auto px-1.5 py-0.5 text-[11px] text-[#6F675F]"
+                            className="h-auto px-1.5 py-0.5 text-[11px] text-[#6B678A]"
                             onClick={onToggleTranslate}
                         >
                             {showOriginal || !message.translatedContent ? "번역하기" : "원문 보기"}
