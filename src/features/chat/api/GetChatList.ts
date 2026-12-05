@@ -10,6 +10,7 @@ import {
     type ChatAttachment,
     type ChatMessage,
     type ChatPurchasePhase,
+    type ChatRole,
     type ChatRoom,
 } from "@/features/chat/model/Chat";
 
@@ -19,6 +20,7 @@ const CHAT_MESSAGE_MAP = chatMessagesJson as Record<string, ChatMessage[]>;
 const LEFT_ROOM_KEY_PREFIX = "respark-chat-left";
 const MESSAGE_OVERRIDE_KEY_PREFIX = "respark-chat-messages";
 const CREATED_ROOM_KEY_PREFIX = "respark-chat-rooms";
+const TRADE_ROLE_KEY_PREFIX = "respark-chat-trade-role";
 const MEMBER_SESSION_KEY = "respark-member";
 const chatListeners = new Set<() => void>();
 
@@ -80,6 +82,49 @@ function messageOverrideKey() {
 
 function createdRoomKey() {
     return `${CREATED_ROOM_KEY_PREFIX}:${getChatMemberScope()}`;
+}
+
+function tradeRoleKey() {
+    return `${TRADE_ROLE_KEY_PREFIX}:${getChatMemberScope()}`;
+}
+
+// 프로토타입용 역할 시뮬레이션. 방 기본 myRole 대신 구매자/판매자로 바꿔 확인한다.
+export function getSimulatedChatTradeRole(): ChatRole | null {
+    if (typeof window === "undefined") {
+        return null;
+    }
+
+    const raw = window.localStorage.getItem(tradeRoleKey());
+
+    if (raw === CHAT_ROLE.BUYER || raw === CHAT_ROLE.SELLER) {
+        return raw;
+    }
+
+    return null;
+}
+
+export function setSimulatedChatTradeRole(role: ChatRole | null): void {
+    if (typeof window === "undefined") {
+        return;
+    }
+
+    if (!role) {
+        window.localStorage.removeItem(tradeRoleKey());
+    } else {
+        window.localStorage.setItem(tradeRoleKey(), role);
+    }
+
+    emitChatChange();
+}
+
+function applySimulatedTradeRole(room: ChatRoom): ChatRoom {
+    const simulated = getSimulatedChatTradeRole();
+
+    if (!simulated || room.myRole === simulated) {
+        return room;
+    }
+
+    return { ...room, myRole: simulated };
 }
 
 export type CreateProductChatRoomInput = {
@@ -208,6 +253,7 @@ export function getChatRoomList(activeRoomId?: string): ChatRoom[] {
             return getChatMessages(room.id).length > 0;
         })
         .map(withLatestMessage)
+        .map(applySimulatedTradeRole)
         .sort((leftRoom, rightRoom) => rightRoom.lastMessageAt.localeCompare(leftRoom.lastMessageAt));
 }
 
@@ -219,7 +265,7 @@ export function getChatRoomById(roomId: string): ChatRoom | null {
         return null;
     }
 
-    return withLatestMessage(room);
+    return applySimulatedTradeRole(withLatestMessage(room));
 }
 
 export function getUnreadChatCount(): number {
@@ -248,6 +294,7 @@ function getChatStoreSnapshot(): string {
         window.localStorage.getItem(leftRoomKey()) ?? "",
         window.localStorage.getItem(messageOverrideKey()) ?? "",
         window.localStorage.getItem(createdRoomKey()) ?? "",
+        window.localStorage.getItem(tradeRoleKey()) ?? "",
     ].join("\u0000");
 }
 
