@@ -114,6 +114,9 @@ export function LoginPage() {
                         onChange={setPassword}
                     />
                 </FormField>
+                <p className="text-right text-sm text-[#6B678A]">
+                    <InlineLink href="/forgot">비밀번호 찾기</InlineLink>
+                </p>
                 {error ? <p className="text-sm text-[#8454E8]">{error}</p> : null}
                 <Button variant="accent" type="submit" className="w-full" disabled={pending}>
                     {pending ? "로그인 중" : "이메일로 로그인"}
