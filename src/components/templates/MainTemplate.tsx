@@ -138,8 +138,6 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
               sellHref: "/sell",
               sellLabel: translate(locale, "sell"),
               notificationLabel: translate(locale, "notification"),
-              notificationCount: 3,
-              notificationHref: "/mypage/notifications",
               chatLabel: translate(locale, "chat"),
               chatCount: unreadChatCount,
               chatHref: "/chat",
