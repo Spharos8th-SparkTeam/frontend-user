@@ -476,6 +476,48 @@ export function updatePurchasePhase(
     return next;
 }
 
+// 결제 완료 후: 구매 phase를 PAID로 바꾸고 판매자에게 배송 준비 시스템 메시지를 남긴다.
+export function completePurchasePayment(
+    roomId: string,
+    purchaseId: string,
+): ChatMessage[] | null {
+    const trimmedRoomId = roomId.trim();
+    const trimmedPurchaseId = purchaseId.trim();
+
+    if (!trimmedRoomId || !trimmedPurchaseId) {
+        return null;
+    }
+
+    const current = getChatMessages(trimmedRoomId);
+    const messages = current.map((message) => {
+        if (message.purchaseId !== trimmedPurchaseId) {
+            return message;
+        }
+
+        return { ...message, purchasePhase: CHAT_PURCHASE_PHASE.PAID };
+    });
+
+    const next: ChatMessage[] = [
+        ...messages,
+        {
+            id: `msg-sys-paid-${Date.now()}`,
+            roomId: trimmedRoomId,
+            sender: "system",
+            content: "결제가 완료되었어요. 판매자는 배송을 준비해 주세요.",
+            createdAt: formatNow(),
+            systemCode: CHAT_SYSTEM_CODE.PAYMENT_COMPLETED,
+            purchaseId: trimmedPurchaseId,
+            purchasePhase: CHAT_PURCHASE_PHASE.PAID,
+        },
+    ];
+
+    const overrides = readMessageOverrides();
+    overrides[trimmedRoomId] = next;
+    saveMessageOverrides(overrides);
+
+    return next;
+}
+
 export function translateChatMessage(content: string): string {
     return `[번역] ${content}`;
 }

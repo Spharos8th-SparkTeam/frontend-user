@@ -2,6 +2,7 @@ export const CHAT_SYSTEM_CODE = {
     PURCHASE_REQUEST: "PURCHASE_REQUEST",
     PAYMENT_REQUEST: "PAYMENT_REQUEST",
     PURCHASE_REJECTED: "PURCHASE_REJECTED",
+    PAYMENT_COMPLETED: "PAYMENT_COMPLETED",
 } as const;
 
 export type ChatSystemCode = (typeof CHAT_SYSTEM_CODE)[keyof typeof CHAT_SYSTEM_CODE];
@@ -93,5 +94,14 @@ export function canShowPurchaseActions(message: ChatMessage, myRole: ChatRole): 
         myRole === CHAT_ROLE.SELLER &&
         message.systemCode === CHAT_SYSTEM_CODE.PURCHASE_REQUEST &&
         message.purchasePhase === CHAT_PURCHASE_PHASE.AWAITING_ACCEPT
+    );
+}
+
+export function canShowPaymentAction(message: ChatMessage, myRole: ChatRole): boolean {
+    return (
+        myRole === CHAT_ROLE.BUYER &&
+        message.systemCode === CHAT_SYSTEM_CODE.PAYMENT_REQUEST &&
+        message.purchasePhase === CHAT_PURCHASE_PHASE.ACCEPTED &&
+        Boolean(message.purchaseId?.trim())
     );
 }

@@ -1,0 +1,26 @@
+{
+    "purchase-lego-1": {
+        "purchaseUuid": "purchase-lego-1",
+        "roomId": "room-lego",
+        "product": {
+            "id": "lego-falcon",
+            "title": "레고 스타워즈 밀레니엄 팔콘 75192 미개봉",
+            "imageUrl": "https://images.brickset.com/sets/large/75192-1.jpg",
+            "price": 780
+        },
+        "customsCode": "",
+        "membershipApplied": false
+    },
+    "purchase-demo-1": {
+        "purchaseUuid": "purchase-demo-1",
+        "roomId": "room-figure",
+        "product": {
+            "id": "figure-demo",
+            "title": "굿스마일 넨도로이드 데모 상품",
+            "imageUrl": "https://images.goodsmile.info/cgm/images/product/20230202/13924/111156/large/4478906f4e54aa718662dc86068f4f9f.jpg",
+            "price": 48
+        },
+        "customsCode": "P123456789012",
+        "membershipApplied": true
+    }
+}

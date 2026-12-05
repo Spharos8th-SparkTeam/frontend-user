@@ -1,0 +1,482 @@
+"use client";
+
+import Image from "next/image";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/atoms/Button";
+import { Input } from "@/components/atoms/Input";
+import { Label } from "@/components/atoms/Label";
+import { Radio } from "@/components/atoms/Radio";
+import { Text } from "@/components/atoms/Text";
+import { AgreementField } from "@/components/molecules/AgreementField";
+import { LoginRequiredDialog } from "@/components/organisms/LoginRequiredDialog";
+import { PaymentAddressPickerDialog } from "@/components/organisms/PaymentAddressPickerDialog";
+import { PaymentCheckoutTemplate } from "@/components/templates/PaymentCheckoutTemplate";
+import { formatShippingAddressLine } from "@/features/address/model/ShippingAddress";
+import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
+import { useMemberSession } from "@/features/auth/model/MemberSession";
+import { completePurchasePayment } from "@/features/chat/api/GetChatList";
+import { getChatHref } from "@/features/chat/model/Chat";
+import {
+    getPaymentCheckout,
+    reloadPaymentCheckoutAddresses,
+} from "@/features/payment/api/GetPaymentCheckout";
+import {
+    PAYMENT_AGREEMENTS,
+    PAYMENT_METHOD,
+    PAYMENT_METHOD_OPTIONS,
+    areRequiredAgreementsChecked,
+    formatFeeRate,
+    getPaymentCheckoutHref,
+    validateCustomsCode,
+    type PaymentAgreementId,
+    type PaymentCheckout,
+    type PaymentMethod,
+} from "@/features/payment/model/PaymentCheckout";
+import { formatUsd } from "@/features/product/model/Product";
+
+type PaymentCheckoutPageProps = {
+    purchaseUuid: string;
+};
+
+type AgreementState = Record<PaymentAgreementId, boolean>;
+
+function createEmptyAgreements(): AgreementState {
+    return {
+        safetyPay: false,
+        privacy: false,
+        escrow: false,
+    };
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+    return (
+        <section className="clay-panel rounded-clay p-5 sm:p-6">
+            <h2 className="text-sm font-semibold tracking-wide text-clay-muted">{title}</h2>
+            <div className="mt-4 flex flex-col gap-4">{children}</div>
+        </section>
+    );
+}
+
+export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) {
+    const router = useRouter();
+    const { member, clearDisplayMember } = useMemberSession();
+    const memberId = member?.memberId?.trim() ?? "";
+    const nextPath = getPaymentCheckoutHref(purchaseUuid);
+    const [checkout, setCheckout] = useState<PaymentCheckout | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState("");
+    const [addressId, setAddressId] = useState("");
+    const [customsCode, setCustomsCode] = useState("");
+    const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(PAYMENT_METHOD.CARD);
+    const [agreements, setAgreements] = useState<AgreementState>(createEmptyAgreements);
+    const [addressPickerOpen, setAddressPickerOpen] = useState(false);
+    const [loginOpen, setLoginOpen] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
+    const [notice, setNotice] = useState("");
+    const [fieldError, setFieldError] = useState("");
+
+    useEffect(() => {
+        let cancelled = false;
+
+        async function loadCheckout() {
+            if (!member) {
+                setCheckout(null);
+                setLoading(false);
+                setLoadError("로그인이 필요합니다.");
+                setLoginOpen(true);
+                return;
+            }
+
+            if (!memberId) {
+                setCheckout(null);
+                setLoading(false);
+                setLoadError("회원 정보가 없어 배송지를 불러오지 못했어요. 다시 로그인해 주세요.");
+                setLoginOpen(true);
+                return;
+            }
+
+            setLoading(true);
+            setLoadError("");
+            setLoginOpen(false);
+
+            try {
+                // 배송지는 배송지 관리 API 목록·기본 배송지를 그대로 쓴다.
+                const result = await getPaymentCheckout(purchaseUuid, memberId);
+
+                if (cancelled) {
+                    return;
+                }
+
+                setCheckout(result);
+                setAddressId(result.defaultAddressId);
+                setCustomsCode(result.customsCode);
+                setLoginOpen(false);
+            } catch (error) {
+                if (cancelled) {
+                    return;
+                }
+
+                const detail =
+                    error instanceof Error ? error.message : "결제 정보를 불러오지 못했어요.";
+
+                if (detail === AUTH_SESSION_EXPIRED_MESSAGE) {
+                    clearDisplayMember();
+                    setCheckout(null);
+                    setLoadError(detail);
+                    router.replace(`/login?next=${encodeURIComponent(nextPath)}`);
+                    return;
+                }
+
+                setCheckout(null);
+                setLoadError(detail);
+            } finally {
+                if (!cancelled) {
+                    setLoading(false);
+                }
+            }
+        }
+
+        void loadCheckout();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [clearDisplayMember, member, memberId, nextPath, purchaseUuid, router]);
+
+    const checkoutReady = Boolean(checkout);
+
+    useEffect(() => {
+        if (!memberId || !checkoutReady) {
+            return;
+        }
+
+        // 배송지 관리에서 돌아온 뒤 기본 배송지·목록을 다시 맞춘다.
+        async function syncAddresses() {
+            try {
+                const next = await reloadPaymentCheckoutAddresses(memberId);
+
+                setCheckout((prev) =>
+                    prev
+                        ? {
+                              ...prev,
+                              addresses: next.addresses,
+                              defaultAddressId: next.defaultAddressId,
+                          }
+                        : prev,
+                );
+                setAddressId((current) => {
+                    if (next.addresses.some((address) => address.id === current)) {
+                        return current;
+                    }
+
+                    return next.defaultAddressId;
+                });
+            } catch {
+                // 결제 화면은 유지하고, 다음 진입·수정 시 다시 시도한다.
+            }
+        }
+
+        function handleFocus() {
+            void syncAddresses();
+        }
+
+        function handleVisibility() {
+            if (document.visibilityState === "visible") {
+                void syncAddresses();
+            }
+        }
+
+        window.addEventListener("focus", handleFocus);
+        document.addEventListener("visibilitychange", handleVisibility);
+
+        return () => {
+            window.removeEventListener("focus", handleFocus);
+            document.removeEventListener("visibilitychange", handleVisibility);
+        };
+    }, [checkoutReady, memberId]);
+
+    const selectedAddress = useMemo(
+        () => checkout?.addresses.find((address) => address.id === addressId) ?? null,
+        [addressId, checkout],
+    );
+    const hasShippingAddress = Boolean(selectedAddress);
+    const hasRequiredAgreements = areRequiredAgreementsChecked(agreements);
+    // 배송지 선택 + 필수 약관 동의 전에는 결제하기를 비활성화한다.
+    const canPay =
+        Boolean(checkout) && hasShippingAddress && hasRequiredAgreements && !submitting;
+
+    function updateAgreement(id: PaymentAgreementId, checked: boolean) {
+        setAgreements((prev) => ({ ...prev, [id]: checked }));
+    }
+
+    function handlePay() {
+        if (!canPay) {
+            if (!hasShippingAddress) {
+                setFieldError("배송지를 선택해 주세요.");
+            } else if (!hasRequiredAgreements) {
+                setFieldError("필수 약관에 동의해 주세요.");
+            }
+            return;
+        }
+
+        if (!member) {
+            setLoginOpen(true);
+            return;
+        }
+
+        if (!checkout || !selectedAddress) {
+            return;
+        }
+
+        const customsError = validateCustomsCode(customsCode);
+
+        if (customsError) {
+            setFieldError(customsError);
+            return;
+        }
+
+        setFieldError("");
+        setSubmitting(true);
+
+        // API 연동 전 목업: 결제 완료 시스템 메시지를 채팅에 남기고 해당 상품 채팅으로 이동한다.
+        if (checkout.roomId) {
+            completePurchasePayment(checkout.roomId, checkout.purchaseUuid);
+        }
+
+        setNotice("결제가 완료되었어요. 채팅으로 이동합니다.");
+        setSubmitting(false);
+
+        const chatHref = checkout.roomId ? getChatHref(checkout.roomId) : "/orders?tab=buy";
+
+        window.setTimeout(() => {
+            router.push(chatHref);
+        }, 600);
+    }
+
+    const backHref = checkout?.roomId ? getChatHref(checkout.roomId) : "/orders?tab=buy";
+    const backLabel = checkout?.roomId ? "채팅으로 돌아가기" : "구매 내역으로";
+
+    if (loading) {
+        return (
+            <PaymentCheckoutTemplate
+                backHref={backHref}
+                backLabel={backLabel}
+                description="결제 정보를 불러오는 중이에요."
+            >
+                <p className="text-sm text-clay-muted">잠시만 기다려 주세요.</p>
+            </PaymentCheckoutTemplate>
+        );
+    }
+
+    if (!checkout) {
+        return (
+            <PaymentCheckoutTemplate
+                backHref="/orders?tab=buy"
+                backLabel="구매 내역으로"
+                description="안전결제로 구매를 완료하는 화면이에요."
+            >
+                <p className="text-sm text-clay-purple">{loadError || "결제 정보가 없어요."}</p>
+                {loginOpen ? (
+                    <LoginRequiredDialog
+                        message="로그인이 필요한 서비스입니다."
+                        cancelLabel="취소"
+                        confirmLabel="확인"
+                        onCancel={() => setLoginOpen(false)}
+                        onConfirm={() => {
+                            router.push(`/login?next=${encodeURIComponent(nextPath)}`);
+                        }}
+                    />
+                ) : null}
+            </PaymentCheckoutTemplate>
+        );
+    }
+
+    return (
+        <>
+            <PaymentCheckoutTemplate
+                backHref={backHref}
+                backLabel={backLabel}
+                description="기본 배송지를 불러옵니다. 필수 약관에 동의해야 결제가 가능합니다."
+                actions={
+                    <>
+                        <Button
+                            variant="secondary"
+                            className="flex-1"
+                            onClick={() => {
+                                if (checkout.addresses.length === 0) {
+                                    router.push("/mypage/addresses");
+                                    return;
+                                }
+
+                                setAddressPickerOpen(true);
+                            }}
+                        >
+                            {checkout.addresses.length === 0 ? "배송지 등록" : "배송지 수정"}
+                        </Button>
+                        <Button
+                            variant="primary"
+                            className={`flex-1 ${canPay ? "" : "pointer-events-none opacity-40"}`}
+                            disabled={!canPay}
+                            onClick={handlePay}
+                        >
+                            {submitting ? "결제 준비 중" : "결제하기"}
+                        </Button>
+                    </>
+                }
+            >
+                {notice ? (
+                    <p className="rounded-2xl bg-clay-butter/80 px-4 py-3 text-sm text-clay-navy">
+                        {notice}
+                    </p>
+                ) : null}
+                {fieldError ? <p className="text-sm text-clay-purple">{fieldError}</p> : null}
+
+                <Section title="주문 상품">
+                    <div className="flex gap-4">
+                        <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-[20px] bg-gradient-to-br from-clay-peach/40 to-clay-lavender/30">
+                            {checkout.product.imageUrl ? (
+                                <Image
+                                    src={checkout.product.imageUrl}
+                                    alt={checkout.product.title}
+                                    fill
+                                    sizes="96px"
+                                    className="object-cover"
+                                />
+                            ) : null}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                            <p className="text-sm font-semibold leading-5 text-clay-navy">
+                                {checkout.product.title}
+                            </p>
+                            <p className="mt-2 text-lg font-bold tabular-nums text-clay-navy">
+                                {formatUsd(checkout.product.price)}
+                            </p>
+                        </div>
+                    </div>
+                </Section>
+
+                <Section title="배송지">
+                    {selectedAddress ? (
+                        <div className="rounded-2xl border border-clay-line bg-white/80 px-4 py-4">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <p className="text-sm font-semibold text-clay-navy">
+                                    {selectedAddress.recipientName}
+                                </p>
+                                {selectedAddress.defaultAddress ? (
+                                    <span className="rounded-full bg-clay-butter px-2.5 py-0.5 text-[11px] font-semibold text-clay-navy">
+                                        기본
+                                    </span>
+                                ) : null}
+                            </div>
+                            <p className="mt-1 text-sm text-clay-muted">
+                                {selectedAddress.phoneNumber}
+                            </p>
+                            <p className="mt-2 text-sm leading-5 text-clay-navy">
+                                {formatShippingAddressLine(selectedAddress)}
+                            </p>
+                        </div>
+                    ) : (
+                        <div className="flex flex-col gap-3">
+                            <p className="text-sm text-clay-purple">
+                                등록된 배송지가 없어요. 배송지 관리에서 기본 배송지를 등록해 주세요.
+                            </p>
+                            <Button
+                                variant="secondary"
+                                className="self-start"
+                                href="/mypage/addresses"
+                            >
+                                배송지 관리로 이동
+                            </Button>
+                        </div>
+                    )}
+                </Section>
+
+                <Section title="통관번호 (선택)">
+                    <div className="flex flex-col gap-2">
+                        <Label htmlFor="customs-code">개인통관고유부호</Label>
+                        <Input
+                            id="customs-code"
+                            variant="field"
+                            value={customsCode}
+                            onChange={setCustomsCode}
+                            placeholder="필요할 때만 입력해 주세요 (선택)"
+                        />
+                        <p className="text-xs text-clay-muted">
+                            통관번호는 필수가 아니며, 입력하지 않아도 결제할 수 있어요.
+                        </p>
+                    </div>
+                </Section>
+
+                <Section title="결제 수단">
+                    <Text variant="caption" className="text-sm tracking-normal text-clay-muted">
+                        안전결제만 이용할 수 있어요.
+                    </Text>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        {PAYMENT_METHOD_OPTIONS.map((option) => (
+                            <Radio
+                                key={option.value}
+                                name="payment-method"
+                                value={option.value}
+                                checked={paymentMethod === option.value}
+                                label={option.label}
+                                onChange={(value) => setPaymentMethod(value as PaymentMethod)}
+                            />
+                        ))}
+                    </div>
+                </Section>
+
+                <Section title="결제 금액">
+                    <dl className="flex flex-col gap-3 text-sm">
+                        <div className="flex items-center justify-between gap-3 pt-2">
+                            <dt className="font-semibold text-clay-navy">총 결제 금액</dt>
+                            <dd className="text-lg font-bold tabular-nums text-clay-navy">
+                                {formatUsd(checkout.amount.payAmount)}
+                            </dd>
+                        </div>
+                    </dl>
+                </Section>
+
+                <Section title="약관 동의">
+                    {PAYMENT_AGREEMENTS.map((item) => (
+                        <AgreementField
+                            key={item.id}
+                            id={`payment-agree-${item.id}`}
+                            label={item.label}
+                            checked={agreements[item.id]}
+                            onChange={(checked) => updateAgreement(item.id, checked)}
+                        />
+                    ))}
+                    <p className="text-xs text-clay-muted">
+                        배송지를 선택하고 필수 약관에 모두 동의해야 결제하기 버튼이 활성화돼요.
+                    </p>
+                </Section>
+            </PaymentCheckoutTemplate>
+
+            {addressPickerOpen ? (
+                <PaymentAddressPickerDialog
+                    addresses={checkout.addresses}
+                    selectedId={addressId}
+                    onSelect={setAddressId}
+                    onClose={() => setAddressPickerOpen(false)}
+                    onManage={() => {
+                        setAddressPickerOpen(false);
+                        router.push("/mypage/addresses");
+                    }}
+                />
+            ) : null}
+
+            {loginOpen ? (
+                <LoginRequiredDialog
+                    message="로그인이 필요한 서비스입니다."
+                    cancelLabel="취소"
+                    confirmLabel="확인"
+                    onCancel={() => setLoginOpen(false)}
+                    onConfirm={() => {
+                        router.push(`/login?next=${encodeURIComponent(nextPath)}`);
+                    }}
+                />
+            ) : null}
+        </>
+    );
+}

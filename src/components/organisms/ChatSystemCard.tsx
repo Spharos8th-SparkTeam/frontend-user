@@ -1,10 +1,12 @@
 import { Button } from "@/components/atoms/Button";
 import {
     CHAT_SYSTEM_CODE,
+    canShowPaymentAction,
     canShowPurchaseActions,
     type ChatMessage,
     type ChatRole,
 } from "@/features/chat/model/Chat";
+import { getPaymentCheckoutHref } from "@/features/payment/model/PaymentCheckout";
 
 type ChatSystemCardProps = {
     message: ChatMessage;
@@ -15,6 +17,8 @@ type ChatSystemCardProps = {
 
 export function ChatSystemCard({ message, myRole, onApprove, onReject }: ChatSystemCardProps) {
     const showActions = canShowPurchaseActions(message, myRole);
+    const showPayment = canShowPaymentAction(message, myRole);
+    const purchaseId = message.purchaseId?.trim() ?? "";
 
     return (
         <div className="mx-auto w-full max-w-md rounded-2xl border border-clay-line bg-white/80 px-4 py-4">
@@ -32,6 +36,17 @@ export function ChatSystemCard({ message, myRole, onApprove, onReject }: ChatSys
                     </Button>
                     <Button variant="accent" className="flex-1" onClick={onApprove}>
                         구매 신청 승인
+                    </Button>
+                </div>
+            ) : null}
+            {showPayment ? (
+                <div className="mt-4">
+                    <Button
+                        variant="accent"
+                        className="w-full"
+                        href={getPaymentCheckoutHref(purchaseId)}
+                    >
+                        결제하기
                     </Button>
                 </div>
             ) : null}
