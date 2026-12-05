@@ -102,7 +102,7 @@ export function ForgotPasswordForm({
                         />
                     </FormField>
                 </div>
-                <div className="mb-11 flex gap-2">
+                <div className="mb-7 flex gap-2">
                     <Button type="button" variant="secondary" disabled={pending} onClick={onSendCode}>
                         인증번호 받기
                     </Button>
