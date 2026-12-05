@@ -19,6 +19,7 @@ import { completePurchasePayment } from "@/features/chat/api/GetChatList";
 import { getChatHref } from "@/features/chat/model/Chat";
 import {
     getPaymentCheckout,
+    recordPaymentSubmission,
     reloadPaymentCheckoutAddresses,
 } from "@/features/payment/api/GetPaymentCheckout";
 import {
@@ -211,6 +212,10 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
     }
 
     function handlePay() {
+        if (submitting) {
+            return;
+        }
+
         if (!canPay) {
             if (!hasShippingAddress) {
                 setFieldError("배송지를 선택해 주세요.");
@@ -239,16 +244,24 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
         setFieldError("");
         setSubmitting(true);
 
-        // API 연동 전 목업: 결제 완료 시스템 메시지를 채팅에 남기고 해당 상품 채팅으로 이동한다.
+        // API 연동 전 목업: 선택값 저장 후 채팅에 결제 완료 메시지를 남긴다.
+        recordPaymentSubmission({
+            purchaseUuid: checkout.purchaseUuid,
+            addressId: selectedAddress.id,
+            customsCode: customsCode.trim(),
+            paymentMethod,
+            roomId: checkout.roomId,
+        });
+
         if (checkout.roomId) {
             completePurchasePayment(checkout.roomId, checkout.purchaseUuid);
         }
 
         setNotice("결제가 완료되었어요. 채팅으로 이동합니다.");
-        setSubmitting(false);
 
         const chatHref = checkout.roomId ? getChatHref(checkout.roomId) : "/orders?tab=buy";
 
+        // submitting은 이동 전까지 유지해 중복 결제를 막는다.
         window.setTimeout(() => {
             router.push(chatHref);
         }, 600);
@@ -428,7 +441,25 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
 
                 <Section title="결제 금액">
                     <dl className="flex flex-col gap-3 text-sm">
-                        <div className="flex items-center justify-between gap-3 pt-2">
+                        <div className="flex items-center justify-between gap-3">
+                            <dt className="text-clay-muted">상품 금액</dt>
+                            <dd className="tabular-nums text-clay-navy">
+                                {formatUsd(checkout.amount.productAmount)}
+                            </dd>
+                        </div>
+                        <div className="flex items-center justify-between gap-3">
+                            <dt className="text-clay-muted">
+                                수수료 ({formatFeeRate(checkout.amount.feeRate)}
+                                {checkout.amount.membershipApplied ? ", 멤버십 적용" : ""})
+                            </dt>
+                            <dd className="tabular-nums text-clay-navy">
+                                {formatUsd(checkout.amount.feeAmount)}
+                            </dd>
+                        </div>
+                        <p className="text-xs leading-5 text-clay-muted">
+                            수수료는 판매자 정산에서 차감되며, 구매자 결제액에는 포함되지 않아요.
+                        </p>
+                        <div className="flex items-center justify-between gap-3 border-t border-clay-line pt-3">
                             <dt className="font-semibold text-clay-navy">총 결제 금액</dt>
                             <dd className="text-lg font-bold tabular-nums text-clay-navy">
                                 {formatUsd(checkout.amount.payAmount)}

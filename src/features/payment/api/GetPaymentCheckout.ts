@@ -4,8 +4,35 @@ import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession"
 import {
     calcPaymentAmount,
     type PaymentCheckout,
+    type PaymentMethod,
 } from "@/features/payment/model/PaymentCheckout";
 import checkoutMocks from "@/features/payment/mocks/checkout.json";
+
+export type PaymentSubmission = {
+    purchaseUuid: string;
+    addressId: string;
+    customsCode: string;
+    paymentMethod: PaymentMethod;
+    roomId?: string;
+};
+
+const PAYMENT_SUBMISSION_KEY = "respark-payment-submissions";
+
+// API 연동 전: 결제 시점 선택값(배송지·통관번호·수단)을 남겨 둔다.
+export function recordPaymentSubmission(submission: PaymentSubmission): void {
+    if (typeof window === "undefined") {
+        return;
+    }
+
+    try {
+        const raw = window.localStorage.getItem(PAYMENT_SUBMISSION_KEY);
+        const map = raw ? (JSON.parse(raw) as Record<string, PaymentSubmission>) : {};
+        map[submission.purchaseUuid] = submission;
+        window.localStorage.setItem(PAYMENT_SUBMISSION_KEY, JSON.stringify(map));
+    } catch {
+        // 목업 저장 실패는 결제 완료 흐름을 막지 않는다.
+    }
+}
 
 type RawCheckout = {
     purchaseUuid: string;
@@ -31,7 +58,7 @@ function pickDefaultAddressId(addresses: ShippingAddress[]): string {
 
 function readCheckoutProduct(purchaseUuid: string): RawCheckout {
     const key = purchaseUuid.trim();
-    const raw = CHECKOUT_BY_ID[key] ?? CHECKOUT_BY_ID["purchase-demo-1"];
+    const raw = CHECKOUT_BY_ID[key];
 
     if (!raw) {
         throw new Error("결제 정보를 찾을 수 없습니다.");
@@ -39,7 +66,7 @@ function readCheckoutProduct(purchaseUuid: string): RawCheckout {
 
     return {
         ...raw,
-        purchaseUuid: key || raw.purchaseUuid,
+        purchaseUuid: key,
     };
 }
 
