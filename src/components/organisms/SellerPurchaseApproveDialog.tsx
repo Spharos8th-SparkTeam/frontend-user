@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/atoms/Button";
 import { Select } from "@/components/atoms/Select";
 import { FormField } from "@/components/molecules/FormField";
@@ -34,6 +34,41 @@ type SellerPurchaseApproveDialogProps = {
     onConfirm: (selection: SellerPurchaseApproveConfirm) => void;
 };
 
+const FOCUSABLE_SELECTOR = [
+    "a[href]",
+    "button:not([disabled])",
+    "input:not([disabled])",
+    "select:not([disabled])",
+    "textarea:not([disabled])",
+    "[tabindex]:not([tabindex='-1'])",
+].join(", ");
+
+function hasAccountFieldValue(value: string): boolean {
+    return value.trim() !== "";
+}
+
+function getIncompleteBankAccountFields(account: BankAccount | undefined): string[] {
+    if (!account) {
+        return ["은행명", "예금주", "계좌번호"];
+    }
+
+    const missing: string[] = [];
+
+    if (!hasAccountFieldValue(account.bankName)) {
+        missing.push("은행명");
+    }
+
+    if (!hasAccountFieldValue(account.accountHolderName)) {
+        missing.push("예금주");
+    }
+
+    if (!hasAccountFieldValue(account.accountNumber)) {
+        missing.push("계좌번호");
+    }
+
+    return missing;
+}
+
 export function SellerPurchaseApproveDialog({
     memberScope,
     memberId,
@@ -44,6 +79,8 @@ export function SellerPurchaseApproveDialog({
     onConfirm,
 }: SellerPurchaseApproveDialogProps) {
     const titleId = useId();
+    const dialogRef = useRef<HTMLDivElement>(null);
+    const onCloseRef = useRef(onClose);
     const [addresses, setAddresses] = useState<ShippingAddress[]>([]);
     const [accounts, setAccounts] = useState<BankAccount[]>([]);
     const [addressId, setAddressId] = useState("");
@@ -53,6 +90,70 @@ export function SellerPurchaseApproveDialog({
 
     // 멤버십 API 연동 전: 일반 수수료(10%)로 실수령을 보여 준다.
     const payout = useMemo(() => calcSellerPayout(productPrice, false), [productPrice]);
+    const selectedAccount = accounts.find((account) => account.id === accountId);
+    const incompleteAccountFields = getIncompleteBankAccountFields(selectedAccount);
+    const hasCompleteAccount =
+        Boolean(accountId) && Boolean(selectedAccount) && incompleteAccountFields.length === 0;
+    const canConfirm = Boolean(addressId && hasCompleteAccount) && !submitting && !loading;
+
+    useEffect(() => {
+        onCloseRef.current = onClose;
+    }, [onClose]);
+
+    useEffect(() => {
+        const dialog = dialogRef.current;
+        const previous =
+            document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        const releaseInert = dialog ? holdBackgroundInert(dialog) : undefined;
+
+        // 열릴 때 포커스를 다이얼로그 안으로 옮긴다.
+        const firstFocusable = dialog?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+        firstFocusable?.focus();
+
+        function onKeyDown(event: KeyboardEvent) {
+            if (!dialog) {
+                return;
+            }
+
+            if (event.key === "Escape") {
+                event.preventDefault();
+                onCloseRef.current();
+                return;
+            }
+
+            if (event.key !== "Tab") {
+                return;
+            }
+
+            const focusable = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter(
+                (element) => !element.hasAttribute("disabled"),
+            );
+
+            if (focusable.length === 0) {
+                return;
+            }
+
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            const active = document.activeElement;
+
+            if (event.shiftKey && active === first) {
+                event.preventDefault();
+                last.focus();
+            } else if (!event.shiftKey && active === last) {
+                event.preventDefault();
+                first.focus();
+            }
+        }
+
+        document.addEventListener("keydown", onKeyDown);
+
+        return () => {
+            document.removeEventListener("keydown", onKeyDown);
+            releaseInert?.();
+            previous?.focus();
+        };
+    }, []);
 
     useEffect(() => {
         let cancelled = false;
@@ -123,14 +224,13 @@ export function SellerPurchaseApproveDialog({
         })),
     ];
 
-    const canConfirm = Boolean(addressId && accountId) && !submitting && !loading;
-
     return (
         <div
             className="fixed inset-0 z-50 flex items-end justify-center bg-[#29264B]/40 px-4 py-6 sm:items-center"
             onClick={onClose}
         >
             <div
+                ref={dialogRef}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={titleId}
@@ -192,6 +292,12 @@ export function SellerPurchaseApproveDialog({
                                 등록된 계좌가 없어요. 계좌 관리에서 추가해 주세요.
                             </p>
                         ) : null}
+                        {accountId && incompleteAccountFields.length > 0 ? (
+                            <p className="text-sm text-clay-purple" role="alert">
+                                선택한 계좌의 {incompleteAccountFields.join("·")}이(가) 비어 있어요.
+                                계좌 관리에서 채워 주세요.
+                            </p>
+                        ) : null}
 
                         {loadError ? (
                             <p className="text-sm text-clay-purple">{loadError}</p>
@@ -230,4 +336,25 @@ function PayoutItem({ label, value }: { label: string; value: string }) {
             <span className="text-sm font-semibold tabular-nums text-clay-navy">{value}</span>
         </p>
     );
+}
+
+function holdBackgroundInert(dialog: HTMLElement): () => void {
+    const locked: HTMLElement[] = [];
+
+    for (const element of document.body.children) {
+        if (!(element instanceof HTMLElement) || element.contains(dialog)) {
+            continue;
+        }
+
+        if (element.hasAttribute("inert")) {
+            continue;
+        }
+
+        element.setAttribute("inert", "");
+        locked.push(element);
+    }
+
+    return () => {
+        locked.forEach((element) => element.removeAttribute("inert"));
+    };
 }

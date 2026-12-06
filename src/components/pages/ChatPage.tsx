@@ -298,16 +298,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
 
         setApproveSubmitting(true);
 
-        recordSellerPurchaseApproveSelection({
-            purchaseId: approveTarget.purchaseId,
-            roomId,
-            addressId: selection.addressId,
-            accountId: selection.accountId,
-            productAmount: selection.payout.productAmount,
-            feeRate: selection.payout.feeRate,
-            payoutAmount: selection.payout.payoutAmount,
-        });
-
+        // 상태 전환이 성공한 뒤에만 발송지·계좌를 저장해 다른 탭의 실패 승인이 덮어쓰지 않게 한다.
         const next = updatePurchasePhase(
             roomId,
             approveTarget.purchaseId,
@@ -321,6 +312,16 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             setApproveTarget(null);
             return;
         }
+
+        recordSellerPurchaseApproveSelection({
+            purchaseId: approveTarget.purchaseId,
+            roomId,
+            addressId: selection.addressId,
+            accountId: selection.accountId,
+            productAmount: selection.payout.productAmount,
+            feeRate: selection.payout.feeRate,
+            payoutAmount: selection.payout.payoutAmount,
+        });
 
         setMessageOverrides((prev) => ({ ...prev, [roomId]: next }));
         setApproveTarget(null);
