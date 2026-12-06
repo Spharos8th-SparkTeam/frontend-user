@@ -6,8 +6,9 @@ import { Button } from "@/components/atoms/Button";
 import { Input } from "@/components/atoms/Input";
 import { FormField } from "@/components/molecules/FormField";
 import { InlineLink } from "@/components/molecules/InlineLink";
-import { SocialAuthGroup } from "@/components/molecules/SocialAuthGroup";
+import { SocialAuthGroup, type SocialProvider } from "@/components/molecules/SocialAuthGroup";
 import { SignUpIntro } from "@/components/organisms/SignUpIntro";
+import { beginGoogleLogin } from "@/features/auth/api/GoogleAuthActions";
 import { readNextPath } from "@/features/auth/model/MemberPath";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 
@@ -17,7 +18,7 @@ export function LoginPage() {
     const { login, loginWithSocial } = useMemberSession();
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
-    const [error, setError] = useState("");
+    const [error, setError] = useState(searchParams.get("socialError")?.trim() ?? "");
     const [pending, setPending] = useState(false);
 
     async function submit() {
@@ -53,7 +54,7 @@ export function LoginPage() {
         }
     }
 
-    async function submitSocial(provider: Parameters<typeof loginWithSocial>[0]) {
+    async function submitSocial(provider: SocialProvider) {
         if (pending) {
             return;
         }
@@ -62,6 +63,26 @@ export function LoginPage() {
         setError("");
 
         try {
+            if (provider === "google") {
+                const googleResult = await beginGoogleLogin(searchParams.get("next") ?? undefined);
+
+                if (googleResult.mode === "error") {
+                    setError(googleResult.message);
+                    return;
+                }
+
+                // OAuth 미설정 로컬에서만 데모 세션으로 이어진다.
+                const demoResult = await loginWithSocial("google");
+
+                if (!demoResult.ok) {
+                    setError(demoResult.message);
+                    return;
+                }
+
+                router.push(readNextPath(searchParams.get("next")));
+                return;
+            }
+
             const result = await loginWithSocial(provider);
 
             if (!result.ok) {
