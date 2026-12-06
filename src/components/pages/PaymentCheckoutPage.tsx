@@ -22,6 +22,7 @@ import {
 import { CHAT_PURCHASE_PHASE, getChatHref } from "@/features/chat/model/Chat";
 import {
     getPaymentCheckout,
+    isPaymentCheckoutAuthError,
     recordPaymentSubmission,
     reloadPaymentCheckoutAddresses,
 } from "@/features/payment/api/GetPaymentCheckout";
@@ -124,9 +125,12 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                 const detail =
                     error instanceof Error ? error.message : "결제 정보를 불러오지 못했어요.";
 
-                if (detail === AUTH_SESSION_EXPIRED_MESSAGE) {
+                if (isPaymentCheckoutAuthError(error) || detail === AUTH_SESSION_EXPIRED_MESSAGE) {
                     clearDisplayMember();
                     setCheckout(null);
+                    setAddressId("");
+                    setCustomsCode("");
+                    setAgreements(createEmptyAgreements());
                     setLoadError(detail);
                     router.replace(`/login?next=${encodeURIComponent(nextPath)}`);
                     return;
@@ -180,8 +184,8 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                 const detail =
                     error instanceof Error ? error.message : "배송지를 다시 불러오지 못했어요.";
 
-                // 초기 조회와 같이 세션 만료면 체크아웃을 비우고 재로그인으로 보낸다.
-                if (detail === AUTH_SESSION_EXPIRED_MESSAGE) {
+                // expired·unauthorized·member_mismatch 모두 체크아웃을 비우고 다시 로그인한다.
+                if (isPaymentCheckoutAuthError(error) || detail === AUTH_SESSION_EXPIRED_MESSAGE) {
                     clearDisplayMember();
                     setCheckout(null);
                     setAddressId("");

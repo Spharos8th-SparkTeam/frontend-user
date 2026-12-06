@@ -12,6 +12,7 @@ import {
     type ChatPurchasePhase,
     type ChatRoom,
 } from "@/features/chat/model/Chat";
+import { PRODUCT_MOCK_LIST } from "@/features/product/mocks/ProductMock";
 
 const CHAT_ROOM_LIST = chatRoomsJson as ChatRoom[];
 const CHAT_MESSAGE_MAP = chatMessagesJson as Record<string, ChatMessage[]>;
@@ -491,21 +492,102 @@ export type ChatPurchaseCheckoutContext = {
     productPrice: number;
 };
 
-function readPurchaseProductSnapshot(
-    request: ChatMessage,
-): Omit<ChatPurchaseCheckoutContext, "roomId"> | null {
-    const productId = request.purchaseProductId?.trim() ?? "";
-    const productTitle = request.purchaseProductTitle?.trim() ?? "";
-    const productImageUrl = request.purchaseProductImageUrl?.trim() ?? "";
-    const productPrice = request.purchaseProductPrice;
+// purchase-${productId}-${Date.now()} 형식에서 상품 ID를 읽는다.
+// 뒤 숫자가 짧은 mock ID(purchase-lego-1)와 구분하려고 타임스탬프 길이를 본다.
+function parseProductIdFromPurchaseId(purchaseId: string): string | null {
+    const match = /^purchase-(.+)-(\d{10,})$/.exec(purchaseId.trim());
 
+    return match?.[1] ?? null;
+}
+
+function parsePurchaseRequestContent(
+    content: string,
+): { title: string; price: number } | null {
+    const match = /^(.+) · \$([0-9]+(?:\.[0-9]+)?)\s+구매를 신청합니다/.exec(content.trim());
+
+    if (!match) {
+        return null;
+    }
+
+    const title = match[1]?.trim() ?? "";
+    const price = Number(match[2]);
+
+    if (title === "" || Number.isNaN(price)) {
+        return null;
+    }
+
+    return { title, price };
+}
+
+function hasStoredPurchaseSnapshot(request: ChatMessage): boolean {
+    return (
+        Boolean(request.purchaseProductId?.trim()) &&
+        Boolean(request.purchaseProductTitle?.trim()) &&
+        typeof request.purchaseProductPrice === "number" &&
+        !Number.isNaN(request.purchaseProductPrice)
+    );
+}
+
+function resolvePurchaseProductSnapshot(
+    request: ChatMessage,
+    room: ChatRoom,
+): Omit<ChatPurchaseCheckoutContext, "roomId"> | null {
+    if (hasStoredPurchaseSnapshot(request)) {
+        return {
+            productId: request.purchaseProductId!.trim(),
+            productTitle: request.purchaseProductTitle!.trim(),
+            // 이미지 URL은 미디어 호스트에 따라 비어 있을 수 있어 필수로 보지 않는다.
+            productImageUrl: request.purchaseProductImageUrl?.trim() ?? "",
+            productPrice: request.purchaseProductPrice as number,
+        };
+    }
+
+    const purchaseId = request.purchaseId?.trim() ?? "";
+    const fromContent = parsePurchaseRequestContent(request.content);
+    let productId =
+        request.purchaseProductId?.trim() || parseProductIdFromPurchaseId(purchaseId) || "";
+
+    // 구매 ID로 상품을 못 찾으면, 신청 본문 제목이 방 상품과 같을 때만 방 정보로 보완한다.
     if (
-        productId === "" ||
-        productTitle === "" ||
-        productImageUrl === "" ||
-        typeof productPrice !== "number" ||
-        Number.isNaN(productPrice)
+        productId === "" &&
+        fromContent &&
+        fromContent.title === room.productTitle.trim()
     ) {
+        productId = room.productId;
+    }
+
+    if (productId === "") {
+        return null;
+    }
+
+    const mock = PRODUCT_MOCK_LIST.find((product) => product.id === productId);
+    const fromRoom =
+        room.productId === productId
+            ? {
+                  title: room.productTitle,
+                  price: room.productPrice,
+                  imageUrl: room.productImageUrl,
+              }
+            : null;
+
+    const productTitle =
+        request.purchaseProductTitle?.trim() ||
+        mock?.title ||
+        fromContent?.title ||
+        fromRoom?.title ||
+        "";
+    const productPrice =
+        typeof request.purchaseProductPrice === "number" &&
+        !Number.isNaN(request.purchaseProductPrice)
+            ? request.purchaseProductPrice
+            : (mock?.price ?? fromContent?.price ?? fromRoom?.price);
+    const productImageUrl =
+        request.purchaseProductImageUrl?.trim() ||
+        mock?.imageUrl ||
+        fromRoom?.imageUrl ||
+        "";
+
+    if (productTitle === "" || typeof productPrice !== "number" || Number.isNaN(productPrice)) {
         return null;
     }
 
@@ -517,10 +599,50 @@ function readPurchaseProductSnapshot(
     };
 }
 
-// 구매자 방의 구매 신청 메시지에 묶인 상품 스냅샷만 결제 화면에 넘긴다.
-export function findChatPurchaseCheckoutContext(
+function persistPurchaseProductSnapshot(
+    roomId: string,
     purchaseId: string,
-): ChatPurchaseCheckoutContext | null {
+    snapshot: Omit<ChatPurchaseCheckoutContext, "roomId">,
+): void {
+    const messages = getChatMessages(roomId);
+    let changed = false;
+    const next = messages.map((message) => {
+        if (
+            message.purchaseId !== purchaseId ||
+            message.systemCode !== CHAT_SYSTEM_CODE.PURCHASE_REQUEST
+        ) {
+            return message;
+        }
+
+        if (hasStoredPurchaseSnapshot(message)) {
+            return message;
+        }
+
+        changed = true;
+
+        return {
+            ...message,
+            purchaseProductId: snapshot.productId,
+            purchaseProductTitle: snapshot.productTitle,
+            purchaseProductImageUrl: snapshot.productImageUrl,
+            purchaseProductPrice: snapshot.productPrice,
+        };
+    });
+
+    if (!changed) {
+        return;
+    }
+
+    const overrides = readMessageOverrides();
+    overrides[roomId] = next;
+    saveMessageOverrides(overrides);
+}
+
+function lookupChatPurchaseCheckoutContext(purchaseId: string): {
+    roomId: string;
+    request: ChatMessage;
+    snapshot: Omit<ChatPurchaseCheckoutContext, "roomId">;
+} | null {
     const trimmedPurchaseId = purchaseId.trim();
 
     if (!trimmedPurchaseId) {
@@ -542,7 +664,7 @@ export function findChatPurchaseCheckoutContext(
             continue;
         }
 
-        const snapshot = readPurchaseProductSnapshot(request);
+        const snapshot = resolvePurchaseProductSnapshot(request, room);
 
         if (!snapshot) {
             continue;
@@ -550,11 +672,38 @@ export function findChatPurchaseCheckoutContext(
 
         return {
             roomId: room.id,
-            ...snapshot,
+            request,
+            snapshot,
         };
     }
 
     return null;
+}
+
+// 구매자 방의 구매 신청에 묶인 상품 스냅샷을 결제 화면에 넘긴다.
+// 예전 localStorage 메시지에는 스냅샷이 없을 수 있어 구매 ID·본문·목업으로 보완한다.
+export function findChatPurchaseCheckoutContext(
+    purchaseId: string,
+): ChatPurchaseCheckoutContext | null {
+    const found = lookupChatPurchaseCheckoutContext(purchaseId);
+
+    if (!found) {
+        return null;
+    }
+
+    if (!hasStoredPurchaseSnapshot(found.request)) {
+        persistPurchaseProductSnapshot(found.roomId, purchaseId.trim(), found.snapshot);
+    }
+
+    return {
+        roomId: found.roomId,
+        ...found.snapshot,
+    };
+}
+
+export function canOpenChatPurchaseCheckout(purchaseId: string): boolean {
+    // 화면 렌더에서는 저장하지 않고 조회만 한다.
+    return lookupChatPurchaseCheckoutContext(purchaseId) !== null;
 }
 
 export function getChatPurchasePaymentPhase(
