@@ -476,7 +476,46 @@ export function updatePurchasePhase(
     return next;
 }
 
-// 결제 완료 후: 구매 phase를 PAID로 바꾸고 판매자에게 배송 준비 시스템 메시지를 남긴다.
+export type ChatPurchaseCheckoutContext = {
+    roomId: string;
+    productId: string;
+    productTitle: string;
+    productImageUrl: string;
+    productPrice: number;
+};
+
+// 채팅에서 만든 구매 ID로 상품·방 정보를 찾아 결제 화면에 넘긴다.
+export function findChatPurchaseCheckoutContext(
+    purchaseId: string,
+): ChatPurchaseCheckoutContext | null {
+    const trimmedPurchaseId = purchaseId.trim();
+
+    if (!trimmedPurchaseId) {
+        return null;
+    }
+
+    for (const room of getAllChatRooms()) {
+        const hasPurchase = getChatMessages(room.id).some(
+            (message) => message.purchaseId === trimmedPurchaseId,
+        );
+
+        if (!hasPurchase) {
+            continue;
+        }
+
+        return {
+            roomId: room.id,
+            productId: room.productId,
+            productTitle: room.productTitle,
+            productImageUrl: room.productImageUrl,
+            productPrice: room.productPrice,
+        };
+    }
+
+    return null;
+}
+
+// 결제 완료 후: ACCEPTED 결제 요청만 PAID로 바꾸고 배송 준비 메시지를 남긴다.
 export function completePurchasePayment(
     roomId: string,
     purchaseId: string,
@@ -489,6 +528,25 @@ export function completePurchasePayment(
     }
 
     const current = getChatMessages(trimmedRoomId);
+    const paymentRequest = current.find(
+        (message) =>
+            message.purchaseId === trimmedPurchaseId &&
+            message.systemCode === CHAT_SYSTEM_CODE.PAYMENT_REQUEST,
+    );
+
+    if (!paymentRequest) {
+        return null;
+    }
+
+    // 이미 완료된 구매는 메시지를 추가하지 않고 현재 목록을 그대로 반환한다.
+    if (paymentRequest.purchasePhase === CHAT_PURCHASE_PHASE.PAID) {
+        return current;
+    }
+
+    if (paymentRequest.purchasePhase !== CHAT_PURCHASE_PHASE.ACCEPTED) {
+        return null;
+    }
+
     const messages = current.map((message) => {
         if (message.purchaseId !== trimmedPurchaseId) {
             return message;

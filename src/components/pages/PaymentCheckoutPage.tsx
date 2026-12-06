@@ -173,8 +173,20 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
 
                     return next.defaultAddressId;
                 });
-            } catch {
-                // 결제 화면은 유지하고, 다음 진입·수정 시 다시 시도한다.
+            } catch (error) {
+                const detail =
+                    error instanceof Error ? error.message : "배송지를 다시 불러오지 못했어요.";
+
+                // 초기 조회와 같이 세션 만료면 체크아웃을 비우고 재로그인으로 보낸다.
+                if (detail === AUTH_SESSION_EXPIRED_MESSAGE) {
+                    clearDisplayMember();
+                    setCheckout(null);
+                    setAddressId("");
+                    setCustomsCode("");
+                    setAgreements(createEmptyAgreements());
+                    setLoadError(detail);
+                    router.replace(`/login?next=${encodeURIComponent(nextPath)}`);
+                }
             }
         }
 
@@ -195,7 +207,7 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
             window.removeEventListener("focus", handleFocus);
             document.removeEventListener("visibilitychange", handleVisibility);
         };
-    }, [checkoutReady, memberId]);
+    }, [checkoutReady, clearDisplayMember, memberId, nextPath, router]);
 
     const selectedAddress = useMemo(
         () => checkout?.addresses.find((address) => address.id === addressId) ?? null,
@@ -242,29 +254,43 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
         }
 
         setFieldError("");
+        setNotice("");
         setSubmitting(true);
 
-        // API 연동 전 목업: 선택값 저장 후 채팅에 결제 완료 메시지를 남긴다.
-        recordPaymentSubmission({
-            purchaseUuid: checkout.purchaseUuid,
-            addressId: selectedAddress.id,
-            customsCode: customsCode.trim(),
-            paymentMethod,
-            roomId: checkout.roomId,
-        });
+        try {
+            // API 연동 전 목업: 배송지·수단만 남기고 채팅에 결제 완료를 기록한다.
+            recordPaymentSubmission({
+                purchaseUuid: checkout.purchaseUuid,
+                addressId: selectedAddress.id,
+                paymentMethod,
+                roomId: checkout.roomId,
+            });
 
-        if (checkout.roomId) {
-            completePurchasePayment(checkout.roomId, checkout.purchaseUuid);
+            if (checkout.roomId) {
+                const chatResult = completePurchasePayment(
+                    checkout.roomId,
+                    checkout.purchaseUuid,
+                );
+
+                if (chatResult === null) {
+                    setFieldError("결제 완료 기록을 남기지 못했어요. 채팅 상태를 확인해 주세요.");
+                    setSubmitting(false);
+                    return;
+                }
+            }
+
+            setNotice("결제가 완료되었어요. 채팅으로 이동합니다.");
+
+            const chatHref = checkout.roomId ? getChatHref(checkout.roomId) : "/orders?tab=buy";
+
+            // submitting은 이동 전까지 유지해 중복 결제를 막는다.
+            window.setTimeout(() => {
+                router.push(chatHref);
+            }, 600);
+        } catch {
+            setFieldError("결제 완료 기록에 실패했어요. 다시 시도해 주세요.");
+            setSubmitting(false);
         }
-
-        setNotice("결제가 완료되었어요. 채팅으로 이동합니다.");
-
-        const chatHref = checkout.roomId ? getChatHref(checkout.roomId) : "/orders?tab=buy";
-
-        // submitting은 이동 전까지 유지해 중복 결제를 막는다.
-        window.setTimeout(() => {
-            router.push(chatHref);
-        }, 600);
     }
 
     const backHref = checkout?.roomId ? getChatHref(checkout.roomId) : "/orders?tab=buy";
