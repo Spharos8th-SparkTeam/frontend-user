@@ -15,6 +15,11 @@ export type ReceivedReview = {
 export const RECEIVED_REVIEW_PAGE_SIZE = 20;
 export const RECEIVED_REVIEW_HREF = "/mypage/reviews";
 
+// 상품 상세는 UUID 길이 36만 조회한다. 슬러그 목업 ID는 링크하지 않는다.
+export function isLinkableProductId(productId: string): boolean {
+    return productId.trim().length === 36;
+}
+
 export function getAverageReviewRating(reviews: ReceivedReview[]): number {
     if (reviews.length === 0) {
         return 0;

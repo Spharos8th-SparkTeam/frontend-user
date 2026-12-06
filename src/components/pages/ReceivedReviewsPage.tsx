@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import { ReceivedReviewList } from "@/components/organisms/ReceivedReviewList";
 import { ReceivedReviewsTemplate } from "@/components/templates/ReceivedReviewsTemplate";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
@@ -10,35 +9,26 @@ import {
     getReceivedReviewPage,
 } from "@/features/review/api/GetReceivedReviewList";
 import {
-    RECEIVED_REVIEW_HREF,
     RECEIVED_REVIEW_PAGE_SIZE,
     formatAverageReviewRating,
 } from "@/features/review/model/ReceivedReview";
 
 export function ReceivedReviewsPage() {
-    const router = useRouter();
     const { member } = useMemberSession();
-    const isLoggedIn = Boolean(member);
+    const memberId = member?.memberId;
     const [visibleCount, setVisibleCount] = useState(RECEIVED_REVIEW_PAGE_SIZE);
     const [sentinelNode, setSentinelNode] = useState<HTMLDivElement | null>(null);
 
-    useEffect(() => {
-        if (member) {
-            return;
-        }
-
-        router.replace(`/login?next=${encodeURIComponent(RECEIVED_REVIEW_HREF)}`);
-    }, [member, router]);
-
-    const allReviews = useMemo(() => getReceivedReviewList(isLoggedIn), [isLoggedIn]);
+    // 비회원 이동은 MemberAccessGate가 /mypage/reviews 를 맡아 next로 보낸다.
+    const allReviews = useMemo(() => getReceivedReviewList(memberId), [memberId]);
     const page = useMemo(
-        () => getReceivedReviewPage(isLoggedIn, visibleCount),
-        [isLoggedIn, visibleCount],
+        () => getReceivedReviewPage(memberId, visibleCount),
+        [memberId, visibleCount],
     );
 
     useEffect(() => {
         setVisibleCount(RECEIVED_REVIEW_PAGE_SIZE);
-    }, [isLoggedIn, member?.memberId, member?.email]);
+    }, [memberId]);
 
     const loadMore = useCallback(() => {
         setVisibleCount((prev) => prev + RECEIVED_REVIEW_PAGE_SIZE);

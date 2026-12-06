@@ -13,21 +13,24 @@ export type ReceivedReviewPage = {
     hasMore: boolean;
 };
 
-export function getReceivedReviewList(isLoggedIn: boolean): ReceivedReview[] {
-    // 비회원이면 비운다. 목업 단계는 로그인 회원에게 받은 리뷰 샘플을 보여 주고,
-    // API 연동 후에는 서버가 내 상점 리뷰만 내려준다.
-    if (!isLoggedIn) {
+export function getReceivedReviewList(memberId: string | undefined): ReceivedReview[] {
+    const sellerId = memberId?.trim();
+
+    // 로그인 회원의 memberId와 리뷰 sellerId가 같은 항목만 집계한다.
+    if (!sellerId) {
         return [];
     }
 
-    return [...RECEIVED_REVIEW_LIST].sort(compareReceivedReviewNewest);
+    return RECEIVED_REVIEW_LIST.filter((review) => review.sellerId === sellerId).sort(
+        compareReceivedReviewNewest,
+    );
 }
 
 export function getReceivedReviewPage(
-    isLoggedIn: boolean,
+    memberId: string | undefined,
     visibleCount: number,
 ): ReceivedReviewPage {
-    const all = getReceivedReviewList(isLoggedIn);
+    const all = getReceivedReviewList(memberId);
     const safeCount = Math.max(RECEIVED_REVIEW_PAGE_SIZE, visibleCount);
     const items = all.slice(0, safeCount);
 
