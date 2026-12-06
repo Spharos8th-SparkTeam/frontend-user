@@ -16,6 +16,7 @@ import { requireUserAuth } from "@/features/mypage/api/RequireUserAuth";
 import {
     MEMBER_ACCOUNT_ACTIONS_READY,
     MEMBER_ACCOUNT_ACTIONS_UNAVAILABLE_MESSAGE,
+    type MemberAccountActionFailureReason,
 } from "@/features/mypage/model/MemberAccountActions";
 
 export type WithdrawMemberResult =
@@ -23,7 +24,7 @@ export type WithdrawMemberResult =
     | {
           ok: false;
           message: string;
-          reason?: "expired" | "member_mismatch" | "requires_reauth";
+          reason?: MemberAccountActionFailureReason;
       };
 
 // DELETE /api/v1/users/{userId}. 명세에 없는 본문은 보내지 않는다.

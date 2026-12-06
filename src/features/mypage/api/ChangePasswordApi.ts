@@ -11,6 +11,7 @@ import { requireUserAuth } from "@/features/mypage/api/RequireUserAuth";
 import {
     MEMBER_ACCOUNT_ACTIONS_READY,
     MEMBER_ACCOUNT_ACTIONS_UNAVAILABLE_MESSAGE,
+    type MemberAccountActionFailureReason,
 } from "@/features/mypage/model/MemberAccountActions";
 import { validatePasswordInput } from "@/features/mypage/model/PasswordForm";
 
@@ -19,7 +20,7 @@ export type ChangePasswordResult =
     | {
           ok: false;
           message: string;
-          reason?: "expired" | "member_mismatch" | "requires_reauth";
+          reason?: MemberAccountActionFailureReason;
       };
 
 // PATCH /api/v1/auth/password. 이메일 증표는 서버에서 소모한 뒤에만 변경한다.

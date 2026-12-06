@@ -15,6 +15,7 @@ import { withdrawMember } from "@/features/mypage/api/WithdrawMemberApi";
 import {
     MEMBER_ACCOUNT_ACTIONS_MOCK_NOTICE,
     MEMBER_ACCOUNT_ACTIONS_READY,
+    type MemberAccountActionFailureReason,
 } from "@/features/mypage/model/MemberAccountActions";
 import {
     CODE_HINT,
@@ -67,7 +68,10 @@ export function WithdrawPage() {
         setVerificationToken("");
     }
 
-    function handleAuthFailure(reason: "expired" | "member_mismatch" | undefined, message: string) {
+    function handleAuthFailure(
+        reason: MemberAccountActionFailureReason | undefined,
+        message: string,
+    ) {
         if (reason === "expired" || reason === "member_mismatch") {
             redirectToLogin(
                 reason === "expired" ? AUTH_SESSION_EXPIRED_MESSAGE : message,

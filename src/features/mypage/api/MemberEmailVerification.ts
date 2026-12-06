@@ -9,6 +9,7 @@ import { requireUserAuth } from "@/features/mypage/api/RequireUserAuth";
 import {
     MEMBER_ACCOUNT_ACTIONS_READY,
     MEMBER_EMAIL_VERIFICATION_UNAVAILABLE_MESSAGE,
+    type MemberAccountActionFailureReason,
 } from "@/features/mypage/model/MemberAccountActions";
 import {
     CODE_TTL_MS,
@@ -26,7 +27,7 @@ export type MemberEmailActionResult =
     | {
           ok: false;
           message: string;
-          reason?: "expired" | "member_mismatch" | "requires_reauth";
+          reason?: MemberAccountActionFailureReason;
       };
 
 type PendingChallenge = {
@@ -111,7 +112,7 @@ async function requireAuthedMember(expectedMemberId: string): Promise<
     | {
           ok: false;
           message: string;
-          reason?: "expired" | "member_mismatch" | "requires_reauth";
+          reason?: MemberAccountActionFailureReason;
       }
 > {
     try {
