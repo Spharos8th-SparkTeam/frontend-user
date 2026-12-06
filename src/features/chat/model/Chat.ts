@@ -40,6 +40,11 @@ export type ChatMessage = {
     systemCode?: ChatSystemCode;
     purchaseId?: string;
     purchasePhase?: ChatPurchasePhase;
+    // 구매 신청 시점 상품 스냅샷. 방의 현재 상품과 섞지 않는다.
+    purchaseProductId?: string;
+    purchaseProductTitle?: string;
+    purchaseProductImageUrl?: string;
+    purchaseProductPrice?: number;
 };
 
 export type ChatRoom = {

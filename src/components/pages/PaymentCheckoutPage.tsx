@@ -15,8 +15,11 @@ import { PaymentCheckoutTemplate } from "@/components/templates/PaymentCheckoutT
 import { formatShippingAddressLine } from "@/features/address/model/ShippingAddress";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
-import { completePurchasePayment } from "@/features/chat/api/GetChatList";
-import { getChatHref } from "@/features/chat/model/Chat";
+import {
+    completePurchasePayment,
+    getChatPurchasePaymentPhase,
+} from "@/features/chat/api/GetChatList";
+import { CHAT_PURCHASE_PHASE, getChatHref } from "@/features/chat/model/Chat";
 import {
     getPaymentCheckout,
     recordPaymentSubmission,
@@ -258,7 +261,31 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
         setSubmitting(true);
 
         try {
-            // API 연동 전 목업: 배송지·수단만 남기고 채팅에 결제 완료를 기록한다.
+            if (!checkout.roomId) {
+                setFieldError("유효한 구매 요청을 찾을 수 없습니다.");
+                setSubmitting(false);
+                return;
+            }
+
+            const chatHref = getChatHref(checkout.roomId);
+            const phase = getChatPurchasePaymentPhase(checkout.roomId, checkout.purchaseUuid);
+
+            // 이미 결제한 구매는 최초 제출값을 유지하고 완료 안내만 다시 보여 준다.
+            if (phase === CHAT_PURCHASE_PHASE.PAID) {
+                setNotice("이미 결제가 완료된 구매예요. 채팅으로 이동합니다.");
+                window.setTimeout(() => {
+                    router.push(chatHref);
+                }, 600);
+                return;
+            }
+
+            if (phase !== CHAT_PURCHASE_PHASE.ACCEPTED) {
+                setFieldError("결제할 수 있는 구매 요청이 없어요.");
+                setSubmitting(false);
+                return;
+            }
+
+            // 승인 상태일 때만 배송지·수단을 기록한 뒤 결제 완료로 바꾼다.
             recordPaymentSubmission({
                 purchaseUuid: checkout.purchaseUuid,
                 addressId: selectedAddress.id,
@@ -266,22 +293,15 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                 roomId: checkout.roomId,
             });
 
-            if (checkout.roomId) {
-                const chatResult = completePurchasePayment(
-                    checkout.roomId,
-                    checkout.purchaseUuid,
-                );
+            const chatResult = completePurchasePayment(checkout.roomId, checkout.purchaseUuid);
 
-                if (chatResult === null) {
-                    setFieldError("결제 완료 기록을 남기지 못했어요. 채팅 상태를 확인해 주세요.");
-                    setSubmitting(false);
-                    return;
-                }
+            if (chatResult === null) {
+                setFieldError("결제 완료 기록을 남기지 못했어요. 채팅 상태를 확인해 주세요.");
+                setSubmitting(false);
+                return;
             }
 
             setNotice("결제가 완료되었어요. 채팅으로 이동합니다.");
-
-            const chatHref = checkout.roomId ? getChatHref(checkout.roomId) : "/orders?tab=buy";
 
             // submitting은 이동 전까지 유지해 중복 결제를 막는다.
             window.setTimeout(() => {

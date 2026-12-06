@@ -8,7 +8,6 @@ import {
     type PaymentMethod,
 } from "@/features/payment/model/PaymentCheckout";
 import checkoutMocks from "@/features/payment/mocks/checkout.json";
-import { PRODUCT_MOCK_LIST } from "@/features/product/mocks/ProductMock";
 
 export type PaymentSubmission = {
     purchaseUuid: string;
@@ -19,15 +18,41 @@ export type PaymentSubmission = {
 
 const PAYMENT_SUBMISSION_KEY = "respark-payment-submissions";
 
-// API 연동 전: 결제 시점 선택값(배송지·수단)만 남긴다. 통관번호는 저장하지 않는다.
+function readSubmissionMap(): Record<string, PaymentSubmission> {
+    if (typeof window === "undefined") {
+        return {};
+    }
+
+    try {
+        const raw = window.localStorage.getItem(PAYMENT_SUBMISSION_KEY);
+        const parsed = raw ? (JSON.parse(raw) as unknown) : {};
+
+        return parsed && typeof parsed === "object"
+            ? (parsed as Record<string, PaymentSubmission>)
+            : {};
+    } catch {
+        return {};
+    }
+}
+
+export function readPaymentSubmission(purchaseUuid: string): PaymentSubmission | null {
+    const key = purchaseUuid.trim();
+
+    if (key === "") {
+        return null;
+    }
+
+    return readSubmissionMap()[key] ?? null;
+}
+
+// API 연동 전: 승인 상태 구매의 결제 시점 선택값만 남긴다. 통관번호는 저장하지 않는다.
 export function recordPaymentSubmission(submission: PaymentSubmission): void {
     if (typeof window === "undefined") {
         return;
     }
 
     try {
-        const raw = window.localStorage.getItem(PAYMENT_SUBMISSION_KEY);
-        const map = raw ? (JSON.parse(raw) as Record<string, PaymentSubmission>) : {};
+        const map = readSubmissionMap();
         map[submission.purchaseUuid] = {
             purchaseUuid: submission.purchaseUuid,
             addressId: submission.addressId,
@@ -40,20 +65,13 @@ export function recordPaymentSubmission(submission: PaymentSubmission): void {
     }
 }
 
-type RawCheckout = {
+type RawCheckoutExtra = {
     purchaseUuid: string;
-    roomId?: string;
-    product: {
-        id: string;
-        title: string;
-        imageUrl: string;
-        price: number;
-    };
     customsCode?: string;
     membershipApplied?: boolean;
 };
 
-const CHECKOUT_BY_ID = checkoutMocks as Record<string, RawCheckout>;
+const CHECKOUT_EXTRA_BY_ID = checkoutMocks as Record<string, RawCheckoutExtra>;
 
 function pickDefaultAddressId(addresses: ShippingAddress[]): string {
     const defaultAddress =
@@ -62,61 +80,40 @@ function pickDefaultAddressId(addresses: ShippingAddress[]): string {
     return defaultAddress?.id ?? "";
 }
 
-// purchase-${productId}-${Date.now()} 형식에서 상품 ID를 읽는다.
-function parseProductIdFromPurchaseUuid(purchaseUuid: string): string | null {
-    const match = /^purchase-(.+)-(\d+)$/.exec(purchaseUuid.trim());
-
-    return match?.[1] ?? null;
-}
-
-function readCheckoutProduct(purchaseUuid: string): RawCheckout {
+function readCheckoutProduct(purchaseUuid: string): {
+    purchaseUuid: string;
+    roomId: string;
+    product: {
+        id: string;
+        title: string;
+        imageUrl: string;
+        price: number;
+    };
+    customsCode: string;
+    membershipApplied: boolean;
+} {
     const key = purchaseUuid.trim();
-    const raw = CHECKOUT_BY_ID[key];
-
-    if (raw) {
-        return {
-            ...raw,
-            purchaseUuid: key,
-        };
-    }
-
     const fromChat = findChatPurchaseCheckoutContext(key);
 
-    if (fromChat) {
-        return {
-            purchaseUuid: key,
-            roomId: fromChat.roomId,
-            product: {
-                id: fromChat.productId,
-                title: fromChat.productTitle,
-                imageUrl: fromChat.productImageUrl,
-                price: fromChat.productPrice,
-            },
-            customsCode: "",
-            membershipApplied: false,
-        };
+    // 유효한 구매자 구매 요청이 없으면 체크아웃을 만들지 않는다.
+    if (!fromChat) {
+        throw new Error("유효한 구매 요청을 찾을 수 없습니다.");
     }
 
-    const productId = parseProductIdFromPurchaseUuid(key);
-    const product = productId
-        ? PRODUCT_MOCK_LIST.find((item) => item.id === productId)
-        : undefined;
+    const extra = CHECKOUT_EXTRA_BY_ID[key];
 
-    if (product) {
-        return {
-            purchaseUuid: key,
-            product: {
-                id: product.id,
-                title: product.title,
-                imageUrl: product.imageUrl,
-                price: product.price,
-            },
-            customsCode: "",
-            membershipApplied: false,
-        };
-    }
-
-    throw new Error("결제 정보를 찾을 수 없습니다.");
+    return {
+        purchaseUuid: key,
+        roomId: fromChat.roomId,
+        product: {
+            id: fromChat.productId,
+            title: fromChat.productTitle,
+            imageUrl: fromChat.productImageUrl,
+            price: fromChat.productPrice,
+        },
+        customsCode: extra?.customsCode?.trim() ?? "",
+        membershipApplied: Boolean(extra?.membershipApplied),
+    };
 }
 
 function throwAddressLookupError(
@@ -151,8 +148,8 @@ export async function getPaymentCheckout(
         product: raw.product,
         addresses,
         defaultAddressId: pickDefaultAddressId(addresses),
-        customsCode: raw.customsCode?.trim() ?? "",
-        amount: calcPaymentAmount(raw.product.price, Boolean(raw.membershipApplied)),
+        customsCode: raw.customsCode,
+        amount: calcPaymentAmount(raw.product.price, raw.membershipApplied),
     };
 }
 

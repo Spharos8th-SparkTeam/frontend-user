@@ -349,7 +349,10 @@ export function openOrCreateProductChatRoom(input: CreateProductChatRoomInput): 
 
 export function sendPurchaseRequestMessage(
     roomId: string,
-    input: Pick<CreateProductChatRoomInput, "productId" | "productTitle" | "productPrice">,
+    input: Pick<
+        CreateProductChatRoomInput,
+        "productId" | "productTitle" | "productImageUrl" | "productPrice"
+    >,
 ): ChatMessage {
     const priceLabel = new Intl.NumberFormat("en-US", {
         style: "currency",
@@ -366,6 +369,10 @@ export function sendPurchaseRequestMessage(
         systemCode: CHAT_SYSTEM_CODE.PURCHASE_REQUEST,
         purchaseId: `purchase-${input.productId}-${Date.now()}`,
         purchasePhase: CHAT_PURCHASE_PHASE.AWAITING_ACCEPT,
+        purchaseProductId: input.productId,
+        purchaseProductTitle: input.productTitle,
+        purchaseProductImageUrl: input.productImageUrl,
+        purchaseProductPrice: input.productPrice,
     };
 
     const overrides = readMessageOverrides();
@@ -484,7 +491,33 @@ export type ChatPurchaseCheckoutContext = {
     productPrice: number;
 };
 
-// 채팅에서 만든 구매 ID로 상품·방 정보를 찾아 결제 화면에 넘긴다.
+function readPurchaseProductSnapshot(
+    request: ChatMessage,
+): Omit<ChatPurchaseCheckoutContext, "roomId"> | null {
+    const productId = request.purchaseProductId?.trim() ?? "";
+    const productTitle = request.purchaseProductTitle?.trim() ?? "";
+    const productImageUrl = request.purchaseProductImageUrl?.trim() ?? "";
+    const productPrice = request.purchaseProductPrice;
+
+    if (
+        productId === "" ||
+        productTitle === "" ||
+        productImageUrl === "" ||
+        typeof productPrice !== "number" ||
+        Number.isNaN(productPrice)
+    ) {
+        return null;
+    }
+
+    return {
+        productId,
+        productTitle,
+        productImageUrl,
+        productPrice,
+    };
+}
+
+// 구매자 방의 구매 신청 메시지에 묶인 상품 스냅샷만 결제 화면에 넘긴다.
 export function findChatPurchaseCheckoutContext(
     purchaseId: string,
 ): ChatPurchaseCheckoutContext | null {
@@ -495,27 +528,62 @@ export function findChatPurchaseCheckoutContext(
     }
 
     for (const room of getAllChatRooms()) {
-        const hasPurchase = getChatMessages(room.id).some(
-            (message) => message.purchaseId === trimmedPurchaseId,
+        if (room.myRole !== CHAT_ROLE.BUYER) {
+            continue;
+        }
+
+        const request = getChatMessages(room.id).find(
+            (message) =>
+                message.purchaseId === trimmedPurchaseId &&
+                message.systemCode === CHAT_SYSTEM_CODE.PURCHASE_REQUEST,
         );
 
-        if (!hasPurchase) {
+        if (!request) {
+            continue;
+        }
+
+        const snapshot = readPurchaseProductSnapshot(request);
+
+        if (!snapshot) {
             continue;
         }
 
         return {
             roomId: room.id,
-            productId: room.productId,
-            productTitle: room.productTitle,
-            productImageUrl: room.productImageUrl,
-            productPrice: room.productPrice,
+            ...snapshot,
         };
     }
 
     return null;
 }
 
-// 결제 완료 후: ACCEPTED 결제 요청만 PAID로 바꾸고 배송 준비 메시지를 남긴다.
+export function getChatPurchasePaymentPhase(
+    roomId: string,
+    purchaseId: string,
+): ChatPurchasePhase | null {
+    const trimmedRoomId = roomId.trim();
+    const trimmedPurchaseId = purchaseId.trim();
+
+    if (!trimmedRoomId || !trimmedPurchaseId) {
+        return null;
+    }
+
+    const room = getAllChatRooms().find((item) => item.id === trimmedRoomId);
+
+    if (!room || room.myRole !== CHAT_ROLE.BUYER) {
+        return null;
+    }
+
+    const paymentRequest = getChatMessages(trimmedRoomId).find(
+        (message) =>
+            message.purchaseId === trimmedPurchaseId &&
+            message.systemCode === CHAT_SYSTEM_CODE.PAYMENT_REQUEST,
+    );
+
+    return paymentRequest?.purchasePhase ?? null;
+}
+
+// 결제 완료 후: 구매자 방의 ACCEPTED 결제 요청만 PAID로 바꾸고 배송 준비 메시지를 남긴다.
 export function completePurchasePayment(
     roomId: string,
     purchaseId: string,
@@ -524,6 +592,12 @@ export function completePurchasePayment(
     const trimmedPurchaseId = purchaseId.trim();
 
     if (!trimmedRoomId || !trimmedPurchaseId) {
+        return null;
+    }
+
+    const room = getAllChatRooms().find((item) => item.id === trimmedRoomId);
+
+    if (!room || room.myRole !== CHAT_ROLE.BUYER) {
         return null;
     }
 
