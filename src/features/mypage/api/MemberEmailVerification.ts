@@ -7,12 +7,17 @@ import { getMemberProfile } from "@/features/mypage/api/GetMemberProfile";
 import { MEMBER_PROFILE_MISMATCH_MESSAGE } from "@/features/mypage/api/MemberProfileResult";
 import { requireUserAuth } from "@/features/mypage/api/RequireUserAuth";
 import {
+    MEMBER_ACCOUNT_ACTIONS_READY,
+    MEMBER_EMAIL_VERIFICATION_UNAVAILABLE_MESSAGE,
+} from "@/features/mypage/model/MemberAccountActions";
+import {
     CODE_TTL_MS,
     validateVerificationCode,
 } from "@/features/mypage/model/PasswordForm";
 
 // TODO(#75): 회원 서비스 email purpose(PASSWORD_CHANGE|WITHDRAWAL 등) 확정 후
 // POST /api/v1/email/verifications 연동. 명세는 현재 SIGNUP만 확인되어 발명하지 않는다.
+// 서버 발급 증표 검증·원자적 1회 소비 API가 준비되면 MEMBER_ACCOUNT_ACTIONS_READY를 켠다.
 
 export type MemberEmailPurpose = "PASSWORD_CHANGE" | "WITHDRAWAL";
 
@@ -21,7 +26,7 @@ export type MemberEmailActionResult =
     | {
           ok: false;
           message: string;
-          reason?: "expired" | "member_mismatch";
+          reason?: "expired" | "member_mismatch" | "requires_reauth";
       };
 
 type PendingChallenge = {
@@ -103,7 +108,11 @@ function readProof(raw: string | undefined): EmailProof | undefined {
 
 async function requireAuthedMember(expectedMemberId: string): Promise<
     | { ok: true; memberId: string; email: string }
-    | { ok: false; message: string; reason?: "expired" | "member_mismatch" }
+    | {
+          ok: false;
+          message: string;
+          reason?: "expired" | "member_mismatch" | "requires_reauth";
+      }
 > {
     try {
         const { memberId } = await requireUserAuth();
@@ -154,17 +163,22 @@ export async function clearMemberEmailChallengeCookies(): Promise<void> {
     jar.delete(PROOF_COOKIE);
 }
 
-// 로그인 회원 이메일로만 발송 준비를 한다. purpose API는 확정 전이라 외부 호출하지 않는다.
 export async function sendMemberEmailCode(input: {
     expectedMemberId: string;
     purpose: MemberEmailPurpose;
 }): Promise<MemberEmailActionResult> {
+    // 용도별 발송 API가 없어 대기 쿠키만 남기지 않는다.
+    if (!MEMBER_ACCOUNT_ACTIONS_READY) {
+        return { ok: false, message: MEMBER_EMAIL_VERIFICATION_UNAVAILABLE_MESSAGE };
+    }
+
     const auth = await requireAuthedMember(input.expectedMemberId);
 
     if (!auth.ok) {
         return auth;
     }
 
+    // TODO(#75): POST /api/v1/email/verifications 에 purpose를 넣어 실제 발송한다.
     const jar = await cookies();
     const pending: PendingChallenge = {
         memberId: auth.memberId,
@@ -183,6 +197,11 @@ export async function confirmMemberEmailCode(input: {
     purpose: MemberEmailPurpose;
     verificationCode: string;
 }): Promise<MemberEmailActionResult> {
+    // 실제 발송 코드를 검증하기 전에는 증표를 발급하지 않는다.
+    if (!MEMBER_ACCOUNT_ACTIONS_READY) {
+        return { ok: false, message: MEMBER_EMAIL_VERIFICATION_UNAVAILABLE_MESSAGE };
+    }
+
     const auth = await requireAuthedMember(input.expectedMemberId);
 
     if (!auth.ok) {
@@ -207,7 +226,7 @@ export async function confirmMemberEmailCode(input: {
         return { ok: false, message: "인증번호가 만료되었습니다. 다시 발송해 주세요." };
     }
 
-    // purpose 확정 전: 발송 후 유효 시간 안의 6자리 형식만 통과시킨다.
+    // TODO(#75): 회원 서비스 확인 API로 발송 코드를 검증하고, 서버 발급 증표만 저장한다.
     const token = randomUUID();
     const proof: EmailProof = {
         memberId: auth.memberId,
@@ -228,13 +247,27 @@ export async function consumeMemberEmailProof(input: {
     purpose: MemberEmailPurpose;
     verificationToken: string;
 }): Promise<MemberEmailActionResult> {
+    // 쿠키 JSON만으로는 서버 발급·미사용을 보장할 수 없어 연동 전에는 소비를 막는다.
+    if (!MEMBER_ACCOUNT_ACTIONS_READY) {
+        return {
+            ok: false,
+            reason: "requires_reauth",
+            message: MEMBER_EMAIL_VERIFICATION_UNAVAILABLE_MESSAGE,
+        };
+    }
+
     const expected = input.expectedMemberId.trim();
     const token = input.verificationToken.trim();
 
     if (expected === "" || token === "") {
-        return { ok: false, message: "이메일 인증을 완료해 주세요." };
+        return {
+            ok: false,
+            reason: "requires_reauth",
+            message: "이메일 인증을 완료해 주세요.",
+        };
     }
 
+    // TODO(#75): 회원·용도·만료가 연결된 서버 증표를 검증하고 사용 여부를 원자적으로 갱신한다.
     const jar = await cookies();
     const proof = readProof(jar.get(PROOF_COOKIE)?.value);
 
@@ -244,12 +277,20 @@ export async function consumeMemberEmailProof(input: {
         proof.purpose !== input.purpose ||
         proof.token !== token
     ) {
-        return { ok: false, message: "이메일 인증을 완료해 주세요." };
+        return {
+            ok: false,
+            reason: "requires_reauth",
+            message: "이메일 인증을 완료해 주세요.",
+        };
     }
 
     if (Date.now() > proof.exp) {
         jar.delete(PROOF_COOKIE);
-        return { ok: false, message: "이메일 인증이 만료되었습니다. 다시 인증해 주세요." };
+        return {
+            ok: false,
+            reason: "requires_reauth",
+            message: "이메일 인증이 만료되었습니다. 다시 인증해 주세요.",
+        };
     }
 
     jar.delete(PROOF_COOKIE);

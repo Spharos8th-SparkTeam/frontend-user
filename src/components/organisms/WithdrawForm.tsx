@@ -14,6 +14,8 @@ type WithdrawFormProps = {
     password: string;
     error?: string;
     pending?: boolean;
+    actionsEnabled?: boolean;
+    mockNotice?: string;
     onSendCode: () => void;
     onCodeChange: (value: string) => void;
     onConfirmCode: () => void;
@@ -30,6 +32,8 @@ export function WithdrawForm({
     password,
     error,
     pending = false,
+    actionsEnabled = true,
+    mockNotice,
     onSendCode,
     onCodeChange,
     onConfirmCode,
@@ -39,6 +43,7 @@ export function WithdrawForm({
     const emailId = useId();
     const codeId = useId();
     const passwordId = useId();
+    const blocked = pending || !actionsEnabled;
 
     return (
         <form
@@ -46,13 +51,19 @@ export function WithdrawForm({
             onSubmit={(event) => {
                 event.preventDefault();
 
-                if (pending) {
+                if (blocked) {
                     return;
                 }
 
                 onSubmit();
             }}
         >
+            {mockNotice ? (
+                <p className="rounded-2xl bg-[#FFF8F2] px-4 py-3 text-xs leading-5 text-[#6B678A]">
+                    {mockNotice}
+                </p>
+            ) : null}
+
             <FormField id={emailId} label="이메일">
                 <Input
                     id={emailId}
@@ -74,6 +85,7 @@ export function WithdrawForm({
                             value={code}
                             placeholder="6자리 인증번호"
                             required
+                            disabled={!actionsEnabled}
                             onChange={onCodeChange}
                         />
                     </FormField>
@@ -82,7 +94,7 @@ export function WithdrawForm({
                     <Button
                         type="button"
                         variant="secondary"
-                        disabled={pending || email.trim() === ""}
+                        disabled={blocked || email.trim() === ""}
                         onClick={onSendCode}
                     >
                         인증번호 발송
@@ -90,7 +102,7 @@ export function WithdrawForm({
                     <Button
                         type="button"
                         variant="secondary"
-                        disabled={pending || codeVerified}
+                        disabled={blocked || codeVerified}
                         onClick={onConfirmCode}
                     >
                         {codeVerified ? "인증 완료" : "인증 확인"}
@@ -109,6 +121,7 @@ export function WithdrawForm({
                     value={password}
                     placeholder="현재 비밀번호"
                     required
+                    disabled={!actionsEnabled}
                     onChange={onPasswordChange}
                 />
             </FormField>
@@ -120,8 +133,8 @@ export function WithdrawForm({
 
             {error ? <p className="text-sm text-[#8454E8]">{error}</p> : null}
 
-            <Button type="submit" variant="primary" className="w-full" disabled={pending}>
-                {pending ? "탈퇴 처리 중" : "탈퇴"}
+            <Button type="submit" variant="primary" className="w-full" disabled={blocked}>
+                {pending ? "탈퇴 처리 중" : actionsEnabled ? "탈퇴" : "연동 대기"}
             </Button>
         </form>
     );

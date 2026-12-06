@@ -12,6 +12,10 @@ import {
     sendMemberEmailCode,
 } from "@/features/mypage/api/MemberEmailVerification";
 import {
+    MEMBER_ACCOUNT_ACTIONS_MOCK_NOTICE,
+    MEMBER_ACCOUNT_ACTIONS_READY,
+} from "@/features/mypage/model/MemberAccountActions";
+import {
     CODE_HINT,
     CODE_TTL_MS,
     PASSWORD_HINT,
@@ -63,6 +67,13 @@ export function PasswordChangePage() {
         router.replace(`/login?next=${encodeURIComponent(PASSWORD_LOGIN_NEXT)}`);
     }
 
+    function resetEmailVerification(message = CODE_HINT) {
+        setCode("");
+        setCodeHint(message);
+        setSentAt(undefined);
+        setVerificationToken("");
+    }
+
     function handleAuthFailure(reason: "expired" | "member_mismatch" | undefined, message: string) {
         if (reason === "expired" || reason === "member_mismatch") {
             redirectToLogin(
@@ -75,6 +86,10 @@ export function PasswordChangePage() {
     }
 
     async function sendCode() {
+        if (!MEMBER_ACCOUNT_ACTIONS_READY) {
+            return;
+        }
+
         if (!member?.memberId) {
             redirectToLogin();
             return;
@@ -116,6 +131,10 @@ export function PasswordChangePage() {
     }
 
     async function confirmCode() {
+        if (!MEMBER_ACCOUNT_ACTIONS_READY) {
+            return;
+        }
+
         if (!member?.memberId) {
             redirectToLogin();
             return;
@@ -177,6 +196,10 @@ export function PasswordChangePage() {
     }
 
     async function submitChange() {
+        if (!MEMBER_ACCOUNT_ACTIONS_READY) {
+            return;
+        }
+
         if (!member?.memberId) {
             redirectToLogin();
             return;
@@ -235,15 +258,16 @@ export function PasswordChangePage() {
                     return;
                 }
 
+                if (result.reason === "requires_reauth") {
+                    resetEmailVerification("이메일 인증이 만료되었습니다. 다시 인증해 주세요.");
+                }
+
                 setError(result.message);
                 return;
             }
 
             setCurrentPassword("");
-            setCode("");
-            setCodeHint(CODE_HINT);
-            setSentAt(undefined);
-            setVerificationToken("");
+            resetEmailVerification();
             setNewPassword("");
             setConfirmPassword("");
             setSuccess("비밀번호를 변경했습니다.");
@@ -274,6 +298,10 @@ export function PasswordChangePage() {
                 error={error}
                 success={success}
                 pending={pending}
+                actionsEnabled={MEMBER_ACCOUNT_ACTIONS_READY}
+                mockNotice={
+                    MEMBER_ACCOUNT_ACTIONS_READY ? undefined : MEMBER_ACCOUNT_ACTIONS_MOCK_NOTICE
+                }
                 onCurrentPasswordChange={(value) => {
                     setCurrentPassword(value);
                     setError("");

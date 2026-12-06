@@ -13,6 +13,10 @@ import {
 } from "@/features/mypage/api/MemberEmailVerification";
 import { withdrawMember } from "@/features/mypage/api/WithdrawMemberApi";
 import {
+    MEMBER_ACCOUNT_ACTIONS_MOCK_NOTICE,
+    MEMBER_ACCOUNT_ACTIONS_READY,
+} from "@/features/mypage/model/MemberAccountActions";
+import {
     CODE_HINT,
     CODE_TTL_MS,
     formatCodeRemain,
@@ -56,6 +60,13 @@ export function WithdrawPage() {
         router.replace(`/login?next=${encodeURIComponent(WITHDRAW_LOGIN_NEXT)}`);
     }
 
+    function resetEmailVerification(message = CODE_HINT) {
+        setCode("");
+        setCodeHint(message);
+        setSentAt(undefined);
+        setVerificationToken("");
+    }
+
     function handleAuthFailure(reason: "expired" | "member_mismatch" | undefined, message: string) {
         if (reason === "expired" || reason === "member_mismatch") {
             redirectToLogin(
@@ -68,6 +79,10 @@ export function WithdrawPage() {
     }
 
     async function sendCode() {
+        if (!MEMBER_ACCOUNT_ACTIONS_READY) {
+            return;
+        }
+
         if (!member?.memberId) {
             redirectToLogin();
             return;
@@ -108,6 +123,10 @@ export function WithdrawPage() {
     }
 
     async function confirmCode() {
+        if (!MEMBER_ACCOUNT_ACTIONS_READY) {
+            return;
+        }
+
         if (!member?.memberId) {
             redirectToLogin();
             return;
@@ -168,6 +187,10 @@ export function WithdrawPage() {
     }
 
     function requestWithdraw() {
+        if (!MEMBER_ACCOUNT_ACTIONS_READY) {
+            return;
+        }
+
         if (!member?.memberId) {
             redirectToLogin();
             return;
@@ -188,6 +211,11 @@ export function WithdrawPage() {
     }
 
     async function confirmWithdraw() {
+        if (!MEMBER_ACCOUNT_ACTIONS_READY) {
+            setConfirmOpen(false);
+            return;
+        }
+
         if (!member?.memberId) {
             setConfirmOpen(false);
             redirectToLogin();
@@ -212,6 +240,10 @@ export function WithdrawPage() {
             if (!result.ok) {
                 if (handleAuthFailure(result.reason, result.message)) {
                     return;
+                }
+
+                if (result.reason === "requires_reauth") {
+                    resetEmailVerification("이메일 인증이 만료되었습니다. 다시 인증해 주세요.");
                 }
 
                 setError(result.message);
@@ -241,6 +273,12 @@ export function WithdrawPage() {
                     password={password}
                     error={error}
                     pending={pending}
+                    actionsEnabled={MEMBER_ACCOUNT_ACTIONS_READY}
+                    mockNotice={
+                        MEMBER_ACCOUNT_ACTIONS_READY
+                            ? undefined
+                            : MEMBER_ACCOUNT_ACTIONS_MOCK_NOTICE
+                    }
                     onSendCode={() => {
                         void sendCode();
                     }}

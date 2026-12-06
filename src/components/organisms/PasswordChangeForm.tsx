@@ -21,6 +21,8 @@ type PasswordChangeFormProps = {
     error?: string;
     success?: string;
     pending?: boolean;
+    actionsEnabled?: boolean;
+    mockNotice?: string;
     onCurrentPasswordChange: (value: string) => void;
     onSendCode: () => void;
     onCodeChange: (value: string) => void;
@@ -48,6 +50,8 @@ export function PasswordChangeForm({
     error,
     success,
     pending = false,
+    actionsEnabled = true,
+    mockNotice,
     onCurrentPasswordChange,
     onSendCode,
     onCodeChange,
@@ -63,6 +67,7 @@ export function PasswordChangeForm({
     const codeId = useId();
     const newPasswordId = useId();
     const confirmPasswordId = useId();
+    const blocked = pending || !actionsEnabled;
 
     return (
         <form
@@ -70,13 +75,19 @@ export function PasswordChangeForm({
             onSubmit={(event) => {
                 event.preventDefault();
 
-                if (pending) {
+                if (blocked) {
                     return;
                 }
 
                 onSubmit();
             }}
         >
+            {mockNotice ? (
+                <p className="rounded-2xl bg-[#FFF8F2] px-4 py-3 text-xs leading-5 text-[#6B678A]">
+                    {mockNotice}
+                </p>
+            ) : null}
+
             <FormField id={emailId} label="이메일">
                 <Input
                     id={emailId}
@@ -96,6 +107,7 @@ export function PasswordChangeForm({
                     value={currentPassword}
                     placeholder="현재 비밀번호"
                     required
+                    disabled={!actionsEnabled}
                     onChange={onCurrentPasswordChange}
                 />
             </FormField>
@@ -110,6 +122,7 @@ export function PasswordChangeForm({
                             value={code}
                             placeholder="6자리 인증번호"
                             required
+                            disabled={!actionsEnabled}
                             onChange={onCodeChange}
                         />
                     </FormField>
@@ -118,7 +131,7 @@ export function PasswordChangeForm({
                     <Button
                         type="button"
                         variant="secondary"
-                        disabled={pending || email.trim() === ""}
+                        disabled={blocked || email.trim() === ""}
                         onClick={onSendCode}
                     >
                         인증번호 발송
@@ -126,7 +139,7 @@ export function PasswordChangeForm({
                     <Button
                         type="button"
                         variant="secondary"
-                        disabled={pending || codeVerified}
+                        disabled={blocked || codeVerified}
                         onClick={onConfirmCode}
                     >
                         {codeVerified ? "인증 완료" : "인증 확인"}
@@ -146,6 +159,7 @@ export function PasswordChangeForm({
                         value={newPassword}
                         placeholder="새 비밀번호 · 10~20자"
                         required
+                        disabled={!actionsEnabled}
                         onChange={onNewPasswordChange}
                         className="pr-16"
                     />
@@ -173,6 +187,7 @@ export function PasswordChangeForm({
                         value={confirmPassword}
                         placeholder="새 비밀번호 확인"
                         required
+                        disabled={!actionsEnabled}
                         onChange={onConfirmPasswordChange}
                         className="pr-16"
                     />
@@ -189,8 +204,8 @@ export function PasswordChangeForm({
             {error ? <p className="text-sm text-[#8454E8]">{error}</p> : null}
             {success ? <p className="text-sm text-[#2F7D4A]">{success}</p> : null}
 
-            <Button type="submit" variant="primary" className="w-full" disabled={pending}>
-                {pending ? "변경 중" : "비밀번호 변경"}
+            <Button type="submit" variant="primary" className="w-full" disabled={blocked}>
+                {pending ? "변경 중" : actionsEnabled ? "비밀번호 변경" : "연동 대기"}
             </Button>
         </form>
     );
