@@ -7,8 +7,12 @@ import {
 
 const BANK_ACCOUNT_KEY_PREFIX = "respark-bank-accounts";
 
-function storageKey(memberScope: string): string {
+export function getBankAccountStorageKey(memberScope: string): string {
     return `${BANK_ACCOUNT_KEY_PREFIX}:${memberScope}`;
+}
+
+function storageKey(memberScope: string): string {
+    return getBankAccountStorageKey(memberScope);
 }
 
 function readRawAccounts(memberScope: string): BankAccount[] {
@@ -59,14 +63,25 @@ function normalizeAccount(value: unknown): BankAccount | null {
     };
 }
 
-function writeAccounts(memberScope: string, accounts: BankAccount[]): BankAccount[] {
+type WriteAccountsResult =
+    | { ok: true; accounts: BankAccount[] }
+    | { ok: false; message: string };
+
+function writeAccounts(memberScope: string, accounts: BankAccount[]): WriteAccountsResult {
     const normalized = ensureSingleDefault(accounts);
 
     if (typeof window !== "undefined") {
-        window.localStorage.setItem(storageKey(memberScope), JSON.stringify(normalized));
+        try {
+            window.localStorage.setItem(storageKey(memberScope), JSON.stringify(normalized));
+        } catch {
+            return {
+                ok: false,
+                message: "저장 공간이 부족해요. 브라우저 저장 공간을 비운 뒤 다시 시도해 주세요.",
+            };
+        }
     }
 
-    return normalized;
+    return { ok: true, accounts: normalized };
 }
 
 function ensureSingleDefault(accounts: BankAccount[]): BankAccount[] {
@@ -114,7 +129,7 @@ export function createBankAccount(
         }));
     }
 
-    return { ok: true, accounts: writeAccounts(memberScope, next) };
+    return writeAccounts(memberScope, next);
 }
 
 export function updateBankAccount(
@@ -153,11 +168,11 @@ export function updateBankAccount(
         // 기본 계좌 해제만은 막고, 다른 계좌를 기본으로 고르게 한다.
         return {
             ok: false,
-            message: "기본 계좌는 다른 계좌를 기본으로 바꾼 뒤에만 해제할 수 있어요.",
+            message: "다른 계좌를 먼저 기본 계좌로 지정해 주세요.",
         };
     }
 
-    return { ok: true, accounts: writeAccounts(memberScope, next) };
+    return writeAccounts(memberScope, next);
 }
 
 export function deleteBankAccount(
@@ -180,5 +195,5 @@ export function deleteBankAccount(
 
     const next = current.filter((account) => account.id !== accountId);
 
-    return { ok: true, accounts: writeAccounts(memberScope, next) };
+    return writeAccounts(memberScope, next);
 }

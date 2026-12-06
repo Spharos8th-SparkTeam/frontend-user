@@ -11,6 +11,7 @@ import { BankAccountTemplate } from "@/components/templates/BankAccountTemplate"
 import {
     createBankAccount,
     deleteBankAccount,
+    getBankAccountStorageKey,
     listBankAccounts,
     updateBankAccount,
 } from "@/features/account/api/BankAccountStore";
@@ -55,11 +56,19 @@ export function BankAccountPage() {
     const [ready, setReady] = useState(false);
     const [loginOpen, setLoginOpen] = useState(false);
     const [formState, setFormState] = useState<FormState>(null);
+    const [formError, setFormError] = useState("");
     const [deleteTarget, setDeleteTarget] = useState<BankAccount | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [notice, setNotice] = useState<Notice | null>(null);
 
     useEffect(() => {
+        // 회원 전환 시 다른 회원 입력값이 남지 않도록 폼·삭제 확인을 닫는다.
+        setFormState(null);
+        setFormError("");
+        setDeleteTarget(null);
+        setSubmitting(false);
+        setNotice(null);
+
         if (!member) {
             setAccounts([]);
             setReady(true);
@@ -70,6 +79,51 @@ export function BankAccountPage() {
         setLoginOpen(false);
         setAccounts(listBankAccounts(memberScope));
         setReady(true);
+    }, [member, memberScope]);
+
+    useEffect(() => {
+        if (!member) {
+            return;
+        }
+
+        const accountKey = getBankAccountStorageKey(memberScope);
+
+        // 다른 탭에서 계좌가 바뀌면 목록·추가 버튼 한도를 다시 맞춘다.
+        function onStorage(event: StorageEvent) {
+            if (event.key !== accountKey && event.key !== null) {
+                return;
+            }
+
+            const nextAccounts = listBankAccounts(memberScope);
+
+            setAccounts(nextAccounts);
+            setFormState((current) => {
+                if (!current || current.mode !== "edit") {
+                    return current;
+                }
+
+                const stillExists = nextAccounts.some(
+                    (account) => account.id === current.account.id,
+                );
+
+                return stillExists ? current : null;
+            });
+            setDeleteTarget((current) => {
+                if (!current) {
+                    return null;
+                }
+
+                const stillExists = nextAccounts.some((account) => account.id === current.id);
+
+                return stillExists ? current : null;
+            });
+        }
+
+        window.addEventListener("storage", onStorage);
+
+        return () => {
+            window.removeEventListener("storage", onStorage);
+        };
     }, [member, memberScope]);
 
     const atLimit = accounts.length >= BANK_ACCOUNT_LIMIT;
@@ -90,6 +144,7 @@ export function BankAccountPage() {
         }
 
         setNotice(null);
+        setFormError("");
         setFormState({ mode: "create" });
     }
 
@@ -100,6 +155,7 @@ export function BankAccountPage() {
         }
 
         setSubmitting(true);
+        setFormError("");
 
         const result =
             formState.mode === "create"
@@ -109,12 +165,13 @@ export function BankAccountPage() {
         setSubmitting(false);
 
         if (!result.ok) {
-            setNotice({ text: result.message, tone: "error" });
+            setFormError(result.message);
             return;
         }
 
         setAccounts(result.accounts);
         setFormState(null);
+        setFormError("");
         setNotice({
             text: formState.mode === "create" ? "계좌를 등록했어요." : "계좌를 수정했어요.",
             tone: "success",
@@ -186,6 +243,7 @@ export function BankAccountPage() {
                             account={account}
                             onEdit={(target) => {
                                 setNotice(null);
+                                setFormError("");
                                 setFormState({ mode: "edit", account: target });
                             }}
                             onDelete={(target) => {
@@ -211,7 +269,11 @@ export function BankAccountPage() {
                             : accounts.length === 1
                     }
                     submitting={submitting}
-                    onClose={() => setFormState(null)}
+                    error={formError}
+                    onClose={() => {
+                        setFormState(null);
+                        setFormError("");
+                    }}
                     onSubmit={handleSubmit}
                 />
             ) : null}

@@ -15,6 +15,7 @@ type BankAccountFormDialogProps = {
     initialDraft?: BankAccountDraft;
     forceDefault?: boolean;
     submitting?: boolean;
+    error?: string;
     onClose: () => void;
     onSubmit: (draft: BankAccountDraft) => void;
 };
@@ -33,6 +34,7 @@ export function BankAccountFormDialog({
     initialDraft,
     forceDefault = false,
     submitting = false,
+    error = "",
     onClose,
     onSubmit,
 }: BankAccountFormDialogProps) {
@@ -175,6 +177,11 @@ export function BankAccountFormDialog({
                     >
                         기본 계좌로 설정
                     </Checkbox>
+                    {error ? (
+                        <p className="text-sm leading-6 text-clay-purple" role="alert">
+                            {error}
+                        </p>
+                    ) : null}
                 </div>
                 <div className="mt-6 flex gap-2">
                     <Button
