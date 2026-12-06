@@ -15,7 +15,7 @@ import {
     PASSWORD_HINT,
     formatCodeRemain,
     validateEmailInput,
-    validateForgotVerificationCode,
+    validateForgotCodeFormat,
     validatePasswordInput,
 } from "@/features/auth/model/PasswordRule";
 
@@ -53,6 +53,12 @@ export function ForgotPasswordPage() {
     const remainMs =
         sentAt === undefined ? 0 : Math.max(0, sentAt + CODE_TTL_MS - (clockMs || sentAt));
     const codeVerified = verificationToken !== "";
+
+    function clearVerificationState(nextCodeHint = FORGOT_CODE_HINT) {
+        setVerificationToken("");
+        setSentAt(undefined);
+        setCodeHint(nextCodeHint);
+    }
 
     async function sendCode() {
         const nextEmailError = validateEmailInput(email);
@@ -99,17 +105,16 @@ export function ForgotPasswordPage() {
         }
 
         if (Date.now() - sentAt > CODE_TTL_MS || remainMs === 0) {
-            setVerificationToken("");
-            setSentAt(undefined);
-            setCodeHint("인증번호가 만료되었습니다. 다시 발송해 주세요.");
+            clearVerificationState("인증번호가 만료되었습니다. 다시 발송해 주세요.");
             return;
         }
 
-        const codeError = validateForgotVerificationCode(code);
+        // 형식만 화면에서 확인하고, 오답·시도 횟수는 서버가 판정한다.
+        const formatError = validateForgotCodeFormat(code);
 
-        if (codeError) {
+        if (formatError) {
             setVerificationToken("");
-            setCodeHint(codeError);
+            setCodeHint(formatError);
             return;
         }
 
@@ -128,7 +133,7 @@ export function ForgotPasswordPage() {
                 setVerificationToken("");
                 setCodeHint(result.ok ? "이메일 인증 응답에 증표가 없습니다." : result.message);
 
-                if (!result.ok && result.message.includes("다시 발송")) {
+                if (!result.ok && result.requiresVerification) {
                     setSentAt(undefined);
                 }
 
@@ -188,10 +193,10 @@ export function ForgotPasswordPage() {
             if (!result.ok) {
                 setError(result.message);
 
-                if (result.message.includes("처음부터 다시")) {
-                    setVerificationToken("");
-                    setSentAt(undefined);
-                    setCodeHint(FORGOT_CODE_HINT);
+                if (result.requiresVerification) {
+                    clearVerificationState(
+                        "이메일 인증이 필요합니다. 인증번호를 다시 발송해 주세요.",
+                    );
                 }
 
                 return;

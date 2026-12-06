@@ -21,7 +21,7 @@
 - 주문 상세(`/orders/{id}`): `GET /api/v1/orders/{tradeId}`로 거래 상세를 불러옵니다. 구매 상세는 배송지·결제와 배송 조회·채팅하기를 두고, 구매확정 전에는 거래 취소, 확정 후에는 리뷰 남기기를 보여 줍니다. 판매 상세는 진행중·정산 완료·거래 취소 상태별로 거래·정산 정보를 나눕니다. 배송 조회·확정·취소 API는 아직 stub이거나 모달 목업입니다.
 - 회원가입(`/signup`): 피그마 시안에 맞춰 이메일 인증 → 인증번호 확인 → 비밀번호 → 약관 동의 → 완료의 단계 UI로 보여 줍니다. `GET /api/v1/terms`의 시행 중인 약관에 동의하고, 각 약관의 `contentUrl` 본문을 동의 영역에 보여 줍니다. `POST /api/v1/email/verifications`로 인증번호를 받은 뒤 `POST /api/v1/auth/signup`으로 가입합니다. 인증번호는 이메일로 오고, 닉네임은 서버가 만듭니다. 가입 `201`은 계정만 만들므로, 이어서 `POST /api/v1/auth/login`으로 액세스 토큰을 받습니다. 자동 로그인이 성공하면 완료 뒤 마켓으로 이동하고 헤더는 회원 메뉴로 바뀝니다. 자동 로그인이 실패하면 토큰 없는 세션을 만들지 않고 로그인 안내와 `/login` 이동만 제공합니다. 소셜 가입은 아직 회원 서비스에 저장하지 않습니다.
 - 로그인(`/login`): `POST /api/v1/auth/login`으로 이메일 로그인을 합니다. 본문은 회원 프로필이고, 액세스 토큰은 응답 헤더 `Authorization: Bearer` 값입니다. 프론트는 이 헤더 전체를 HttpOnly 쿠키에 두고, 브라우저 저장소에는 표시용 프로필만 둡니다. 주문 조회는 쿠키의 토큰을 HS256으로 검증한 뒤 `sub`를 씁니다. LINE, Google, X, Apple 소셜 로그인은 목업입니다. 로그아웃은 서버 쿠키 삭제가 성공한 뒤에만 화면 세션을 지우고, 실패하면 재시도를 안내합니다. 토큰 갱신은 아직 연결하지 않았습니다. 로그아웃 상태에서 회원 전용 화면으로 들어가면 로그인 안내 후 로그인 페이지로 이동합니다. 상품 썸네일의 찜도 로그인한 회원만 반영되고, 비회원이 누르면 같은 로그인 안내가 뜹니다. 비밀번호 찾기는 `/forgot`로 이어집니다.
-- 비밀번호 찾기(`/forgot`): 가입 이메일·인증번호·새 비밀번호(10~20자)·비밀번호 확인으로 다시 설정합니다. 이메일 purpose는 명세상 `SIGNUP`만 확인되어 외부 발송 API는 호출하지 않고, HttpOnly 서버 증표로 인증을 막습니다. 스텁에서는 프로토타입 테스트 번호 `5825`만 통과하며, 인증·변경 시도는 각각 5회로 제한합니다. `FORGOT_PASSWORD_RESET_ENABLED=true`일 때만 `POST /api/v1/auth/password/reset`(`email`, `password`)를 호출하고, 기본값은 화면 흐름만 확인합니다. 성공 후 로그인으로 이동합니다.
+- 비밀번호 찾기(`/forgot`): 가입 이메일·인증번호·새 비밀번호(10~20자)·비밀번호 확인으로 다시 설정합니다. 이메일 purpose는 명세상 `SIGNUP`만 확인되어 외부 발송 API는 호출하지 않습니다. 스텁에서는 프로토타입 테스트 번호 `5825`만 통과하며, 인증·변경 시도는 각각 5회로 제한합니다. 증표 상태(시도 횟수·소진)는 서버 메모리에 두고 쿠키에는 opaque id만 둡니다. 스텁 경로는 항상 모의 결과로 끝나며, 실제 `POST /api/v1/auth/password/reset`은 회원 서비스 재설정 증표 검증이 연결된 뒤에만 엽니다. 성공 후 로그인으로 이동합니다.
 
 - 인기상품은 찜이 많은 순이고, 같으면 조회수가 높은 순입니다. 신상품은 등록일이 최근인 순입니다. 판매완료 상품은 메인 목록에서 빠집니다.
 - 상품 등록에서 사진은 최대 10개까지 여러 장 선택할 수 있습니다. 사진을 첫 칸으로 옮기면 대표 이미지가 되고, 동영상은 대표가 되지 않습니다.
@@ -109,7 +109,7 @@ npm run dev
 
 소셜 로그인 목업에 쓰는 데모 계정은 `src/features/auth/model/TestAccount.ts`에 있습니다. 이메일 로그인은 회원 서비스에 가입된 실제 계정이 필요합니다. 비밀번호와 액세스 토큰은 README에 적지 않습니다.
 
-상품 서비스 주소는 `.env`의 `PRODUCT_API_URL`, 회원 서비스는 `USER_API_URL`, 구매/배송 서비스는 `TRADE_API_URL`입니다. 상품 이미지 상대 경로는 `PRODUCT_MEDIA_BASE_URL`과 합치고, 해당 호스트는 `next.config.ts`의 `images.remotePatterns`에도 반영됩니다. 로그인 JWT 검증에는 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`를 씁니다. 알고리즘은 회원 서비스와 같은 HS256입니다. 소셜 목업 데모 세션은 `ALLOW_DEMO_AUTH=true`일 때만 켜지며, `NODE_ENV=production`에서는 발급·사용하지 않습니다. 비밀번호 찾기 실 reset은 `FORGOT_PASSWORD_RESET_ENABLED=true`일 때만 호출합니다. `.env.example`을 복사해 로컬 값을 넣습니다. 이 값들은 서버에서만 읽고, 브라우저 번들에 넣지 않습니다. 개인키와 실제 Secret은 README에 적지 않습니다.
+상품 서비스 주소는 `.env`의 `PRODUCT_API_URL`, 회원 서비스는 `USER_API_URL`, 구매/배송 서비스는 `TRADE_API_URL`입니다. 상품 이미지 상대 경로는 `PRODUCT_MEDIA_BASE_URL`과 합치고, 해당 호스트는 `next.config.ts`의 `images.remotePatterns`에도 반영됩니다. 로그인 JWT 검증에는 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`를 씁니다. 알고리즘은 회원 서비스와 같은 HS256입니다. 소셜 목업 데모 세션은 `ALLOW_DEMO_AUTH=true`일 때만 켜지며, `NODE_ENV=production`에서는 발급·사용하지 않습니다. 비밀번호 찾기 실 reset은 회원 서비스 재설정 증표 검증 연동과 `FORGOT_PASSWORD_RESET_ENABLED=true`가 모두 갖춰진 뒤에만 호출합니다. `.env.example`을 복사해 로컬 값을 넣습니다. 이 값들은 서버에서만 읽고, 브라우저 번들에 넣지 않습니다. 개인키와 실제 Secret은 README에 적지 않습니다.
 
 ```
 PRODUCT_API_URL=http://localhost:8080

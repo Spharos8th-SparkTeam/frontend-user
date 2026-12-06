@@ -25,13 +25,18 @@ export function validatePasswordInput(password: string): string | undefined {
     return undefined;
 }
 
-// 스텁 단계: 프로토타입 테스트 번호만 허용한다. purpose 연동 후 6자리 일반 검증으로 교체한다.
-export function validateForgotVerificationCode(code: string): string | undefined {
-    if (code.trim() === FORGOT_PROTOTYPE_CODE) {
-        return undefined;
+// 화면에서는 형식만 확인하고, 코드 판정·시도 횟수는 서버에 맡긴다.
+export function validateForgotCodeFormat(code: string): string | undefined {
+    if (!/^\d{4}$/.test(code.trim())) {
+        return "인증번호는 4자리 숫자예요.";
     }
 
-    return `인증번호가 올바르지 않아요. ${FORGOT_CODE_HINT}`;
+    return undefined;
+}
+
+// 스텁 서버 판정: 프로토타입 테스트 번호만 허용한다. purpose 연동 후 실제 발송 코드 검증으로 교체한다.
+export function isForgotPrototypeCode(code: string): boolean {
+    return code.trim() === FORGOT_PROTOTYPE_CODE;
 }
 
 export function validateEmailInput(email: string): string | undefined {
