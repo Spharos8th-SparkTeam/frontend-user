@@ -20,7 +20,7 @@
 - 회원 탈퇴(`/mypage/withdraw`): 화면·폼은 준비되어 있고, 로그인한 회원만 접근할 수 있습니다. 회원 서비스의 실제 탈퇴 처리와 용도별 이메일 인증이 연동되기 전에는 목업 안내만 보여주고 탈퇴 요청·세션 정리는 하지 않습니다. 거래 기록이 있으면 이메일·계좌·주소 5년 보관 안내를 보여 줍니다.
 - 배송지 관리(`/mypage/addresses`): `GET/POST/PATCH/DELETE /api/v1/users/{userId}/address`로 목록 조회·등록·수정·삭제를 합니다. 최대 10개, 기본 배송지는 1개이며 기본 배송지 삭제·해제만은 서버가 거절합니다. 로그인한 회원만 접근할 수 있습니다.
 - 계좌 관리(`/mypage/accounts`): 정산 계좌를 최대 5개까지 등록·수정·삭제합니다. 예금주·은행·계좌번호·기본 계좌를 두고, API 연동 전에는 localStorage 목업으로 새로고침 후에도 유지합니다. 입력값 형식 검증은 하지 않으며, 로그인한 회원만 접근할 수 있습니다.
-- 1:1 채팅(`/chat`, `/chat/{roomId}`): 대화 목록과 메시지 화면을 나란히 보여 줍니다. 메시지 전송·첨부(png/jpg/jpeg/mp4/mov, 최대 10개)·번역하기·신고·나가기는 목업입니다. 구매 신청·판매 승인/거절·결제 요청 시스템 카드도 목업으로 동작합니다. 판매 승인 시 발송지(주소)와 정산 계좌를 선택하는 창이 뜨며, 확인 후 구매자에게 결제 요청이 전달됩니다. 상단 목업 역할 전환으로 구매자/판매자를 바꿔 승인 흐름을 확인할 수 있습니다. 메시지가 없는 방은 목록에 두지 않는 규칙을 따르며, 로그인한 회원만 볼 수 있습니다. 채팅 API 연동은 아직 없습니다.
+- 1:1 채팅(`/chat`, `/chat/{roomId}`): 대화 목록과 메시지 화면을 나란히 보여 줍니다. 메시지 전송·첨부(png/jpg/jpeg/mp4/mov, 최대 10개)·번역하기·신고·나가기는 목업입니다. 구매 신청·판매 승인/거절·결제 요청 시스템 카드도 목업으로 동작합니다. 판매 승인 시 발송지(주소)와 정산 계좌를 선택하는 창이 뜨며, 확인 후 구매자에게 결제 요청이 전달됩니다. 상단 목업 역할 전환으로 구매자/판매자를 바꿔 승인 흐름을 확인할 수 있습니다. 메시지가 없는 방은 목록에 두지 않는 규칙을 따르며, 로그인한 회원만 볼 수 있습니다. `/chat` 진입 시 Gateway WebSocket(`NEXT_PUBLIC_CHAT_WS_URL`, 기본 로컬 `ws://localhost:8000/ws`)에 Access Token으로 연결하고, 채팅방 입장 시 구독·전송 경로로 STOMP 메시지를 주고받습니다. 토큰이 만료되면 새 토큰으로 다시 연결하고, 채팅 이탈·로그아웃 시 연결을 닫습니다. Gateway가 없으면 소수 실패 후 재시도를 멈춥니다. 방 목록·이력 REST와 수신 메시지 UI 반영은 후속입니다.
 - 구매/판매 내역(`/orders?tab=buy|sale`): `GET /api/v1/orders`, `GET /api/v1/orders/sell`로 구매/배송 서비스 목록을 불러옵니다. 요구사항 정의서 기준으로 구매는 진행 중·구매확정·거래 취소, 판매는 진행중·거래완료·거래취소 필터를 둡니다. 카드는 5열 그리드이고 25개씩 더 보기로 이어집니다. 구매 진행 중일 때만 목록에서 구매 확정·거래 취소가 보이며, 판매자 운송장 등록은 두지 않습니다. 로그인한 회원만 볼 수 있고 내역은 삭제할 수 없습니다.
 - 주문 상세(`/orders/{id}`): `GET /api/v1/orders/{tradeId}`로 거래 상세를 불러옵니다. 구매 상세는 배송지·결제와 배송 조회·채팅하기를 두고, 구매확정 전에는 거래 취소, 확정 후에는 리뷰 남기기를 보여 줍니다. 판매 상세는 진행중·정산 완료·거래 취소 상태별로 거래·정산 정보를 나눕니다. 배송 조회·확정·취소 API는 아직 stub이거나 모달 목업입니다.
 - 회원가입(`/signup`): 피그마 시안에 맞춰 이메일 인증 → 인증번호 확인 → 비밀번호 → 약관 동의 → 완료의 단계 UI로 보여 줍니다. `GET /api/v1/terms`의 시행 중인 약관에 동의하고, 각 약관의 `contentUrl` 본문을 동의 영역에 보여 줍니다. `POST /api/v1/email/verifications`로 인증번호를 받은 뒤 `POST /api/v1/auth/signup`으로 가입합니다. 인증번호는 이메일로 오고, 닉네임은 서버가 만듭니다. 가입 `201`은 계정만 만들므로, 이어서 `POST /api/v1/auth/login`으로 액세스 토큰을 받습니다. 자동 로그인이 성공하면 완료 뒤 마켓으로 이동하고 헤더는 회원 메뉴로 바뀝니다. 자동 로그인이 실패하면 토큰 없는 세션을 만들지 않고 로그인 안내와 `/login` 이동만 제공합니다. 소셜 가입은 아직 회원 서비스에 저장하지 않습니다.
@@ -40,6 +40,7 @@
 - React 19.3.0
 - Tailwind CSS 4
 - lucide-react
+- @stomp/stompjs
 - ESLint
 - Prettier
 
@@ -116,12 +117,13 @@ npm run dev
 
 소셜 로그인 목업에 쓰는 데모 계정은 `src/features/auth/model/TestAccount.ts`에 있습니다. 이메일 로그인은 회원 서비스에 가입된 실제 계정이 필요합니다. 비밀번호와 액세스 토큰은 README에 적지 않습니다.
 
-상품 서비스 주소는 `.env`의 `PRODUCT_API_URL`, 회원 서비스는 `USER_API_URL`, 구매/배송 서비스는 `TRADE_API_URL`입니다. 상품 이미지 상대 경로는 `PRODUCT_MEDIA_BASE_URL`과 합치고, 해당 호스트는 `next.config.ts`의 `images.remotePatterns`에도 반영됩니다. 로그인 JWT 검증에는 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`를 씁니다. 알고리즘은 회원 서비스와 같은 HS256입니다. 소셜 목업 데모 세션은 `ALLOW_DEMO_AUTH=true`일 때만 켜지며, `NODE_ENV=production`에서는 발급·사용하지 않습니다. 비밀번호 찾기 실 reset은 회원 서비스 재설정 증표 검증 연동과 `FORGOT_PASSWORD_RESET_ENABLED=true`가 모두 갖춰진 뒤에만 호출합니다. `.env.example`을 복사해 로컬 값을 넣습니다. 이 값들은 서버에서만 읽고, 브라우저 번들에 넣지 않습니다. 개인키와 실제 Secret은 README에 적지 않습니다.
+상품 서비스 주소는 `.env`의 `PRODUCT_API_URL`, 회원 서비스는 `USER_API_URL`, 구매/배송 서비스는 `TRADE_API_URL`입니다. 채팅 WebSocket은 `NEXT_PUBLIC_CHAT_WS_URL`입니다(로컬 `ws://localhost:8000/ws`, 운영 `wss://api.respark.shop/ws`). 상품 이미지 상대 경로는 `PRODUCT_MEDIA_BASE_URL`과 합치고, 해당 호스트는 `next.config.ts`의 `images.remotePatterns`에도 반영됩니다. 로그인 JWT 검증에는 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`를 씁니다. 알고리즘은 회원 서비스와 같은 HS256입니다. 소셜 목업 데모 세션은 `ALLOW_DEMO_AUTH=true`일 때만 켜지며, `NODE_ENV=production`에서는 발급·사용하지 않습니다. 비밀번호 찾기 실 reset은 회원 서비스 재설정 증표 검증 연동과 `FORGOT_PASSWORD_RESET_ENABLED=true`가 모두 갖춰진 뒤에만 호출합니다. `.env.example`을 복사해 로컬 값을 넣습니다. 이 값들은 서버에서만 읽고, 브라우저 번들에 넣지 않습니다. 개인키와 실제 Secret은 README에 적지 않습니다.
 
 ```
 PRODUCT_API_URL=http://localhost:8080
 USER_API_URL=http://localhost:8081
 TRADE_API_URL=http://localhost:8082
+NEXT_PUBLIC_CHAT_WS_URL=ws://localhost:8000/ws
 PRODUCT_MEDIA_BASE_URL=
 JWT_SECRET_BASE64=
 JWT_ISSUER=http://user-service.local

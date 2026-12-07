@@ -40,6 +40,10 @@ import {
     type ChatMessage,
 } from "@/features/chat/model/Chat";
 import { recordSellerPurchaseApproveSelection } from "@/features/chat/model/SellerPurchaseApprove";
+import {
+    useChatRoomSubscription,
+    useChatWebSocketSession,
+} from "@/features/chat/model/ChatWebSocketSession";
 
 type ChatPageProps = {
     roomId?: string;
@@ -65,6 +69,7 @@ function readMemberScope(member: { memberId?: string; email: string } | null): s
 function ChatPageSession({ roomId }: ChatPageProps) {
     const router = useRouter();
     const { member } = useMemberSession();
+    const { sendRoomMessage } = useChatWebSocketSession();
     const memberScope = readMemberScope(member);
     const memberId = member?.memberId?.trim() ?? "";
     const chatStoreSnapshot = useChatStoreSnapshot();
@@ -80,6 +85,9 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     const [clockTick, setClockTick] = useState(0);
     const sendTimesRef = useRef<number[]>([]);
     const freezeTimerRef = useRef<number | null>(null);
+
+    // 방 메시지 구독. 수신 스키마가 확정되면 스레드 반영으로 교체한다.
+    useChatRoomSubscription(roomId, () => undefined);
 
     useEffect(() => {
         // 다른 탭의 저장소 변경을 목록·스레드에 바로 반영한다.
@@ -233,6 +241,11 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         }
 
         sendChatMessage(roomId, content, attachments);
+        // 목업 저장과 별도로, 채팅 서비스가 정한 STOMP 경로로 실시간 전송을 시도한다.
+        sendRoomMessage(roomId, {
+            content,
+            attachmentNames: attachments.map((item) => item.name),
+        });
         setDraft("");
         setAttachments([]);
         setMessageOverrides((prev) => {
