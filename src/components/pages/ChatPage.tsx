@@ -286,6 +286,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         sendPurchaseRequestMessage(roomId, {
             productId: activeRoom.productId,
             productTitle: activeRoom.productTitle,
+            productImageUrl: activeRoom.productImageUrl,
             productPrice: activeRoom.productPrice,
         });
         setMessageOverrides((prev) => {

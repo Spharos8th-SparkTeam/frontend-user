@@ -1,0 +1,12 @@
+{
+    "purchase-lego-1": {
+        "purchaseUuid": "purchase-lego-1",
+        "customsCode": "",
+        "membershipApplied": false
+    },
+    "purchase-demo-1": {
+        "purchaseUuid": "purchase-demo-1",
+        "customsCode": "P123456789012",
+        "membershipApplied": true
+    }
+}
