@@ -2,18 +2,26 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ChatTradeRoleToggle } from "@/components/molecules/ChatTradeRoleToggle";
 import { ConfirmDialog } from "@/components/organisms/ConfirmDialog";
 import { ChatRoomList } from "@/components/organisms/ChatRoomList";
 import { ChatThread } from "@/components/organisms/ChatThread";
+import {
+    SellerPurchaseApproveDialog,
+    type SellerPurchaseApproveConfirm,
+} from "@/components/organisms/SellerPurchaseApproveDialog";
 import { ChatTemplate } from "@/components/templates/ChatTemplate";
+import { useMemberSession } from "@/features/auth/model/MemberSession";
 import {
     getChatMessages,
     getChatRoomById,
     getChatRoomList,
+    getSimulatedChatTradeRole,
     leaveChatRoom,
     markChatRoomAsRead,
     sendChatMessage,
     sendPurchaseRequestMessage,
+    setSimulatedChatTradeRole,
     translateChatMessage,
     updatePurchasePhase,
     useChatStoreSnapshot,
@@ -21,6 +29,7 @@ import {
 import {
     CHAT_MEDIA_MAX,
     CHAT_PURCHASE_PHASE,
+    CHAT_ROLE,
     CHAT_RATE_LIMIT_COUNT,
     CHAT_RATE_LIMIT_FREEZE_MS,
     CHAT_RATE_LIMIT_WINDOW_MS,
@@ -30,6 +39,7 @@ import {
     type ChatAttachment,
     type ChatMessage,
 } from "@/features/chat/model/Chat";
+import { recordSellerPurchaseApproveSelection } from "@/features/chat/model/SellerPurchaseApprove";
 
 type ChatPageProps = {
     roomId?: string;
@@ -40,8 +50,23 @@ export function ChatPage({ roomId }: ChatPageProps) {
     return <ChatPageSession key={roomId ?? "empty"} roomId={roomId} />;
 }
 
+function readMemberScope(member: { memberId?: string; email: string } | null): string {
+    if (!member) {
+        return "guest";
+    }
+
+    if (member.memberId && member.memberId.trim() !== "") {
+        return member.memberId.trim();
+    }
+
+    return member.email.trim() || "guest";
+}
+
 function ChatPageSession({ roomId }: ChatPageProps) {
     const router = useRouter();
+    const { member } = useMemberSession();
+    const memberScope = readMemberScope(member);
+    const memberId = member?.memberId?.trim() ?? "";
     const chatStoreSnapshot = useChatStoreSnapshot();
     const [draft, setDraft] = useState("");
     const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
@@ -50,6 +75,8 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     const [notice, setNotice] = useState("");
     const [freezeUntil, setFreezeUntil] = useState(0);
     const [leaveOpen, setLeaveOpen] = useState(false);
+    const [approveTarget, setApproveTarget] = useState<ChatMessage | null>(null);
+    const [approveSubmitting, setApproveSubmitting] = useState(false);
     const [clockTick, setClockTick] = useState(0);
     const sendTimesRef = useRef<number[]>([]);
     const freezeTimerRef = useRef<number | null>(null);
@@ -95,6 +122,16 @@ function ChatPageSession({ roomId }: ChatPageProps) {
 
         return getChatRoomById(roomId);
     }, [roomId, chatStoreSnapshot]);
+
+    const simulatedTradeRole = useMemo(() => {
+        void chatStoreSnapshot;
+
+        if (typeof window === "undefined") {
+            return null;
+        }
+
+        return getSimulatedChatTradeRole();
+    }, [chatStoreSnapshot]);
 
     const messages = useMemo(() => {
         void chatStoreSnapshot;
@@ -245,17 +282,49 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             return;
         }
 
-        const next = updatePurchasePhase(
-            roomId,
-            message.purchaseId,
-            CHAT_PURCHASE_PHASE.ACCEPTED,
-        );
-
-        if (!next) {
+        if (!member || !memberId) {
+            setNotice("로그인이 필요해요. 다시 로그인해 주세요.");
             return;
         }
 
+        // 프로토타입: 승인 전에 발송지·정산 계좌를 확인한다.
+        setApproveTarget(message);
+    }
+
+    function handleApproveConfirm(selection: SellerPurchaseApproveConfirm) {
+        if (!roomId || !approveTarget?.purchaseId) {
+            return;
+        }
+
+        setApproveSubmitting(true);
+
+        // 상태 전환이 성공한 뒤에만 발송지·계좌를 저장해 다른 탭의 실패 승인이 덮어쓰지 않게 한다.
+        const next = updatePurchasePhase(
+            roomId,
+            approveTarget.purchaseId,
+            CHAT_PURCHASE_PHASE.ACCEPTED,
+        );
+
+        setApproveSubmitting(false);
+
+        if (!next) {
+            setNotice("승인할 구매 신청을 찾지 못했어요.");
+            setApproveTarget(null);
+            return;
+        }
+
+        recordSellerPurchaseApproveSelection({
+            purchaseId: approveTarget.purchaseId,
+            roomId,
+            addressId: selection.addressId,
+            accountId: selection.accountId,
+            productAmount: selection.payout.productAmount,
+            feeRate: selection.payout.feeRate,
+            payoutAmount: selection.payout.payoutAmount,
+        });
+
         setMessageOverrides((prev) => ({ ...prev, [roomId]: next }));
+        setApproveTarget(null);
         setNotice("판매를 승인했어요. 구매자에게 결제 요청을 보냈습니다.");
     }
 
@@ -314,6 +383,20 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     return (
         <>
             <ChatTemplate
+                roleToggle={
+                    <ChatTradeRoleToggle
+                        value={simulatedTradeRole}
+                        fallbackRole={activeRoom?.myRole ?? CHAT_ROLE.BUYER}
+                        onChange={(role) => {
+                            setSimulatedChatTradeRole(role);
+                            setNotice(
+                                role === CHAT_ROLE.SELLER
+                                    ? "판매자 역할로 전환했어요. 승인 대기 카드에서 승인을 확인할 수 있어요."
+                                    : "구매자 역할로 전환했어요. 구매신청하기를 확인할 수 있어요.",
+                            );
+                        }}
+                    />
+                }
                 roomList={<ChatRoomList rooms={rooms} activeRoomId={roomId} />}
                 thread={
                     <ChatThread
@@ -346,6 +429,17 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                     confirmLabel="나가기"
                     onCancel={() => setLeaveOpen(false)}
                     onConfirm={confirmLeave}
+                />
+            ) : null}
+            {approveTarget && activeRoom && memberId ? (
+                <SellerPurchaseApproveDialog
+                    memberScope={memberScope}
+                    memberId={memberId}
+                    productTitle={activeRoom.productTitle}
+                    productPrice={activeRoom.productPrice}
+                    submitting={approveSubmitting}
+                    onClose={() => setApproveTarget(null)}
+                    onConfirm={handleApproveConfirm}
                 />
             ) : null}
         </>
