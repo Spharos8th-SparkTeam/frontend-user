@@ -34,6 +34,16 @@ export type MediaUploadUrlPayload = {
 export type MediaUploadUrlResult =
     { ok: true; data: MediaUploadUrlPayload } | { ok: false; message: string; status?: number };
 
+export type MediaS3UploadInput = {
+    uploadUrl: string;
+    uploadHeaders: {
+        "Content-Type": string;
+    };
+    file: Blob;
+};
+
+export type MediaS3UploadResult = { ok: true } | { ok: false; message: string; status?: number };
+
 export function isAllowedMediaContentType(contentType: string): boolean {
     return Object.prototype.hasOwnProperty.call(
         MEDIA_UPLOAD_CONTENT_TYPE_EXTENSION,
