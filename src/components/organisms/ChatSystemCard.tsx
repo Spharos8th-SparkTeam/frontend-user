@@ -1,10 +1,15 @@
+"use client";
+
 import { Button } from "@/components/atoms/Button";
+import { canOpenChatPurchaseCheckout } from "@/features/chat/api/GetChatList";
 import {
     CHAT_SYSTEM_CODE,
+    canShowPaymentAction,
     canShowPurchaseActions,
     type ChatMessage,
     type ChatRole,
 } from "@/features/chat/model/Chat";
+import { getPaymentCheckoutHref } from "@/features/payment/model/PaymentCheckout";
 
 type ChatSystemCardProps = {
     message: ChatMessage;
@@ -15,6 +20,9 @@ type ChatSystemCardProps = {
 
 export function ChatSystemCard({ message, myRole, onApprove, onReject }: ChatSystemCardProps) {
     const showActions = canShowPurchaseActions(message, myRole);
+    const showPayment = canShowPaymentAction(message, myRole);
+    const purchaseId = message.purchaseId?.trim() ?? "";
+    const canOpenCheckout = showPayment && canOpenChatPurchaseCheckout(purchaseId);
 
     return (
         <div className="mx-auto w-full max-w-md rounded-2xl border border-clay-line bg-white/80 px-4 py-4">
@@ -34,6 +42,22 @@ export function ChatSystemCard({ message, myRole, onApprove, onReject }: ChatSys
                         구매 신청 승인
                     </Button>
                 </div>
+            ) : null}
+            {showPayment && canOpenCheckout ? (
+                <div className="mt-4">
+                    <Button
+                        variant="accent"
+                        className="w-full"
+                        href={getPaymentCheckoutHref(purchaseId)}
+                    >
+                        결제하기
+                    </Button>
+                </div>
+            ) : null}
+            {showPayment && !canOpenCheckout ? (
+                <p className="mt-3 text-xs leading-5 text-[#8454E8]">
+                    이 구매의 상품 정보를 확인할 수 없어요. 판매자에게 재승인을 요청해 주세요.
+                </p>
             ) : null}
             <p className="mt-3 text-[11px] text-[#6B678A]">{message.createdAt}</p>
         </div>
