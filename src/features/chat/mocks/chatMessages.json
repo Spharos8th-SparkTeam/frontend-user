@@ -47,7 +47,11 @@
             "createdAt": "2026.11.30 11:05",
             "systemCode": "PURCHASE_REQUEST",
             "purchaseId": "purchase-pokemon-1",
-            "purchasePhase": "AWAITING_ACCEPT"
+            "purchasePhase": "AWAITING_ACCEPT",
+            "purchaseProductId": "pk-151-box",
+            "purchaseProductTitle": "포켓몬 카드 151 확장팩 박스 일본판 미개봉",
+            "purchaseProductImageUrl": "https://assets.tcgdex.net/en/base/base1/4/high.webp",
+            "purchaseProductPrice": 95
         }
     ],
     "room-lego": [
@@ -66,7 +70,11 @@
             "createdAt": "2026.11.29 18:20",
             "systemCode": "PURCHASE_REQUEST",
             "purchaseId": "purchase-lego-1",
-            "purchasePhase": "ACCEPTED"
+            "purchasePhase": "ACCEPTED",
+            "purchaseProductId": "lg-falcon",
+            "purchaseProductTitle": "레고 스타워즈 밀레니엄 팔콘 75192 미개봉",
+            "purchaseProductImageUrl": "https://images.brickset.com/sets/images/75192-1.jpg",
+            "purchaseProductPrice": 780
         },
         {
             "id": "msg-l3",
@@ -76,6 +84,39 @@
             "createdAt": "2026.11.29 19:40",
             "systemCode": "PAYMENT_REQUEST",
             "purchaseId": "purchase-lego-1",
+            "purchasePhase": "ACCEPTED"
+        }
+    ],
+    "room-figure": [
+        {
+            "id": "msg-f1",
+            "roomId": "room-figure",
+            "sender": "me",
+            "content": "넨도로이드 구매하고 싶어요.",
+            "createdAt": "2026.11.28 15:40"
+        },
+        {
+            "id": "msg-f2",
+            "roomId": "room-figure",
+            "sender": "system",
+            "content": "굿스마일 넨도로이드 데모 상품 · $48 구매를 신청합니다. 판매 승인을 부탁드려요.",
+            "createdAt": "2026.11.28 15:50",
+            "systemCode": "PURCHASE_REQUEST",
+            "purchaseId": "purchase-demo-1",
+            "purchasePhase": "ACCEPTED",
+            "purchaseProductId": "figure-demo",
+            "purchaseProductTitle": "굿스마일 넨도로이드 데모 상품",
+            "purchaseProductImageUrl": "https://images.goodsmile.info/cgm/images/product/20230202/13924/111156/large/4478906f4e54aa718662dc86068f4f9f.jpg",
+            "purchaseProductPrice": 48
+        },
+        {
+            "id": "msg-f3",
+            "roomId": "room-figure",
+            "sender": "system",
+            "content": "판매자가 구매를 승인했어요. 결제를 진행해 주세요.",
+            "createdAt": "2026.11.28 16:10",
+            "systemCode": "PAYMENT_REQUEST",
+            "purchaseId": "purchase-demo-1",
             "purchasePhase": "ACCEPTED"
         }
     ]
