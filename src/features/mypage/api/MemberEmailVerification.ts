@@ -1,7 +1,10 @@
 "use server";
 
-import { randomUUID } from "crypto";
 import { cookies } from "next/headers";
+import {
+    isRecord,
+    requestUserApi,
+} from "@/features/auth/api/UserApiClient";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import { getMemberProfile } from "@/features/mypage/api/GetMemberProfile";
 import { MEMBER_PROFILE_MISMATCH_MESSAGE } from "@/features/mypage/api/MemberProfileResult";
@@ -16,14 +19,19 @@ import {
     validateVerificationCode,
 } from "@/features/mypage/model/PasswordForm";
 
-// TODO(#75): 회원 서비스 email purpose(PASSWORD_CHANGE|WITHDRAWAL 등) 확정 후
-// POST /api/v1/email/verifications 연동. 명세는 현재 SIGNUP만 확인되어 발명하지 않는다.
-// 서버 발급 증표 검증·원자적 1회 소비 API가 준비되면 MEMBER_ACCOUNT_ACTIONS_READY를 켠다.
+// 회원 서비스 purpose: PASSWORD_CHANGE | WITHDRAW.
+// FE 화면 용도 WITHDRAWAL은 API 호출 시 WITHDRAW로 매핑한다.
+// 서버 발급 verificationToken만 저장·소비하고, FE에서 임의 증표를 만들지 않는다.
 
 export type MemberEmailPurpose = "PASSWORD_CHANGE" | "WITHDRAWAL";
 
 export type MemberEmailActionResult =
-    | { ok: true; email?: string; verificationToken?: string }
+    | {
+          ok: true;
+          email?: string;
+          verificationToken?: string;
+          expiresAtMs?: number;
+      }
     | {
           ok: false;
           message: string;
@@ -34,6 +42,7 @@ type PendingChallenge = {
     memberId: string;
     purpose: MemberEmailPurpose;
     sentAt: number;
+    expiresAtMs?: number;
 };
 
 type EmailProof = {
@@ -46,16 +55,36 @@ type EmailProof = {
 const PENDING_COOKIE = "respark-email-pending";
 const PROOF_COOKIE = "respark-email-proof";
 
-const CHALLENGE_COOKIE_OPTIONS = {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax" as const,
-    path: "/",
-    maxAge: Math.floor(CODE_TTL_MS / 1000),
-};
+function cookieOptions(maxAgeSeconds: number) {
+    return {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax" as const,
+        path: "/",
+        maxAge: Math.max(1, maxAgeSeconds),
+    };
+}
 
 function isPurpose(value: unknown): value is MemberEmailPurpose {
     return value === "PASSWORD_CHANGE" || value === "WITHDRAWAL";
+}
+
+function toApiPurpose(purpose: MemberEmailPurpose): "PASSWORD_CHANGE" | "WITHDRAW" {
+    return purpose === "WITHDRAWAL" ? "WITHDRAW" : "PASSWORD_CHANGE";
+}
+
+function parseExpiresAtMs(value: unknown): number | undefined {
+    if (typeof value === "number" && Number.isFinite(value)) {
+        return value;
+    }
+
+    if (typeof value !== "string" || value.trim() === "") {
+        return undefined;
+    }
+
+    const parsed = Date.parse(value);
+
+    return Number.isNaN(parsed) ? undefined : parsed;
 }
 
 function readPending(raw: string | undefined): PendingChallenge | undefined {
@@ -76,7 +105,14 @@ function readPending(raw: string | undefined): PendingChallenge | undefined {
             return undefined;
         }
 
-        return parsed as PendingChallenge;
+        const expiresAtMs = parseExpiresAtMs((parsed as PendingChallenge).expiresAtMs);
+
+        return {
+            memberId: (parsed as PendingChallenge).memberId,
+            purpose: (parsed as PendingChallenge).purpose,
+            sentAt: (parsed as PendingChallenge).sentAt,
+            ...(expiresAtMs !== undefined ? { expiresAtMs } : {}),
+        };
     } catch {
         return undefined;
     }
@@ -168,7 +204,6 @@ export async function sendMemberEmailCode(input: {
     expectedMemberId: string;
     purpose: MemberEmailPurpose;
 }): Promise<MemberEmailActionResult> {
-    // 용도별 발송 API가 없어 대기 쿠키만 남기지 않는다.
     if (!MEMBER_ACCOUNT_ACTIONS_READY) {
         return { ok: false, message: MEMBER_EMAIL_VERIFICATION_UNAVAILABLE_MESSAGE };
     }
@@ -179,18 +214,47 @@ export async function sendMemberEmailCode(input: {
         return auth;
     }
 
-    // TODO(#75): POST /api/v1/email/verifications 에 purpose를 넣어 실제 발송한다.
-    const jar = await cookies();
-    const pending: PendingChallenge = {
-        memberId: auth.memberId,
-        purpose: input.purpose,
-        sentAt: Date.now(),
-    };
+    try {
+        // verificationCode 없이 보내야 발송(201)이다.
+        const body = await requestUserApi("/api/v1/email/verifications", {
+            method: "POST",
+            body: JSON.stringify({
+                email: auth.email,
+                purpose: toApiPurpose(input.purpose),
+            }),
+        });
 
-    jar.set(PENDING_COOKIE, JSON.stringify(pending), CHALLENGE_COOKIE_OPTIONS);
-    jar.delete(PROOF_COOKIE);
+        const expiresAtMs =
+            isRecord(body) ? parseExpiresAtMs(body.expiresAt) : undefined;
+        const sentAt = Date.now();
+        const jar = await cookies();
+        const pending: PendingChallenge = {
+            memberId: auth.memberId,
+            purpose: input.purpose,
+            sentAt,
+            ...(expiresAtMs !== undefined ? { expiresAtMs } : {}),
+        };
+        const maxAgeSeconds = Math.floor(
+            ((expiresAtMs ?? sentAt + CODE_TTL_MS) - sentAt) / 1000,
+        );
 
-    return { ok: true, email: auth.email };
+        jar.set(PENDING_COOKIE, JSON.stringify(pending), cookieOptions(maxAgeSeconds));
+        jar.delete(PROOF_COOKIE);
+
+        return {
+            ok: true,
+            email: auth.email,
+            ...(expiresAtMs !== undefined ? { expiresAtMs } : {}),
+        };
+    } catch (error) {
+        return {
+            ok: false,
+            message:
+                error instanceof Error
+                    ? error.message
+                    : "인증번호를 발송하지 못했습니다.",
+        };
+    }
 }
 
 export async function confirmMemberEmailCode(input: {
@@ -198,7 +262,6 @@ export async function confirmMemberEmailCode(input: {
     purpose: MemberEmailPurpose;
     verificationCode: string;
 }): Promise<MemberEmailActionResult> {
-    // 실제 발송 코드를 검증하기 전에는 증표를 발급하지 않는다.
     if (!MEMBER_ACCOUNT_ACTIONS_READY) {
         return { ok: false, message: MEMBER_EMAIL_VERIFICATION_UNAVAILABLE_MESSAGE };
     }
@@ -222,33 +285,69 @@ export async function confirmMemberEmailCode(input: {
         return { ok: false, message: "인증번호를 먼저 발송해 주세요." };
     }
 
-    if (Date.now() - pending.sentAt > CODE_TTL_MS) {
+    const pendingDeadline = pending.expiresAtMs ?? pending.sentAt + CODE_TTL_MS;
+
+    if (Date.now() > pendingDeadline) {
         jar.delete(PENDING_COOKIE);
         return { ok: false, message: "인증번호가 만료되었습니다. 다시 발송해 주세요." };
     }
 
-    // TODO(#75): 회원 서비스 확인 API로 발송 코드를 검증하고, 서버 발급 증표만 저장한다.
-    const token = randomUUID();
-    const proof: EmailProof = {
-        memberId: auth.memberId,
-        purpose: input.purpose,
-        token,
-        exp: Date.now() + CODE_TTL_MS,
-    };
+    try {
+        // 회원 서비스가 발송 코드를 검증하고 일회용 verificationToken을 준다.
+        const body = await requestUserApi("/api/v1/email/verifications", {
+            method: "POST",
+            body: JSON.stringify({
+                email: auth.email,
+                purpose: toApiPurpose(input.purpose),
+                verificationCode: input.verificationCode.trim(),
+            }),
+        });
 
-    jar.set(PROOF_COOKIE, JSON.stringify(proof), CHALLENGE_COOKIE_OPTIONS);
-    jar.delete(PENDING_COOKIE);
+        if (
+            !isRecord(body) ||
+            typeof body.verificationToken !== "string" ||
+            body.verificationToken.trim() === ""
+        ) {
+            return { ok: false, message: "이메일 인증 응답에 증표가 없습니다." };
+        }
 
-    return { ok: true, email: auth.email, verificationToken: token };
+        const token = body.verificationToken.trim();
+        const expiresAtMs = parseExpiresAtMs(body.expiresAt) ?? Date.now() + CODE_TTL_MS;
+        const proof: EmailProof = {
+            memberId: auth.memberId,
+            purpose: input.purpose,
+            token,
+            exp: expiresAtMs,
+        };
+        const maxAgeSeconds = Math.floor((expiresAtMs - Date.now()) / 1000);
+
+        jar.set(PROOF_COOKIE, JSON.stringify(proof), cookieOptions(maxAgeSeconds));
+        jar.delete(PENDING_COOKIE);
+
+        return {
+            ok: true,
+            email: auth.email,
+            verificationToken: token,
+            expiresAtMs,
+        };
+    } catch (error) {
+        return {
+            ok: false,
+            message:
+                error instanceof Error
+                    ? error.message
+                    : "이메일 인증에 실패했습니다.",
+        };
+    }
 }
 
-// 비밀번호 변경·탈퇴 직전에 이메일 증표를 소모한다.
+// 비밀번호 변경·탈퇴 직전에 FE 보관 증표를 회원·용도·토큰 일치로 1회 소모한다.
+// 계정 변경 API에도 같은 verificationToken을 넘겨 서버에서 소비하도록 연결한다.
 export async function consumeMemberEmailProof(input: {
     expectedMemberId: string;
     purpose: MemberEmailPurpose;
     verificationToken: string;
 }): Promise<MemberEmailActionResult> {
-    // 쿠키 JSON만으로는 서버 발급·미사용을 보장할 수 없어 연동 전에는 소비를 막는다.
     if (!MEMBER_ACCOUNT_ACTIONS_READY) {
         return {
             ok: false,
@@ -268,7 +367,6 @@ export async function consumeMemberEmailProof(input: {
         };
     }
 
-    // TODO(#75): 회원·용도·만료가 연결된 서버 증표를 검증하고 사용 여부를 원자적으로 갱신한다.
     const jar = await cookies();
     const proof = readProof(jar.get(PROOF_COOKIE)?.value);
 
@@ -285,6 +383,7 @@ export async function consumeMemberEmailProof(input: {
         };
     }
 
+    // 만료는 서버가 준 expiresAt을 기준으로 본다.
     if (Date.now() > proof.exp) {
         jar.delete(PROOF_COOKIE);
         return {
@@ -296,5 +395,5 @@ export async function consumeMemberEmailProof(input: {
 
     jar.delete(PROOF_COOKIE);
 
-    return { ok: true };
+    return { ok: true, expiresAtMs: proof.exp };
 }

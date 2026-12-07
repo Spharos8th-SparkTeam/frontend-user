@@ -1,5 +1,6 @@
-// 회원 서비스가 실제 비밀번호 저장·탈퇴·용도별 이메일 인증·서버 증표 소비를
-// 제공하기 전에는 UI·API 모두 활성화하지 않는다. 백엔드 구현 후 true로 켠다.
+// 회원 서비스가 실제 비밀번호 저장·탈퇴·용도별 이메일 인증(PASSWORD_CHANGE|WITHDRAW)·
+// 서버 증표 1회 소비를 제공하기 전에는 UI·API 모두 활성화하지 않는다.
+// FE는 확인 API의 verificationToken만 쓰며, 활성화 전에 자체 증표를 발급하지 않는다.
 export const MEMBER_ACCOUNT_ACTIONS_READY = false;
 
 // 비밀번호 변경·탈퇴·이메일 인증 서버 액션이 공유하는 실패 사유

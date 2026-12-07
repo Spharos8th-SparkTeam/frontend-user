@@ -75,6 +75,7 @@ export async function changeMemberPassword(input: {
             };
         }
 
+        // verificationToken은 이메일 확인 응답 값을 그대로 넘겨 서버에서 1회 소비한다.
         const response = await requestUserApiResponse("/api/v1/auth/password", {
             method: "PATCH",
             headers: {
@@ -83,6 +84,7 @@ export async function changeMemberPassword(input: {
             body: JSON.stringify({
                 currentPassword: input.currentPassword,
                 password: input.password,
+                verificationToken: input.verificationToken.trim(),
             }),
         });
 

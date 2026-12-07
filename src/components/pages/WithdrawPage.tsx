@@ -32,6 +32,8 @@ export function WithdrawPage() {
     const [code, setCode] = useState("");
     const [codeHint, setCodeHint] = useState(CODE_HINT);
     const [sentAt, setSentAt] = useState<number>();
+    const [codeExpiresAtMs, setCodeExpiresAtMs] = useState<number>();
+    const [proofExpiresAtMs, setProofExpiresAtMs] = useState<number>();
     const [clockMs, setClockMs] = useState(0);
     const [verificationToken, setVerificationToken] = useState("");
     const [password, setPassword] = useState("");
@@ -51,8 +53,14 @@ export function WithdrawPage() {
         return () => window.clearInterval(timer);
     }, [sentAt]);
 
+    const codeDeadlineMs =
+        sentAt === undefined
+            ? undefined
+            : (codeExpiresAtMs ?? sentAt + CODE_TTL_MS);
     const remainMs =
-        sentAt === undefined ? 0 : Math.max(0, sentAt + CODE_TTL_MS - (clockMs || sentAt));
+        codeDeadlineMs === undefined
+            ? 0
+            : Math.max(0, codeDeadlineMs - (clockMs || Date.now()));
     const codeVerified = verificationToken !== "";
 
     function redirectToLogin(message = "로그인이 필요합니다.") {
@@ -65,6 +73,8 @@ export function WithdrawPage() {
         setCode("");
         setCodeHint(message);
         setSentAt(undefined);
+        setCodeExpiresAtMs(undefined);
+        setProofExpiresAtMs(undefined);
         setVerificationToken("");
     }
 
@@ -99,6 +109,7 @@ export function WithdrawPage() {
         setPending(true);
         setError("");
         setVerificationToken("");
+        setProofExpiresAtMs(undefined);
 
         try {
             const result = await sendMemberEmailCode({
@@ -112,6 +123,7 @@ export function WithdrawPage() {
                 }
 
                 setSentAt(undefined);
+                setCodeExpiresAtMs(undefined);
                 setCodeHint(result.message);
                 return;
             }
@@ -119,6 +131,7 @@ export function WithdrawPage() {
             const sentMs = Date.now();
             setSentAt(sentMs);
             setClockMs(sentMs);
+            setCodeExpiresAtMs(result.expiresAtMs);
             setCode("");
             setCodeHint("인증번호를 확인해 주세요. 10분 안에 입력해야 해요.");
         } finally {
@@ -142,9 +155,10 @@ export function WithdrawPage() {
             return;
         }
 
-        if (Date.now() - sentAt > CODE_TTL_MS || remainMs === 0) {
+        if (remainMs === 0) {
             setVerificationToken("");
             setSentAt(undefined);
+            setCodeExpiresAtMs(undefined);
             setCodeHint("인증번호가 만료되었습니다. 다시 발송해 주세요.");
             return;
         }
@@ -184,6 +198,10 @@ export function WithdrawPage() {
             }
 
             setVerificationToken(result.verificationToken);
+            setProofExpiresAtMs(result.expiresAtMs);
+            // 발송 타이머는 종료하고, 이후 만료는 서버 증표 expiresAt만 본다.
+            setSentAt(undefined);
+            setCodeExpiresAtMs(undefined);
             setCodeHint("인증 완료");
         } finally {
             setPending(false);
@@ -202,6 +220,12 @@ export function WithdrawPage() {
 
         if (!codeVerified) {
             setError("이메일 인증을 완료해 주세요.");
+            return;
+        }
+
+        if (proofExpiresAtMs !== undefined && Date.now() > proofExpiresAtMs) {
+            resetEmailVerification("이메일 인증이 만료되었습니다. 다시 인증해 주세요.");
+            setError("이메일 인증이 만료되었습니다. 다시 인증해 주세요.");
             return;
         }
 

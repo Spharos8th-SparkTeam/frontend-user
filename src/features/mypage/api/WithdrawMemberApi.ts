@@ -97,11 +97,16 @@ export async function withdrawMember(input: {
             };
         }
 
+        // verificationToken은 이메일 확인 응답 값을 그대로 넘겨 서버에서 1회 소비한다.
         const response = await requestUserApiResponse(`/api/v1/users/${memberId}`, {
             method: "DELETE",
             headers: {
                 Authorization: authorization,
+                "Content-Type": "application/json",
             },
+            body: JSON.stringify({
+                verificationToken: input.verificationToken.trim(),
+            }),
         });
 
         if (!response.ok) {
