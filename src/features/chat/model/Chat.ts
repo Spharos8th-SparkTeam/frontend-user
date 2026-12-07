@@ -2,6 +2,7 @@ export const CHAT_SYSTEM_CODE = {
     PURCHASE_REQUEST: "PURCHASE_REQUEST",
     PAYMENT_REQUEST: "PAYMENT_REQUEST",
     PURCHASE_REJECTED: "PURCHASE_REJECTED",
+    PAYMENT_COMPLETED: "PAYMENT_COMPLETED",
 } as const;
 
 export type ChatSystemCode = (typeof CHAT_SYSTEM_CODE)[keyof typeof CHAT_SYSTEM_CODE];
@@ -39,6 +40,11 @@ export type ChatMessage = {
     systemCode?: ChatSystemCode;
     purchaseId?: string;
     purchasePhase?: ChatPurchasePhase;
+    // 구매 신청 시점 상품 스냅샷. 방의 현재 상품과 섞지 않는다.
+    purchaseProductId?: string;
+    purchaseProductTitle?: string;
+    purchaseProductImageUrl?: string;
+    purchaseProductPrice?: number;
 };
 
 export type ChatRoom = {
@@ -93,5 +99,14 @@ export function canShowPurchaseActions(message: ChatMessage, myRole: ChatRole): 
         myRole === CHAT_ROLE.SELLER &&
         message.systemCode === CHAT_SYSTEM_CODE.PURCHASE_REQUEST &&
         message.purchasePhase === CHAT_PURCHASE_PHASE.AWAITING_ACCEPT
+    );
+}
+
+export function canShowPaymentAction(message: ChatMessage, myRole: ChatRole): boolean {
+    return (
+        myRole === CHAT_ROLE.BUYER &&
+        message.systemCode === CHAT_SYSTEM_CODE.PAYMENT_REQUEST &&
+        message.purchasePhase === CHAT_PURCHASE_PHASE.ACCEPTED &&
+        Boolean(message.purchaseId?.trim())
     );
 }
