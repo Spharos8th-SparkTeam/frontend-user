@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { completeGoogleAuth } from "@/features/auth/api/GoogleAuth";
 import { withSearchParams } from "@/features/auth/model/MemberPath";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 
 export function GoogleSocialCompletePage() {
     const router = useRouter();
+    const searchParams = useSearchParams();
     const { loginWithProfile } = useMemberSession();
     const handled = useRef(false);
     const [message, setMessage] = useState("잠시만 기다려 주세요.");
@@ -22,7 +23,7 @@ export function GoogleSocialCompletePage() {
         void (async () => {
             try {
                 // Server Action에서 쿠키를 써야 하므로 페이지 RSC가 아니라 여기서 호출한다.
-                const result = await completeGoogleAuth();
+                const result = await completeGoogleAuth(searchParams.get("oauthRequestId"));
 
                 if (result.ok) {
                     loginWithProfile({
@@ -38,6 +39,7 @@ export function GoogleSocialCompletePage() {
                 router.replace(
                     withSearchParams(result.next, {
                         socialError: result.message,
+                        ...(result.signupCompleted ? { googleSignupDone: "1" } : {}),
                     }),
                 );
             } catch (error) {
@@ -54,7 +56,7 @@ export function GoogleSocialCompletePage() {
                 );
             }
         })();
-    }, [loginWithProfile, router]);
+    }, [loginWithProfile, router, searchParams]);
 
     return (
         <div className="mx-auto flex w-full max-w-xl flex-col gap-3 pt-16 text-center">

@@ -22,6 +22,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     callbacks: {
         async jwt({ token, account, profile }) {
             if (account?.provider === "google") {
+                // idToken은 암호화된 JWT에만 두고, session 콜백으로는 내보내지 않는다.
                 token.googleProviderUserId = account.providerAccountId;
                 token.googleIdToken =
                     typeof account.id_token === "string" ? account.id_token : undefined;
@@ -37,8 +38,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                     typeof token.googleProviderUserId === "string"
                         ? token.googleProviderUserId
                         : undefined,
-                idToken:
-                    typeof token.googleIdToken === "string" ? token.googleIdToken : undefined,
                 email: typeof token.googleEmail === "string" ? token.googleEmail : undefined,
             };
 

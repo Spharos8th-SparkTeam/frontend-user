@@ -3,7 +3,6 @@ import "next-auth/jwt";
 
 export type GoogleAuthSession = {
     providerUserId?: string;
-    idToken?: string;
     email?: string;
 };
 

@@ -1,9 +1,13 @@
 "use server";
 
 // 소셜 가입·로그인은 회원 서비스가 CORS를 열지 않으므로 서버에서만 호출한다.
-// 현재 백엔드 스텁은 JWT를 요구하고 저장하지 않는다. 계약이 열리면 이 경로로 연동한다.
+// Google 증표 검증·계정 저장·JWT 발급이 배포되기 전에는 GOOGLE_SOCIAL_AUTH_READY로 막는다.
 
 import { setAuthSession } from "@/features/auth/api/AuthSessionCookie";
+import {
+    GOOGLE_SOCIAL_AUTH_UNAVAILABLE_MESSAGE,
+    isGoogleSocialAuthEnabled,
+} from "@/features/auth/api/GoogleAuthConfig";
 import type { GoogleAuthAgreement } from "@/features/auth/api/GoogleAuthIntent";
 import {
     isRecord,
@@ -16,7 +20,7 @@ import type { LoginMember } from "@/features/auth/api/LoginApi";
 
 export type SocialAuthResult =
     | { ok: true; member: LoginMember }
-    | { ok: false; message: string };
+    | { ok: false; message: string; signupCompleted?: boolean };
 
 const GOOGLE_PROVIDER = "GOOGLE";
 
@@ -85,6 +89,10 @@ export async function signupWithGoogle(input: {
     idToken: string;
     agreements: GoogleAuthAgreement[];
 }): Promise<SocialAuthResult> {
+    if (!isGoogleSocialAuthEnabled()) {
+        return { ok: false, message: GOOGLE_SOCIAL_AUTH_UNAVAILABLE_MESSAGE };
+    }
+
     const email = input.email.trim();
     const providerUserId = input.providerUserId.trim();
     const idToken = input.idToken.trim();
@@ -111,12 +119,6 @@ export async function signupWithGoogle(input: {
                 agreements: input.agreements,
             }),
         });
-
-        return loginWithGoogle({
-            providerUserId,
-            idToken,
-            email,
-        });
     } catch (error) {
         return {
             ok: false,
@@ -126,6 +128,23 @@ export async function signupWithGoogle(input: {
                     : "Google 회원가입에 실패했습니다. 다시 시도해 주세요.",
         };
     }
+
+    const loginResult = await loginWithGoogle({
+        providerUserId,
+        idToken,
+        email,
+    });
+
+    if (loginResult.ok) {
+        return loginResult;
+    }
+
+    // 계정은 이미 생겼으므로 가입 화면으로 되돌리지 않고 로그인 재시도를 안내한다.
+    return {
+        ok: false,
+        signupCompleted: true,
+        message: `가입은 완료됐어요. Google로 로그인해 주세요. ${loginResult.message}`,
+    };
 }
 
 export async function loginWithGoogle(input: {
@@ -133,6 +152,10 @@ export async function loginWithGoogle(input: {
     idToken: string;
     email?: string;
 }): Promise<SocialAuthResult> {
+    if (!isGoogleSocialAuthEnabled()) {
+        return { ok: false, message: GOOGLE_SOCIAL_AUTH_UNAVAILABLE_MESSAGE };
+    }
+
     const providerUserId = input.providerUserId.trim();
     const idToken = input.idToken.trim();
 

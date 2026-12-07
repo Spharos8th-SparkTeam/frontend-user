@@ -18,7 +18,20 @@ export function LoginPage() {
     const { login, loginWithSocial } = useMemberSession();
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
-    const [error, setError] = useState(searchParams.get("socialError")?.trim() ?? "");
+    const [error, setError] = useState(() => {
+        const socialError = searchParams.get("socialError")?.trim() ?? "";
+
+        if (socialError !== "") {
+            return socialError;
+        }
+
+        // 가입은 됐지만 자동 로그인만 실패한 경우 Google 로그인을 안내한다.
+        if (searchParams.get("googleSignupDone") === "1") {
+            return "가입은 완료됐어요. 아래에서 Google로 로그인해 주세요.";
+        }
+
+        return "";
+    });
     const [pending, setPending] = useState(false);
 
     async function submit() {

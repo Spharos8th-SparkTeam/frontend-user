@@ -1,5 +1,6 @@
 "use server";
 
+import { randomUUID } from "crypto";
 import { cookies } from "next/headers";
 import { readNextPath } from "@/features/auth/model/MemberPath";
 
@@ -14,6 +15,7 @@ export type GoogleAuthAgreement = {
 };
 
 export type GoogleAuthIntentPayload = {
+    requestId: string;
     intent: GoogleAuthIntent;
     next: string;
     agreements: GoogleAuthAgreement[];
@@ -52,25 +54,7 @@ function toAgreements(value: unknown): GoogleAuthAgreement[] {
     return agreements;
 }
 
-export async function saveGoogleAuthIntent(input: {
-    intent: GoogleAuthIntent;
-    next?: string;
-    agreements?: GoogleAuthAgreement[];
-}): Promise<void> {
-    const payload: GoogleAuthIntentPayload = {
-        intent: input.intent,
-        next: readNextPath(input.next ?? null),
-        agreements: input.agreements ?? [],
-    };
-    const jar = await cookies();
-
-    jar.set(GOOGLE_AUTH_INTENT_COOKIE, JSON.stringify(payload), INTENT_COOKIE_OPTIONS);
-}
-
-export async function readGoogleAuthIntent(): Promise<GoogleAuthIntentPayload | undefined> {
-    const jar = await cookies();
-    const raw = jar.get(GOOGLE_AUTH_INTENT_COOKIE)?.value;
-
+function parseIntentPayload(raw: string | undefined): GoogleAuthIntentPayload | undefined {
     if (!raw) {
         return undefined;
     }
@@ -78,11 +62,17 @@ export async function readGoogleAuthIntent(): Promise<GoogleAuthIntentPayload | 
     try {
         const parsed = JSON.parse(raw) as unknown;
 
-        if (!isRecord(parsed) || (parsed.intent !== "login" && parsed.intent !== "signup")) {
+        if (
+            !isRecord(parsed) ||
+            typeof parsed.requestId !== "string" ||
+            parsed.requestId.trim() === "" ||
+            (parsed.intent !== "login" && parsed.intent !== "signup")
+        ) {
             return undefined;
         }
 
         return {
+            requestId: parsed.requestId.trim(),
             intent: parsed.intent,
             next: readNextPath(typeof parsed.next === "string" ? parsed.next : null),
             agreements: toAgreements(parsed.agreements),
@@ -92,8 +82,59 @@ export async function readGoogleAuthIntent(): Promise<GoogleAuthIntentPayload | 
     }
 }
 
-export async function clearGoogleAuthIntent(): Promise<void> {
+// OAuth 요청마다 requestId를 만들고, 콜백에서도 같은 값일 때만 의도를 적용한다.
+export async function saveGoogleAuthIntent(input: {
+    intent: GoogleAuthIntent;
+    next?: string;
+    agreements?: GoogleAuthAgreement[];
+}): Promise<string> {
+    const requestId = randomUUID();
+    const payload: GoogleAuthIntentPayload = {
+        requestId,
+        intent: input.intent,
+        next: readNextPath(input.next ?? null),
+        agreements: input.agreements ?? [],
+    };
     const jar = await cookies();
+
+    jar.set(GOOGLE_AUTH_INTENT_COOKIE, JSON.stringify(payload), INTENT_COOKIE_OPTIONS);
+
+    return requestId;
+}
+
+export async function readGoogleAuthIntent(
+    requestId: string | null | undefined,
+): Promise<GoogleAuthIntentPayload | undefined> {
+    const expectedRequestId = requestId?.trim() ?? "";
+
+    if (expectedRequestId === "") {
+        return undefined;
+    }
+
+    const jar = await cookies();
+    const payload = parseIntentPayload(jar.get(GOOGLE_AUTH_INTENT_COOKIE)?.value);
+
+    if (!payload || payload.requestId !== expectedRequestId) {
+        return undefined;
+    }
+
+    return payload;
+}
+
+export async function clearGoogleAuthIntent(
+    requestId?: string | null,
+): Promise<void> {
+    const jar = await cookies();
+    const expectedRequestId = requestId?.trim() ?? "";
+
+    if (expectedRequestId !== "") {
+        const payload = parseIntentPayload(jar.get(GOOGLE_AUTH_INTENT_COOKIE)?.value);
+
+        // 다른 탭이 덮어쓴 요청은 지우지 않는다.
+        if (!payload || payload.requestId !== expectedRequestId) {
+            return;
+        }
+    }
 
     jar.delete(GOOGLE_AUTH_INTENT_COOKIE);
 }

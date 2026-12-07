@@ -1,7 +1,11 @@
 "use server";
 
 import { startGoogleAuth } from "@/features/auth/api/GoogleAuth";
-import { isGoogleAuthConfigured } from "@/features/auth/api/GoogleAuthConfig";
+import {
+    GOOGLE_SOCIAL_AUTH_UNAVAILABLE_MESSAGE,
+    isGoogleAuthConfigured,
+    isGoogleSocialAuthEnabled,
+} from "@/features/auth/api/GoogleAuthConfig";
 import type { GoogleAuthAgreement } from "@/features/auth/api/GoogleAuthIntent";
 
 export type BeginGoogleLoginResult =
@@ -18,9 +22,9 @@ function isDemoAuthEnabled(): boolean {
     return process.env.ALLOW_DEMO_AUTH === "true";
 }
 
-// Google OAuth가 준비되면 redirect 한다. 아니면 로컬 데모 로그인으로 넘긴다.
+// 회원 서비스 Google 연동이 준비되면 redirect 한다. 아니면 로컬 데모 로그인으로 넘긴다.
 export async function beginGoogleLogin(next?: string): Promise<BeginGoogleLoginResult> {
-    if (isGoogleAuthConfigured()) {
+    if (isGoogleSocialAuthEnabled()) {
         await startGoogleAuth({
             intent: "login",
             next,
@@ -31,22 +35,36 @@ export async function beginGoogleLogin(next?: string): Promise<BeginGoogleLoginR
         return { mode: "demo" };
     }
 
-    return {
-        mode: "error",
-        message:
-            "Google 로그인 환경변수가 없습니다. AUTH_SECRET, AUTH_GOOGLE_ID, AUTH_GOOGLE_SECRET을 설정해 주세요.",
-    };
-}
-
-// 회원가입은 데모로 우회하지 않는다. OAuth 설정이 없으면 안내만 반환한다.
-export async function beginGoogleSignup(input: {
-    agreements: GoogleAuthAgreement[];
-}): Promise<BeginGoogleSignupResult> {
     if (!isGoogleAuthConfigured()) {
         return {
             mode: "error",
             message:
-                "Google 회원가입 환경변수가 없습니다. AUTH_SECRET, AUTH_GOOGLE_ID, AUTH_GOOGLE_SECRET을 설정해 주세요.",
+                "Google 로그인 환경변수가 없습니다. AUTH_SECRET, AUTH_GOOGLE_ID, AUTH_GOOGLE_SECRET을 설정해 주세요.",
+        };
+    }
+
+    return {
+        mode: "error",
+        message: GOOGLE_SOCIAL_AUTH_UNAVAILABLE_MESSAGE,
+    };
+}
+
+// 회원가입은 데모로 우회하지 않는다. 회원 서비스가 준비되기 전에는 안내만 반환한다.
+export async function beginGoogleSignup(input: {
+    agreements: GoogleAuthAgreement[];
+}): Promise<BeginGoogleSignupResult> {
+    if (!isGoogleSocialAuthEnabled()) {
+        if (!isGoogleAuthConfigured()) {
+            return {
+                mode: "error",
+                message:
+                    "Google 회원가입 환경변수가 없습니다. AUTH_SECRET, AUTH_GOOGLE_ID, AUTH_GOOGLE_SECRET을 설정해 주세요.",
+            };
+        }
+
+        return {
+            mode: "error",
+            message: GOOGLE_SOCIAL_AUTH_UNAVAILABLE_MESSAGE,
         };
     }
 

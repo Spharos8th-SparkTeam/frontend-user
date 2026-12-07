@@ -1,7 +1,11 @@
 "use server";
 
-import { auth, signIn, signOut } from "@/auth";
-import { isGoogleAuthConfigured } from "@/features/auth/api/GoogleAuthConfig";
+import { signIn, signOut } from "@/auth";
+import {
+    GOOGLE_SOCIAL_AUTH_UNAVAILABLE_MESSAGE,
+    isGoogleAuthConfigured,
+    isGoogleSocialAuthEnabled,
+} from "@/features/auth/api/GoogleAuthConfig";
 import {
     clearGoogleAuthIntent,
     readGoogleAuthIntent,
@@ -9,37 +13,48 @@ import {
     type GoogleAuthAgreement,
     type GoogleAuthIntent,
 } from "@/features/auth/api/GoogleAuthIntent";
+import { readGoogleAuthJwtClaims } from "@/features/auth/api/GoogleAuthJwt";
 import { loginWithGoogle, signupWithGoogle } from "@/features/auth/api/SocialAuthApi";
 import type { LoginMember } from "@/features/auth/api/LoginApi";
 import { readNextPath, withSearchParams } from "@/features/auth/model/MemberPath";
 
 export type GoogleAuthCompleteResult =
     | { ok: true; member: LoginMember; next: string; intent: GoogleAuthIntent }
-    | { ok: false; message: string; next: string; intent?: GoogleAuthIntent };
+    | {
+          ok: false;
+          message: string;
+          next: string;
+          intent?: GoogleAuthIntent;
+          signupCompleted?: boolean;
+      };
 
 export async function startGoogleAuth(input: {
     intent: GoogleAuthIntent;
     next?: string;
     agreements?: GoogleAuthAgreement[];
 }): Promise<void> {
-    if (!isGoogleAuthConfigured()) {
-        throw new Error(
-            "Google 로그인 환경변수가 없습니다. AUTH_SECRET, AUTH_GOOGLE_ID, AUTH_GOOGLE_SECRET을 설정해 주세요.",
-        );
+    if (!isGoogleSocialAuthEnabled()) {
+        if (!isGoogleAuthConfigured()) {
+            throw new Error(
+                "Google 로그인 환경변수가 없습니다. AUTH_SECRET, AUTH_GOOGLE_ID, AUTH_GOOGLE_SECRET을 설정해 주세요.",
+            );
+        }
+
+        throw new Error(GOOGLE_SOCIAL_AUTH_UNAVAILABLE_MESSAGE);
     }
 
     if (input.intent === "signup" && (input.agreements?.length ?? 0) === 0) {
         throw new Error("필수 약관에 동의해 주세요.");
     }
 
-    await saveGoogleAuthIntent({
+    const requestId = await saveGoogleAuthIntent({
         intent: input.intent,
         next: input.next,
         agreements: input.agreements,
     });
 
     await signIn("google", {
-        redirectTo: "/auth/social/complete",
+        redirectTo: `/auth/social/complete?oauthRequestId=${encodeURIComponent(requestId)}`,
     });
 }
 
@@ -57,21 +72,32 @@ function failureRedirectPath(intent: GoogleAuthIntent, savedNext: string): strin
     return withSearchParams("/login", { next: resumeNext });
 }
 
-export async function completeGoogleAuth(): Promise<GoogleAuthCompleteResult> {
-    const intentPayload = await readGoogleAuthIntent();
+export async function completeGoogleAuth(
+    oauthRequestId?: string | null,
+): Promise<GoogleAuthCompleteResult> {
+    const intentPayload = await readGoogleAuthIntent(oauthRequestId);
     const savedNext = intentPayload?.next ?? "/";
+    const requestId = intentPayload?.requestId;
 
     try {
         if (!intentPayload) {
             return {
                 ok: false,
-                message: "Google 인증 요청 정보가 만료되었어요. 다시 시도해 주세요.",
+                message: "Google 인증 요청 정보가 만료되었거나 다른 요청과 섞였어요. 다시 시도해 주세요.",
                 next: "/login",
             };
         }
 
-        const session = await auth();
-        const google = session?.google;
+        if (!isGoogleSocialAuthEnabled()) {
+            return {
+                ok: false,
+                message: GOOGLE_SOCIAL_AUTH_UNAVAILABLE_MESSAGE,
+                next: failureRedirectPath(intentPayload.intent, savedNext),
+                intent: intentPayload.intent,
+            };
+        }
+
+        const google = await readGoogleAuthJwtClaims();
         const providerUserId = google?.providerUserId?.trim() ?? "";
         const email = google?.email?.trim() ?? "";
         const idToken = google?.idToken?.trim() ?? "";
@@ -100,6 +126,16 @@ export async function completeGoogleAuth(): Promise<GoogleAuthCompleteResult> {
                   });
 
         if (!result.ok) {
+            if (result.signupCompleted) {
+                return {
+                    ok: false,
+                    signupCompleted: true,
+                    message: result.message,
+                    next: "/login",
+                    intent: intentPayload.intent,
+                };
+            }
+
             return {
                 ok: false,
                 message: result.message,
@@ -115,7 +151,7 @@ export async function completeGoogleAuth(): Promise<GoogleAuthCompleteResult> {
             intent: intentPayload.intent,
         };
     } finally {
-        await clearGoogleAuthIntent();
+        await clearGoogleAuthIntent(requestId);
 
         // Respark JWT 세션만 쓰고, NextAuth 세션은 교환 후 정리한다.
         try {
