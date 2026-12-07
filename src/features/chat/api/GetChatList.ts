@@ -503,14 +503,15 @@ function parseProductIdFromPurchaseId(purchaseId: string): string | null {
 function parsePurchaseRequestContent(
     content: string,
 ): { title: string; price: number } | null {
-    const match = /^(.+) · \$([0-9]+(?:\.[0-9]+)?)\s+구매를 신청합니다/.exec(content.trim());
+    // Intl currency 출력($1,200.00)의 천 단위 구분자를 허용한다.
+    const match = /^(.+) · \$([0-9,]+(?:\.[0-9]+)?)\s+구매를 신청합니다/.exec(content.trim());
 
     if (!match) {
         return null;
     }
 
     const title = match[1]?.trim() ?? "";
-    const price = Number(match[2]);
+    const price = Number((match[2] ?? "").replace(/,/g, ""));
 
     if (title === "" || Number.isNaN(price)) {
         return null;
@@ -570,17 +571,18 @@ function resolvePurchaseProductSnapshot(
               }
             : null;
 
+    // 가격·제목은 저장된 스냅샷 → 신청 본문 → 목업/방 대체 데이터 순으로 복원한다.
     const productTitle =
         request.purchaseProductTitle?.trim() ||
-        mock?.title ||
         fromContent?.title ||
+        mock?.title ||
         fromRoom?.title ||
         "";
     const productPrice =
         typeof request.purchaseProductPrice === "number" &&
         !Number.isNaN(request.purchaseProductPrice)
             ? request.purchaseProductPrice
-            : (mock?.price ?? fromContent?.price ?? fromRoom?.price);
+            : (fromContent?.price ?? mock?.price ?? fromRoom?.price);
     const productImageUrl =
         request.purchaseProductImageUrl?.trim() ||
         mock?.imageUrl ||
@@ -649,8 +651,11 @@ function lookupChatPurchaseCheckoutContext(purchaseId: string): {
         return null;
     }
 
+    const left = readLeftRoomIds();
+
     for (const room of getAllChatRooms()) {
-        if (room.myRole !== CHAT_ROLE.BUYER) {
+        // getChatRoomById와 같이 퇴장한 방은 결제·체크아웃에 쓰지 않는다.
+        if (left.has(room.id) || room.myRole !== CHAT_ROLE.BUYER) {
             continue;
         }
 
@@ -717,7 +722,7 @@ export function getChatPurchasePaymentPhase(
         return null;
     }
 
-    const room = getAllChatRooms().find((item) => item.id === trimmedRoomId);
+    const room = getChatRoomById(trimmedRoomId);
 
     if (!room || room.myRole !== CHAT_ROLE.BUYER) {
         return null;
@@ -744,7 +749,8 @@ export function completePurchasePayment(
         return null;
     }
 
-    const room = getAllChatRooms().find((item) => item.id === trimmedRoomId);
+    // 퇴장한 방에서는 결제 상태를 바꾸지 않는다.
+    const room = getChatRoomById(trimmedRoomId);
 
     if (!room || room.myRole !== CHAT_ROLE.BUYER) {
         return null;

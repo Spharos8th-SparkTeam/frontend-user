@@ -72,6 +72,8 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState("");
     const [addressId, setAddressId] = useState("");
+    // 사용자가 피커에서 직접 고른 주소만 true. 자동 선택이면 기본 주소 변경을 따라간다.
+    const [addressSelectedManually, setAddressSelectedManually] = useState(false);
     const [customsCode, setCustomsCode] = useState("");
     const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(PAYMENT_METHOD.CARD);
     const [agreements, setAgreements] = useState<AgreementState>(createEmptyAgreements);
@@ -115,6 +117,7 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
 
                 setCheckout(result);
                 setAddressId(result.defaultAddressId);
+                setAddressSelectedManually(false);
                 setCustomsCode(result.customsCode);
                 setLoginOpen(false);
             } catch (error) {
@@ -129,6 +132,7 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                     clearDisplayMember();
                     setCheckout(null);
                     setAddressId("");
+                    setAddressSelectedManually(false);
                     setCustomsCode("");
                     setAgreements(createEmptyAgreements());
                     setLoadError(detail);
@@ -159,10 +163,16 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
             return;
         }
 
+        let cancelled = false;
+
         // 배송지 관리에서 돌아온 뒤 기본 배송지·목록을 다시 맞춘다.
         async function syncAddresses() {
             try {
                 const next = await reloadPaymentCheckoutAddresses(memberId);
+
+                if (cancelled) {
+                    return;
+                }
 
                 setCheckout((prev) =>
                     prev
@@ -173,14 +183,29 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                           }
                         : prev,
                 );
+
+                // 직접 고른 주소가 목록에 남아 있으면 유지하고, 자동 선택이면 기본 주소를 따른다.
+                let keepManualSelection = false;
                 setAddressId((current) => {
-                    if (next.addresses.some((address) => address.id === current)) {
+                    if (
+                        addressSelectedManually &&
+                        next.addresses.some((address) => address.id === current)
+                    ) {
+                        keepManualSelection = true;
                         return current;
                     }
 
                     return next.defaultAddressId;
                 });
+
+                if (addressSelectedManually && !keepManualSelection) {
+                    setAddressSelectedManually(false);
+                }
             } catch (error) {
+                if (cancelled) {
+                    return;
+                }
+
                 const detail =
                     error instanceof Error ? error.message : "배송지를 다시 불러오지 못했어요.";
 
@@ -189,6 +214,7 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                     clearDisplayMember();
                     setCheckout(null);
                     setAddressId("");
+                    setAddressSelectedManually(false);
                     setCustomsCode("");
                     setAgreements(createEmptyAgreements());
                     setLoadError(detail);
@@ -211,10 +237,11 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
         document.addEventListener("visibilitychange", handleVisibility);
 
         return () => {
+            cancelled = true;
             window.removeEventListener("focus", handleFocus);
             document.removeEventListener("visibilitychange", handleVisibility);
         };
-    }, [checkoutReady, clearDisplayMember, memberId, nextPath, router]);
+    }, [addressSelectedManually, checkoutReady, clearDisplayMember, memberId, nextPath, router]);
 
     const selectedAddress = useMemo(
         () => checkout?.addresses.find((address) => address.id === addressId) ?? null,
@@ -538,7 +565,10 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                 <PaymentAddressPickerDialog
                     addresses={checkout.addresses}
                     selectedId={addressId}
-                    onSelect={setAddressId}
+                    onSelect={(id) => {
+                        setAddressSelectedManually(true);
+                        setAddressId(id);
+                    }}
                     onClose={() => setAddressPickerOpen(false)}
                     onManage={() => {
                         setAddressPickerOpen(false);
