@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { ProductDetailPage } from "@/components/pages/ProductDetailPage";
 import { getProductDetail } from "@/features/product/api/GetProductDetail";
@@ -9,6 +10,7 @@ type ProductRouteProps = {
 };
 
 export async function generateMetadata({ params }: ProductRouteProps): Promise<Metadata> {
+    await connection();
     const { id } = await params;
 
     try {
@@ -33,6 +35,9 @@ export default function Page({ params }: ProductRouteProps) {
 }
 
 async function ProductRoute({ params }: ProductRouteProps) {
+    // formatPostedLabel의 Date.now()가 prerender와 충돌하지 않게 한다.
+    await connection();
+
     const { id } = await params;
     const detail = await getProductDetail(id);
 

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Noto_Sans_KR, Nunito } from "next/font/google";
 import { MemberSessionProvider } from "@/features/auth/model/MemberSession";
-import { ChatWebSocketSessionProvider } from "@/features/chat/model/ChatWebSocketSession";
 import "./globals.css";
 
 const notoSans = Noto_Sans_KR({
@@ -34,9 +33,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                             "linear-gradient(160deg, #FFE9DF 0%, #FFF4EE 22%, #FFF8F2 40%, #F7F2FF 62%, #FFF6F8 82%, #FFF8F2 100%)",
                     }}
                 />
-                <MemberSessionProvider>
-                    <ChatWebSocketSessionProvider>{children}</ChatWebSocketSessionProvider>
-                </MemberSessionProvider>
+                <MemberSessionProvider>{children}</MemberSessionProvider>
             </body>
         </html>
     );

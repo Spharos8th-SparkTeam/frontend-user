@@ -9,7 +9,6 @@ import {
     useSyncExternalStore,
     type ReactNode,
 } from "react";
-import { usePathname } from "next/navigation";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 import {
     connectChatWebSocket,
@@ -34,18 +33,8 @@ function subscribeStatus(onStoreChange: () => void) {
     return subscribeChatWebSocketStatus(() => onStoreChange());
 }
 
-function isChatPath(pathname: string | null): boolean {
-    if (!pathname) {
-        return false;
-    }
-
-    return pathname === "/chat" || pathname.startsWith("/chat/");
-}
-
 export function ChatWebSocketSessionProvider({ children }: { children: ReactNode }) {
     const { member } = useMemberSession();
-    const pathname = usePathname();
-    const onChat = isChatPath(pathname);
     const status = useSyncExternalStore(
         subscribeStatus,
         getChatWebSocketStatus,
@@ -53,14 +42,14 @@ export function ChatWebSocketSessionProvider({ children }: { children: ReactNode
     );
 
     useEffect(() => {
-        if (!member || !onChat) {
+        // chat layout에만 두므로 경로 검사 없이 로그인 시 연결한다.
+        if (!member) {
             disconnectChatWebSocket();
             return;
         }
 
-        // Fast Refresh cleanup마다 disconnect 하면 pause가 풀려 에러가 다시 폭주한다.
         void connectChatWebSocket();
-    }, [member?.memberId, member?.email, onChat]);
+    }, [member?.memberId, member?.email]);
 
     useEffect(() => {
         if (!member) {

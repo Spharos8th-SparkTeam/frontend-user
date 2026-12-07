@@ -15,11 +15,12 @@ import { ProductManageSection } from "@/components/organisms/ProductManageSectio
 import type { ProductDetail } from "@/features/product/api/GetProductDetail";
 import { getVisibleLikeCount } from "@/features/product/api/GetHomeProductList";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
+import { createChatRoom } from "@/features/chat/api/ChatApi";
 import {
     openOrCreateProductChatRoom,
     sendPurchaseRequestMessage,
 } from "@/features/chat/api/GetChatList";
-import { getChatHref } from "@/features/chat/model/Chat";
+import { getChatHref, type ChatRoom } from "@/features/chat/model/Chat";
 import { toggleProductWish, useWishedIds } from "@/features/product/model/WishList";
 import { SALE_STATUS, formatUsd, type SaleStatus } from "@/features/product/model/Product";
 import { isMemberSeller, type ProductReview } from "@/features/product/model/Seller";
@@ -86,8 +87,8 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
         action();
     }
 
-    function openProductChat() {
-        const room = openOrCreateProductChatRoom({
+    async function openProductChat(): Promise<ChatRoom | null> {
+        const input = {
             productId: product.id,
             productTitle: product.title,
             productImageUrl: product.imageUrl,
@@ -96,9 +97,31 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
             sellerId: seller.id,
             sellerName: sellerDisplayName,
             sellerHandle: seller.handle,
+        };
+
+        const created = await createChatRoom({
+            productId: input.productId,
+            sellerId: input.sellerId,
+            productTitle: input.productTitle,
+            productImageUrl: input.productImageUrl,
+            productPrice: input.productPrice,
+            productStatus: input.productStatus,
+            peerName: input.sellerName,
+            peerHandle: input.sellerHandle,
         });
 
-        return room;
+        if (created.ok) {
+            return created.room;
+        }
+
+        // 연결 실패·상품 조회 502 등이면 목업 방으로라도 채팅 화면을 연다.
+        if (created.fallbackMock) {
+            setActionMessage(created.message);
+            return openOrCreateProductChatRoom(input);
+        }
+
+        setActionMessage(created.message);
+        return null;
     }
 
     return (
@@ -192,10 +215,16 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                                 variant="secondary"
                                 onClick={() =>
                                     requireMember(() => {
-                                        const room = openProductChat();
+                                        void (async () => {
+                                            const room = await openProductChat();
 
-                                        setActionMessage("해당 상품 채팅방으로 이동합니다.");
-                                        router.push(getChatHref(room.id));
+                                            if (!room) {
+                                                return;
+                                            }
+
+                                            setActionMessage("해당 상품 채팅방으로 이동합니다.");
+                                            router.push(getChatHref(room.id));
+                                        })();
                                     })
                                 }
                             >
@@ -211,19 +240,25 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                                                 return;
                                             }
 
-                                            const room = openProductChat();
+                                            void (async () => {
+                                                const room = await openProductChat();
 
-                                            sendPurchaseRequestMessage(room.id, {
-                                                productId: product.id,
-                                                productTitle: product.title,
-                                                productImageUrl: product.imageUrl,
-                                                productPrice: product.price,
-                                            });
+                                                if (!room) {
+                                                    return;
+                                                }
 
-                                            setActionMessage(
-                                                "구매신청을 채팅으로 전달했습니다.",
-                                            );
-                                            router.push(getChatHref(room.id));
+                                                sendPurchaseRequestMessage(room.id, {
+                                                    productId: product.id,
+                                                    productTitle: product.title,
+                                                    productImageUrl: product.imageUrl,
+                                                    productPrice: product.price,
+                                                });
+
+                                                setActionMessage(
+                                                    "구매신청을 채팅으로 전달했습니다.",
+                                                );
+                                                router.push(getChatHref(room.id));
+                                            })();
                                         })
                                     }
                                 >
@@ -295,10 +330,16 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                     onConfirm={() => {
                         setReserveChatOpen(false);
 
-                        const room = openProductChat();
+                        void (async () => {
+                            const room = await openProductChat();
 
-                        setActionMessage("해당 상품 채팅방으로 이동합니다.");
-                        router.push(getChatHref(room.id));
+                            if (!room) {
+                                return;
+                            }
+
+                            setActionMessage("해당 상품 채팅방으로 이동합니다.");
+                            router.push(getChatHref(room.id));
+                        })();
                     }}
                 />
             ) : null}

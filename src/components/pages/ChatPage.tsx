@@ -13,6 +13,15 @@ import {
 import { ChatTemplate } from "@/components/templates/ChatTemplate";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 import {
+    getChatRoom,
+    leaveChatRoomApi,
+    listChatMessages,
+    listChatRooms,
+    markChatRoomReadApi,
+    sendChatMessageApi,
+    translateChatMessageApi,
+} from "@/features/chat/api/ChatApi";
+import {
     getChatMessages,
     getChatRoomById,
     getChatRoomList,
@@ -38,7 +47,9 @@ import {
     toChatAttachmentKind,
     type ChatAttachment,
     type ChatMessage,
+    type ChatRoom,
 } from "@/features/chat/model/Chat";
+import { isChatRoomUuid } from "@/features/chat/model/ChatRoomId";
 import { recordSellerPurchaseApproveSelection } from "@/features/chat/model/SellerPurchaseApprove";
 import {
     useChatRoomSubscription,
@@ -83,11 +94,31 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     const [approveTarget, setApproveTarget] = useState<ChatMessage | null>(null);
     const [approveSubmitting, setApproveSubmitting] = useState(false);
     const [clockTick, setClockTick] = useState(0);
+    const [useApi, setUseApi] = useState(false);
+    const [apiRooms, setApiRooms] = useState<ChatRoom[]>([]);
+    const [apiActiveRoom, setApiActiveRoom] = useState<ChatRoom | null>(null);
+    const [apiMessages, setApiMessages] = useState<ChatMessage[]>([]);
+    const [apiRefreshKey, setApiRefreshKey] = useState(0);
+    const [submitting, setSubmitting] = useState(false);
     const sendTimesRef = useRef<number[]>([]);
     const freezeTimerRef = useRef<number | null>(null);
 
     // 방 메시지 구독. 수신 스키마가 확정되면 스레드 반영으로 교체한다.
-    useChatRoomSubscription(roomId, () => undefined);
+    useChatRoomSubscription(roomId, (payload) => {
+        if (!useApi || !roomId || !payload || typeof payload !== "object") {
+            return;
+        }
+
+        // REST 전송 응답과 동일 필드가 오면 스레드에 붙인다.
+        const record = payload as Record<string, unknown>;
+        const messageId = typeof record.messageId === "string" ? record.messageId : "";
+
+        if (messageId === "") {
+            return;
+        }
+
+        setApiRefreshKey((value) => value + 1);
+    });
 
     useEffect(() => {
         // 다른 탭의 저장소 변경을 목록·스레드에 바로 반영한다.
@@ -95,12 +126,97 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     }, [chatStoreSnapshot]);
 
     useEffect(() => {
-        if (!roomId || typeof window === "undefined") {
+        if (!roomId || typeof window === "undefined" || useApi) {
             return;
         }
 
         markChatRoomAsRead(roomId);
-    }, [roomId, chatStoreSnapshot]);
+    }, [roomId, chatStoreSnapshot, useApi]);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        void (async () => {
+            const listed = await listChatRooms();
+
+            if (cancelled) {
+                return;
+            }
+
+            if (!listed.ok) {
+                setUseApi(false);
+
+                if (!listed.fallbackMock) {
+                    setNotice(listed.message);
+                }
+
+                return;
+            }
+
+            // 목업 방 ID(room-seller-...)로 실 API를 치면 500이 난다.
+            if (roomId && !isChatRoomUuid(roomId)) {
+                setUseApi(false);
+                setNotice("목업 채팅방입니다. 상품 상세에서 1:1 채팅으로 실제 방을 다시 만들어 주세요.");
+                return;
+            }
+
+            setUseApi(true);
+            let rooms = listed.rooms;
+
+            if (roomId) {
+                const detail = await getChatRoom(roomId);
+
+                if (cancelled) {
+                    return;
+                }
+
+                if (detail.ok) {
+                    const merged = {
+                        ...detail.room,
+                        lastMessage:
+                            rooms.find((item) => item.id === roomId)?.lastMessage ||
+                            detail.room.lastMessage,
+                        lastMessageAt:
+                            rooms.find((item) => item.id === roomId)?.lastMessageAt ||
+                            detail.room.lastMessageAt,
+                        unreadCount: 0,
+                    };
+
+                    setApiActiveRoom(merged);
+                    rooms = rooms.some((item) => item.id === roomId)
+                        ? rooms.map((item) => (item.id === roomId ? merged : item))
+                        : [merged, ...rooms];
+                } else if (!detail.fallbackMock) {
+                    setNotice(detail.message);
+                }
+
+                const messageList = await listChatMessages(roomId);
+
+                if (cancelled) {
+                    return;
+                }
+
+                if (messageList.ok) {
+                    setApiMessages(messageList.messages);
+                } else if (!messageList.fallbackMock) {
+                    setNotice(messageList.message);
+                }
+
+                await markChatRoomReadApi(roomId);
+            } else {
+                setApiActiveRoom(null);
+                setApiMessages([]);
+            }
+
+            if (!cancelled) {
+                setApiRooms(rooms);
+            }
+        })();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [member?.memberId, roomId, apiRefreshKey]);
 
     useEffect(() => {
         return () => {
@@ -111,7 +227,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         };
     }, []);
 
-    const rooms = useMemo(() => {
+    const mockRooms = useMemo(() => {
         void chatStoreSnapshot;
 
         if (typeof window === "undefined") {
@@ -121,7 +237,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         return getChatRoomList(roomId);
     }, [chatStoreSnapshot, roomId]);
 
-    const activeRoom = useMemo(() => {
+    const mockActiveRoom = useMemo(() => {
         void chatStoreSnapshot;
 
         if (!roomId || typeof window === "undefined") {
@@ -141,7 +257,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         return getSimulatedChatTradeRole();
     }, [chatStoreSnapshot]);
 
-    const messages = useMemo(() => {
+    const mockMessages = useMemo(() => {
         void chatStoreSnapshot;
 
         if (!roomId || typeof window === "undefined") {
@@ -150,6 +266,10 @@ function ChatPageSession({ roomId }: ChatPageProps) {
 
         return messageOverrides[roomId] ?? getChatMessages(roomId);
     }, [roomId, chatStoreSnapshot, messageOverrides]);
+
+    const rooms = useApi ? apiRooms : mockRooms;
+    const activeRoom = useApi ? apiActiveRoom : mockActiveRoom;
+    const messages = useApi ? apiMessages : mockMessages;
 
     const freezeLeftMs = Math.max(0, freezeUntil - clockTick);
     const freezeMessage =
@@ -209,8 +329,8 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         });
     }
 
-    function handleSend() {
-        if (!roomId || Date.now() < freezeUntil) {
+    async function handleSend() {
+        if (!roomId || Date.now() < freezeUntil || submitting) {
             return;
         }
 
@@ -240,8 +360,32 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             return;
         }
 
+        if (useApi) {
+            setSubmitting(true);
+            const sent = await sendChatMessageApi({
+                chatRoomId: roomId,
+                content,
+                mediaKeys: attachments.map((item) => item.name),
+            });
+            setSubmitting(false);
+
+            if (!sent.ok) {
+                setNotice(sent.message);
+                return;
+            }
+
+            setApiMessages((current) => [...current, sent.message]);
+            setApiRefreshKey((value) => value + 1);
+            sendRoomMessage(roomId, {
+                content,
+                attachmentNames: attachments.map((item) => item.name),
+            });
+            setDraft("");
+            setAttachments([]);
+            return;
+        }
+
         sendChatMessage(roomId, content, attachments);
-        // 목업 저장과 별도로, 채팅 서비스가 정한 STOMP 경로로 실시간 전송을 시도한다.
         sendRoomMessage(roomId, {
             content,
             attachmentNames: attachments.map((item) => item.name),
@@ -255,8 +399,34 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         });
     }
 
-    function handleToggleTranslate(messageId: string) {
+    async function handleToggleTranslate(messageId: string) {
         if (!roomId) {
+            return;
+        }
+
+        if (useApi) {
+            const translated = await translateChatMessageApi({
+                messageId,
+                targetLanguage: "ko",
+            });
+
+            if (!translated.ok) {
+                setNotice(translated.message);
+                return;
+            }
+
+            setApiMessages((current) =>
+                current.map((message) =>
+                    message.id === messageId
+                        ? { ...message, translatedContent: translated.translatedContent }
+                        : message,
+                ),
+            );
+            setTranslatedIds((prev) => {
+                const next = new Set(prev);
+                next.add(messageId);
+                return next;
+            });
             return;
         }
 
@@ -379,17 +549,29 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         setNotice("구매신청을 채팅으로 전달했습니다.");
     }
 
-    function confirmLeave() {
+    async function confirmLeave() {
         if (!roomId) {
             return;
         }
 
-        leaveChatRoom(roomId);
+        if (useApi) {
+            const left = await leaveChatRoomApi(roomId);
+
+            if (!left.ok) {
+                setNotice(left.message);
+                setLeaveOpen(false);
+                return;
+            }
+        } else {
+            leaveChatRoom(roomId);
+        }
+
         setLeaveOpen(false);
         setNotice("채팅방에서 나갔어요. 대화 목록에서 제거됩니다.");
         setDraft("");
         setAttachments([]);
         setTranslatedIds(new Set());
+        setApiRefreshKey((value) => value + 1);
         router.push(getChatHref());
     }
 
@@ -425,8 +607,12 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                         onRemoveAttachment={(id) =>
                             setAttachments((prev) => prev.filter((file) => file.id !== id))
                         }
-                        onSend={handleSend}
-                        onToggleTranslate={handleToggleTranslate}
+                        onSend={() => {
+                            void handleSend();
+                        }}
+                        onToggleTranslate={(messageId) => {
+                            void handleToggleTranslate(messageId);
+                        }}
                         onApprove={handleApprove}
                         onReject={handleReject}
                         onPurchaseRequest={handlePurchaseRequest}
@@ -441,7 +627,9 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                     cancelLabel="닫기"
                     confirmLabel="나가기"
                     onCancel={() => setLeaveOpen(false)}
-                    onConfirm={confirmLeave}
+                    onConfirm={() => {
+                        void confirmLeave();
+                    }}
                 />
             ) : null}
             {approveTarget && activeRoom && memberId ? (
