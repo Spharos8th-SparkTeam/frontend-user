@@ -48,8 +48,20 @@ export function PasswordChangePage() {
     const [success, setSuccess] = useState("");
     const [pending, setPending] = useState(false);
 
+    function resetEmailVerification(message = CODE_HINT) {
+        setCode("");
+        setCodeHint(message);
+        setSentAt(undefined);
+        setCodeExpiresAtMs(undefined);
+        setProofExpiresAtMs(undefined);
+        setVerificationToken("");
+    }
+
     useEffect(() => {
-        if (sentAt === undefined) {
+        // 발송 대기·인증 완료(증표 유효) 동안 시계를 돌려 만료 시점을 반영한다.
+        const watchingProof = verificationToken !== "" && proofExpiresAtMs !== undefined;
+
+        if (sentAt === undefined && !watchingProof) {
             return;
         }
 
@@ -58,7 +70,22 @@ export function PasswordChangePage() {
         }, 1000);
 
         return () => window.clearInterval(timer);
-    }, [sentAt]);
+    }, [proofExpiresAtMs, sentAt, verificationToken]);
+
+    useEffect(() => {
+        if (verificationToken === "" || proofExpiresAtMs === undefined) {
+            return;
+        }
+
+        const now = clockMs || Date.now();
+
+        if (now < proofExpiresAtMs) {
+            return;
+        }
+
+        // 제출 전이라도 만료되면 ‘인증 완료’를 걷고 재발송을 안내한다.
+        resetEmailVerification("이메일 인증이 만료되었습니다. 다시 발송해 주세요.");
+    }, [clockMs, proofExpiresAtMs, verificationToken]);
 
     const codeDeadlineMs =
         sentAt === undefined
@@ -74,15 +101,6 @@ export function PasswordChangePage() {
         clearDisplayMember();
         setError(message);
         router.replace(`/login?next=${encodeURIComponent(PASSWORD_LOGIN_NEXT)}`);
-    }
-
-    function resetEmailVerification(message = CODE_HINT) {
-        setCode("");
-        setCodeHint(message);
-        setSentAt(undefined);
-        setCodeExpiresAtMs(undefined);
-        setProofExpiresAtMs(undefined);
-        setVerificationToken("");
     }
 
     function handleAuthFailure(
