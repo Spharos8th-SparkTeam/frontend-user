@@ -1,13 +1,24 @@
 "use client";
 
-import { createContext, Suspense, useContext, useMemo, useState, type ReactNode } from "react";
+import {
+    createContext,
+    Suspense,
+    useContext,
+    useEffect,
+    useMemo,
+    useState,
+    type ReactNode,
+} from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Footer } from "@/components/organisms/Footer";
 import { Header } from "@/components/organisms/Header";
 import { LoginRequiredDialog } from "@/components/organisms/LoginRequiredDialog";
 import type { HeaderAccountActions } from "@/components/organisms/HeaderMain";
 import { CategoryNav } from "@/components/organisms/CategoryNav";
-import { isMemberOnlyPath } from "@/features/auth/model/MemberPath";
+import {
+    isMemberOnlyPath,
+    shouldAutoRedirectMemberPath,
+} from "@/features/auth/model/MemberPath";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 import { useUnreadChatCount } from "@/features/chat/api/GetChatList";
 import { searchProductSuggestionList } from "@/features/product/api/GetHomeProductList";
@@ -33,8 +44,27 @@ function MemberAccessGate({ children }: { children: ReactNode }) {
     const router = useRouter();
     const { member } = useMemberSession();
     const memberOnly = isMemberOnlyPath(pathname);
+    const autoRedirect = shouldAutoRedirectMemberPath(pathname);
+    // 세션 복원 전에 비회원으로 단정하지 않는다.
+    const [sessionReady, setSessionReady] = useState(false);
+
+    useEffect(() => {
+        setSessionReady(true);
+    }, []);
+
+    useEffect(() => {
+        if (!sessionReady || !memberOnly || member || !autoRedirect) {
+            return;
+        }
+
+        router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    }, [sessionReady, memberOnly, member, autoRedirect, pathname, router]);
 
     if (memberOnly && !member) {
+        if (autoRedirect) {
+            return null;
+        }
+
         return (
             <LoginRequiredDialog
                 message="로그인이 필요한 서비스입니다."
