@@ -4,11 +4,18 @@ import { MediaSlot } from "@/components/atoms/MediaSlot";
 import { FormField } from "@/components/molecules/FormField";
 import { InlineLink } from "@/components/molecules/InlineLink";
 
+export type SellMediaUploadStatus = "uploading" | "uploaded" | "failed";
+
 export type SellMediaItem = {
     id: string;
     src: string;
     alt: string;
     video?: boolean;
+    mediaUuid?: string;
+    mediaUrl?: string;
+    objectKey?: string;
+    uploadStatus?: SellMediaUploadStatus;
+    uploadError?: string;
 };
 
 type MediaUploaderProps = {

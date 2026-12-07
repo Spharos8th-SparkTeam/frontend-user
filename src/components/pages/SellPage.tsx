@@ -4,13 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { SellMediaItem } from "@/components/organisms/MediaUploader";
 import { SellTemplate } from "@/components/templates/SellTemplate";
+import { useMemberSession } from "@/features/auth/model/MemberSession";
+import { uploadSellMediaFile } from "@/features/media/api/UploadSellMediaFile";
+import { createProduct, type ProductCreateStatus } from "@/features/product/api/CreateProductApi";
 import type { ProductDetail } from "@/features/product/api/GetProductDetail";
-import {
-    CATEGORY_LIST,
-    SALE_STATUS,
-    formatUsd,
-    getCategoryHref,
-} from "@/features/product/model/Product";
+import { resolveSellCountryCategoryUuid } from "@/features/product/model/SellCountryCategory";
+import { CATEGORY_LIST, SALE_STATUS, formatUsd } from "@/features/product/model/Product";
 
 const MEDIA_LIMIT = 10;
 const MAX_PRICE = 1_000_000;
@@ -18,6 +17,12 @@ const SHIPPING_INCLUDED = "included";
 const SHIPPING_SEPARATE = "separate";
 const COUNTRY_LIST = ["일본", "중국", "대만", "미국", "덴마크", "체코", "독일"] as const;
 const STATUS_LIST = [SALE_STATUS.ON_SALE, SALE_STATUS.RESERVED, SALE_STATUS.SOLD] as const;
+
+const SALE_STATUS_TO_API: Record<string, ProductCreateStatus> = {
+    [SALE_STATUS.ON_SALE]: "ON_SALE",
+    [SALE_STATUS.RESERVED]: "RESERVED",
+    [SALE_STATUS.SOLD]: "SOLD",
+};
 const KEYWORD_RULES = [
     { pattern: /포켓몬|pokemon|피카|리자몽|tcg|card|카드|psa|bgs/i, keyword: "TCG", price: "128" },
     { pattern: /레고|lego|brick/i, keyword: "레고", price: "97" },
@@ -43,12 +48,14 @@ type SellPageProps = {
 
 export function SellPage({ editing }: SellPageProps) {
     const router = useRouter();
+    const { member } = useMemberSession();
     const [media, setMedia] = useState<SellMediaItem[]>(() =>
         editing
             ? editing.images.map((src, index) => ({
                   id: `${editing.product.id}-image-${index}`,
                   src,
                   alt: editing.product.title,
+                  uploadStatus: "uploaded" as const,
               }))
             : [],
     );
@@ -63,6 +70,8 @@ export function SellPage({ editing }: SellPageProps) {
     const [shipping, setShipping] = useState(
         editing && editing.shippingFee > 0 ? SHIPPING_SEPARATE : SHIPPING_INCLUDED,
     );
+    const [notice, setNotice] = useState("");
+    const [submitting, setSubmitting] = useState(false);
     const [, setRegistered] = useState(false);
     const mediaRef = useRef(media);
 
@@ -85,27 +94,72 @@ export function SellPage({ editing }: SellPageProps) {
         setRegistered(false);
     }
 
-    function selectFile(file: File) {
+    async function selectFile(file: File) {
         if (!isAllowedFile(file)) {
+            setNotice("png, jpg, jpeg, mp4, mov 파일만 올릴 수 있어요.");
+            return;
+        }
+
+        if (!member) {
+            setNotice("미디어를 올리려면 로그인해 주세요.");
+            return;
+        }
+
+        if (mediaRef.current.length >= MEDIA_LIMIT) {
+            setNotice(`미디어는 최대 ${MEDIA_LIMIT}개까지예요.`);
             return;
         }
 
         markDraft();
-        setMedia((current) => {
-            if (current.length >= MEDIA_LIMIT) {
-                return current;
-            }
+        setNotice("");
 
-            return [
-                ...current,
-                {
-                    id: crypto.randomUUID(),
-                    src: URL.createObjectURL(file),
-                    alt: file.name,
-                    video: isVideoFile(file),
-                },
-            ];
-        });
+        const localId = crypto.randomUUID();
+        const previewUrl = URL.createObjectURL(file);
+
+        setMedia((current) => [
+            ...current,
+            {
+                id: localId,
+                src: previewUrl,
+                alt: file.name,
+                video: isVideoFile(file),
+                uploadStatus: "uploading",
+            },
+        ]);
+
+        const uploaded = await uploadSellMediaFile(file);
+
+        if (!uploaded.ok) {
+            setMedia((current) =>
+                current.map((item) =>
+                    item.id === localId
+                        ? {
+                              ...item,
+                              uploadStatus: "failed",
+                              uploadError: uploaded.message,
+                          }
+                        : item,
+                ),
+            );
+            setNotice(uploaded.message);
+            return;
+        }
+
+        setMedia((current) =>
+            current.map((item) =>
+                item.id === localId
+                    ? {
+                          ...item,
+                          // 미리보기는 로컬 URL을 유지하고, 등록용으로 TEMP 메타를 붙인다.
+                          mediaUuid: uploaded.temp.mediaUuid,
+                          mediaUrl: uploaded.temp.mediaUrl,
+                          objectKey: uploaded.objectKey,
+                          uploadStatus: "uploaded",
+                          uploadError: undefined,
+                      }
+                    : item,
+            ),
+        );
     }
 
     function moveMedia(fromIndex: number, toIndex: number) {
@@ -158,20 +212,105 @@ export function SellPage({ editing }: SellPageProps) {
         setPrice(matched?.price ?? "48");
     }
 
-    function registerListing() {
+    async function registerListing() {
         if (!/^\d+(\.\d{1,2})?$/.test(price) || Number(price) > MAX_PRICE || !category) {
+            setNotice("가격과 카테고리를 확인해 주세요.");
             return;
         }
 
-        setRegistered(true);
+        if (description.trim().length < 10) {
+            setNotice("상품 설명은 10자 이상 작성해 주세요.");
+            return;
+        }
 
         if (editing) {
             // TODO: 상품 수정 API가 열리면 PUT /api/v1/products/{productUuid} 호출로 교체
+            setRegistered(true);
             router.push(`/products/${editing.product.id}`);
             return;
         }
 
-        router.push(getCategoryHref(category));
+        if (!member) {
+            setNotice("상품을 등록하려면 로그인해 주세요.");
+            return;
+        }
+
+        if (media.length === 0) {
+            setNotice("사진은 최소 1개 올려 주세요.");
+            return;
+        }
+
+        if (media.every((item) => item.video)) {
+            setNotice("사진은 최소 1개 올려 주세요.");
+            return;
+        }
+
+        if (media.some((item) => item.uploadStatus === "uploading")) {
+            setNotice("미디어 업로드가 끝날 때까지 기다려 주세요.");
+            return;
+        }
+
+        if (media.some((item) => item.uploadStatus === "failed" || !item.mediaUuid)) {
+            setNotice("업로드에 실패한 미디어가 있어요. 다시 올려 주세요.");
+            return;
+        }
+
+        if (!country) {
+            setNotice("국가를 선택해 주세요.");
+            return;
+        }
+
+        const categoryUuid = resolveSellCountryCategoryUuid(category, country);
+
+        if (!categoryUuid) {
+            setNotice("카테고리·국가 조합을 확인해 주세요.");
+            return;
+        }
+
+        // BE: mediaUuids[0]이 대표(thumbnailed). 동영상만 앞에 있으면 사진을 맨 앞으로 올린다.
+        const orderedMedia = [...media];
+        const firstImageIndex = orderedMedia.findIndex((item) => !item.video && item.mediaUuid);
+
+        if (firstImageIndex < 0) {
+            setNotice("사진은 최소 1개 올려 주세요.");
+            return;
+        }
+
+        if (firstImageIndex > 0) {
+            const [imageItem] = orderedMedia.splice(firstImageIndex, 1);
+            orderedMedia.unshift(imageItem);
+        }
+
+        const mediaUuids = orderedMedia
+            .map((item) => item.mediaUuid?.trim() ?? "")
+            .filter((item) => item !== "");
+
+        if (mediaUuids.length === 0) {
+            setNotice("등록할 미디어가 없어요.");
+            return;
+        }
+
+        setSubmitting(true);
+        setNotice("");
+
+        const created = await createProduct({
+            title: name.trim(),
+            description: description.trim(),
+            price: Number(price),
+            categoryUuid,
+            status: SALE_STATUS_TO_API[status] ?? "ON_SALE",
+            mediaUuids,
+        });
+
+        setSubmitting(false);
+
+        if (!created.ok) {
+            setNotice(created.message);
+            return;
+        }
+
+        setRegistered(true);
+        router.push(`/products/${created.productUuid}`);
     }
 
     return (
@@ -260,8 +399,10 @@ export function SellPage({ editing }: SellPageProps) {
                     markDraft();
                     setShipping(value);
                 },
-                submitLabel: editing ? "수정 완료" : "매물 등록",
-                onSubmit: registerListing,
+                submitLabel: submitting ? "등록 중..." : editing ? "수정 완료" : "매물 등록",
+                onSubmit: () => {
+                    void registerListing();
+                },
             }}
             aside={{
                 previewTitle: "미리보기",
@@ -281,6 +422,7 @@ export function SellPage({ editing }: SellPageProps) {
                     "동영상은 대표 이미지가 될 수 없어요.",
                     "판매 금지 품목은 등록할 수 없어요.",
                     "가격은 USD로 적고, 배송비 포함 여부를 선택해주세요.",
+                    ...(notice !== "" ? [notice] : []),
                 ],
                 guideHref: "/legal/prohibited",
                 guideLabel: "판매 금지 품목 안내",
