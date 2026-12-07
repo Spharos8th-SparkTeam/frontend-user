@@ -3,7 +3,13 @@
 
 export const MEDIA_UPLOAD_URL_PATH = "/api/media/upload-url";
 
+export const MEDIA_TEMP_SAVE_PATH = "/api/media/temp";
+
+export const PRODUCT_MEDIA_TEMP_API_PATH = "/api/v1/products/media/temp";
+
 export const MEDIA_UPLOAD_URL_EXPIRES_IN_SECONDS = 300;
+
+export type ProductMediaFileType = "IMAGE" | "VIDEO";
 
 // 상품·채팅 미디어 허용 형식(프로토타입 기준).
 export const MEDIA_UPLOAD_CONTENT_TYPE_EXTENSION: Readonly<Record<string, string>> = {
@@ -43,6 +49,92 @@ export type MediaS3UploadInput = {
 };
 
 export type MediaS3UploadResult = { ok: true } | { ok: false; message: string; status?: number };
+
+export type ProductMediaTempSaveRequest = {
+    fileType: ProductMediaFileType;
+    // 상품 서비스 fileName = S3 object key
+    fileName: string;
+    fileSize: number;
+};
+
+export type ProductMediaTempSavePayload = {
+    mediaUuid: string;
+    mediaUrl: string;
+    fileType: ProductMediaFileType;
+    fileName: string;
+};
+
+export type ProductMediaTempSaveResult =
+    | { ok: true; data: ProductMediaTempSavePayload }
+    | { ok: false; message: string; status?: number };
+
+export function readProductMediaFileType(contentType: string): ProductMediaFileType | undefined {
+    const normalized = contentType.trim().toLowerCase();
+
+    if (normalized.startsWith("image/")) {
+        return "IMAGE";
+    }
+
+    if (normalized.startsWith("video/")) {
+        return "VIDEO";
+    }
+
+    return undefined;
+}
+
+export function validateProductMediaTempSaveRequest(
+    value: unknown,
+): { ok: true; data: ProductMediaTempSaveRequest } | { ok: false; message: string } {
+    if (typeof value !== "object" || value === null) {
+        return { ok: false, message: "임시 미디어 저장 요청 본문이 올바르지 않아요." };
+    }
+
+    const record = value as Record<string, unknown>;
+    const fileTypeRaw =
+        typeof record.fileType === "string" ? record.fileType.trim().toUpperCase() : "";
+    const fileName = typeof record.fileName === "string" ? record.fileName.trim() : "";
+    const fileSize = typeof record.fileSize === "number" ? record.fileSize : Number.NaN;
+
+    if (fileTypeRaw !== "IMAGE" && fileTypeRaw !== "VIDEO") {
+        return { ok: false, message: "fileType은 IMAGE 또는 VIDEO여야 해요." };
+    }
+
+    if (fileName === "" || fileName.length > 255) {
+        return { ok: false, message: "fileName(S3 object key)이 올바르지 않아요." };
+    }
+
+    const extension = fileName.includes(".")
+        ? fileName.slice(fileName.lastIndexOf(".") + 1).toLowerCase()
+        : "";
+
+    if (fileTypeRaw === "IMAGE" && !["png", "jpg", "jpeg"].includes(extension)) {
+        return { ok: false, message: "IMAGE는 png, jpg, jpeg 확장자만 가능해요." };
+    }
+
+    if (fileTypeRaw === "VIDEO" && !["mp4", "mov"].includes(extension)) {
+        return { ok: false, message: "VIDEO는 mp4, mov 확장자만 가능해요." };
+    }
+
+    if (!Number.isFinite(fileSize) || !Number.isInteger(fileSize) || fileSize <= 0) {
+        return { ok: false, message: "fileSize가 올바르지 않아요." };
+    }
+
+    if (fileSize > MEDIA_UPLOAD_MAX_BYTES) {
+        return {
+            ok: false,
+            message: `파일은 최대 ${Math.floor(MEDIA_UPLOAD_MAX_BYTES / (1024 * 1024))}MB까지 올릴 수 있어요.`,
+        };
+    }
+
+    return {
+        ok: true,
+        data: {
+            fileType: fileTypeRaw,
+            fileName,
+            fileSize,
+        },
+    };
+}
 
 export function isAllowedMediaContentType(contentType: string): boolean {
     return Object.prototype.hasOwnProperty.call(
