@@ -216,6 +216,7 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                                             sendPurchaseRequestMessage(room.id, {
                                                 productId: product.id,
                                                 productTitle: product.title,
+                                                productImageUrl: product.imageUrl,
                                                 productPrice: product.price,
                                             });
 

@@ -10,8 +10,10 @@ import {
     type ChatAttachment,
     type ChatMessage,
     type ChatPurchasePhase,
+    type ChatRole,
     type ChatRoom,
 } from "@/features/chat/model/Chat";
+import { PRODUCT_MOCK_LIST } from "@/features/product/mocks/ProductMock";
 
 const CHAT_ROOM_LIST = chatRoomsJson as ChatRoom[];
 const CHAT_MESSAGE_MAP = chatMessagesJson as Record<string, ChatMessage[]>;
@@ -19,6 +21,7 @@ const CHAT_MESSAGE_MAP = chatMessagesJson as Record<string, ChatMessage[]>;
 const LEFT_ROOM_KEY_PREFIX = "respark-chat-left";
 const MESSAGE_OVERRIDE_KEY_PREFIX = "respark-chat-messages";
 const CREATED_ROOM_KEY_PREFIX = "respark-chat-rooms";
+const TRADE_ROLE_KEY_PREFIX = "respark-chat-trade-role";
 const MEMBER_SESSION_KEY = "respark-member";
 const chatListeners = new Set<() => void>();
 
@@ -80,6 +83,49 @@ function messageOverrideKey() {
 
 function createdRoomKey() {
     return `${CREATED_ROOM_KEY_PREFIX}:${getChatMemberScope()}`;
+}
+
+function tradeRoleKey() {
+    return `${TRADE_ROLE_KEY_PREFIX}:${getChatMemberScope()}`;
+}
+
+// 프로토타입용 역할 시뮬레이션. 방 기본 myRole 대신 구매자/판매자로 바꿔 확인한다.
+export function getSimulatedChatTradeRole(): ChatRole | null {
+    if (typeof window === "undefined") {
+        return null;
+    }
+
+    const raw = window.localStorage.getItem(tradeRoleKey());
+
+    if (raw === CHAT_ROLE.BUYER || raw === CHAT_ROLE.SELLER) {
+        return raw;
+    }
+
+    return null;
+}
+
+export function setSimulatedChatTradeRole(role: ChatRole | null): void {
+    if (typeof window === "undefined") {
+        return;
+    }
+
+    if (!role) {
+        window.localStorage.removeItem(tradeRoleKey());
+    } else {
+        window.localStorage.setItem(tradeRoleKey(), role);
+    }
+
+    emitChatChange();
+}
+
+function applySimulatedTradeRole(room: ChatRoom): ChatRoom {
+    const simulated = getSimulatedChatTradeRole();
+
+    if (!simulated || room.myRole === simulated) {
+        return room;
+    }
+
+    return { ...room, myRole: simulated };
 }
 
 export type CreateProductChatRoomInput = {
@@ -208,6 +254,7 @@ export function getChatRoomList(activeRoomId?: string): ChatRoom[] {
             return getChatMessages(room.id).length > 0;
         })
         .map(withLatestMessage)
+        .map(applySimulatedTradeRole)
         .sort((leftRoom, rightRoom) => rightRoom.lastMessageAt.localeCompare(leftRoom.lastMessageAt));
 }
 
@@ -219,7 +266,7 @@ export function getChatRoomById(roomId: string): ChatRoom | null {
         return null;
     }
 
-    return withLatestMessage(room);
+    return applySimulatedTradeRole(withLatestMessage(room));
 }
 
 export function getUnreadChatCount(): number {
@@ -248,6 +295,7 @@ function getChatStoreSnapshot(): string {
         window.localStorage.getItem(leftRoomKey()) ?? "",
         window.localStorage.getItem(messageOverrideKey()) ?? "",
         window.localStorage.getItem(createdRoomKey()) ?? "",
+        window.localStorage.getItem(tradeRoleKey()) ?? "",
     ].join("\u0000");
 }
 
@@ -349,7 +397,10 @@ export function openOrCreateProductChatRoom(input: CreateProductChatRoomInput): 
 
 export function sendPurchaseRequestMessage(
     roomId: string,
-    input: Pick<CreateProductChatRoomInput, "productId" | "productTitle" | "productPrice">,
+    input: Pick<
+        CreateProductChatRoomInput,
+        "productId" | "productTitle" | "productImageUrl" | "productPrice"
+    >,
 ): ChatMessage {
     const priceLabel = new Intl.NumberFormat("en-US", {
         style: "currency",
@@ -366,6 +417,10 @@ export function sendPurchaseRequestMessage(
         systemCode: CHAT_SYSTEM_CODE.PURCHASE_REQUEST,
         purchaseId: `purchase-${input.productId}-${Date.now()}`,
         purchasePhase: CHAT_PURCHASE_PHASE.AWAITING_ACCEPT,
+        purchaseProductId: input.productId,
+        purchaseProductTitle: input.productTitle,
+        purchaseProductImageUrl: input.productImageUrl,
+        purchaseProductPrice: input.productPrice,
     };
 
     const overrides = readMessageOverrides();
@@ -471,6 +526,327 @@ export function updatePurchasePhase(
     const next = [...messages, ...extras];
     const overrides = readMessageOverrides();
     overrides[roomId] = next;
+    saveMessageOverrides(overrides);
+
+    return next;
+}
+
+export type ChatPurchaseCheckoutContext = {
+    roomId: string;
+    productId: string;
+    productTitle: string;
+    productImageUrl: string;
+    productPrice: number;
+};
+
+// purchase-${productId}-${Date.now()} 형식에서 상품 ID를 읽는다.
+// 뒤 숫자가 짧은 mock ID(purchase-lego-1)와 구분하려고 타임스탬프 길이를 본다.
+function parseProductIdFromPurchaseId(purchaseId: string): string | null {
+    const match = /^purchase-(.+)-(\d{10,})$/.exec(purchaseId.trim());
+
+    return match?.[1] ?? null;
+}
+
+function parsePurchaseRequestContent(
+    content: string,
+): { title: string; price: number } | null {
+    // Intl currency 출력($1,200.00)의 천 단위 구분자를 허용한다.
+    const match = /^(.+) · \$([0-9,]+(?:\.[0-9]+)?)\s+구매를 신청합니다/.exec(content.trim());
+
+    if (!match) {
+        return null;
+    }
+
+    const title = match[1]?.trim() ?? "";
+    const price = Number((match[2] ?? "").replace(/,/g, ""));
+
+    if (title === "" || Number.isNaN(price)) {
+        return null;
+    }
+
+    return { title, price };
+}
+
+function hasStoredPurchaseSnapshot(request: ChatMessage): boolean {
+    return (
+        Boolean(request.purchaseProductId?.trim()) &&
+        Boolean(request.purchaseProductTitle?.trim()) &&
+        typeof request.purchaseProductPrice === "number" &&
+        !Number.isNaN(request.purchaseProductPrice)
+    );
+}
+
+function resolvePurchaseProductSnapshot(
+    request: ChatMessage,
+    room: ChatRoom,
+): Omit<ChatPurchaseCheckoutContext, "roomId"> | null {
+    if (hasStoredPurchaseSnapshot(request)) {
+        return {
+            productId: request.purchaseProductId!.trim(),
+            productTitle: request.purchaseProductTitle!.trim(),
+            // 이미지 URL은 미디어 호스트에 따라 비어 있을 수 있어 필수로 보지 않는다.
+            productImageUrl: request.purchaseProductImageUrl?.trim() ?? "",
+            productPrice: request.purchaseProductPrice as number,
+        };
+    }
+
+    const purchaseId = request.purchaseId?.trim() ?? "";
+    const fromContent = parsePurchaseRequestContent(request.content);
+    let productId =
+        request.purchaseProductId?.trim() || parseProductIdFromPurchaseId(purchaseId) || "";
+
+    // 구매 ID로 상품을 못 찾으면, 신청 본문 제목이 방 상품과 같을 때만 방 정보로 보완한다.
+    if (
+        productId === "" &&
+        fromContent &&
+        fromContent.title === room.productTitle.trim()
+    ) {
+        productId = room.productId;
+    }
+
+    if (productId === "") {
+        return null;
+    }
+
+    const mock = PRODUCT_MOCK_LIST.find((product) => product.id === productId);
+    const fromRoom =
+        room.productId === productId
+            ? {
+                  title: room.productTitle,
+                  price: room.productPrice,
+                  imageUrl: room.productImageUrl,
+              }
+            : null;
+
+    // 가격·제목은 저장된 스냅샷 → 신청 본문 → 목업/방 대체 데이터 순으로 복원한다.
+    const productTitle =
+        request.purchaseProductTitle?.trim() ||
+        fromContent?.title ||
+        mock?.title ||
+        fromRoom?.title ||
+        "";
+    const productPrice =
+        typeof request.purchaseProductPrice === "number" &&
+        !Number.isNaN(request.purchaseProductPrice)
+            ? request.purchaseProductPrice
+            : (fromContent?.price ?? mock?.price ?? fromRoom?.price);
+    const productImageUrl =
+        request.purchaseProductImageUrl?.trim() ||
+        mock?.imageUrl ||
+        fromRoom?.imageUrl ||
+        "";
+
+    if (productTitle === "" || typeof productPrice !== "number" || Number.isNaN(productPrice)) {
+        return null;
+    }
+
+    return {
+        productId,
+        productTitle,
+        productImageUrl,
+        productPrice,
+    };
+}
+
+function persistPurchaseProductSnapshot(
+    roomId: string,
+    purchaseId: string,
+    snapshot: Omit<ChatPurchaseCheckoutContext, "roomId">,
+): void {
+    const messages = getChatMessages(roomId);
+    let changed = false;
+    const next = messages.map((message) => {
+        if (
+            message.purchaseId !== purchaseId ||
+            message.systemCode !== CHAT_SYSTEM_CODE.PURCHASE_REQUEST
+        ) {
+            return message;
+        }
+
+        if (hasStoredPurchaseSnapshot(message)) {
+            return message;
+        }
+
+        changed = true;
+
+        return {
+            ...message,
+            purchaseProductId: snapshot.productId,
+            purchaseProductTitle: snapshot.productTitle,
+            purchaseProductImageUrl: snapshot.productImageUrl,
+            purchaseProductPrice: snapshot.productPrice,
+        };
+    });
+
+    if (!changed) {
+        return;
+    }
+
+    const overrides = readMessageOverrides();
+    overrides[roomId] = next;
+    saveMessageOverrides(overrides);
+}
+
+function lookupChatPurchaseCheckoutContext(purchaseId: string): {
+    roomId: string;
+    request: ChatMessage;
+    snapshot: Omit<ChatPurchaseCheckoutContext, "roomId">;
+} | null {
+    const trimmedPurchaseId = purchaseId.trim();
+
+    if (!trimmedPurchaseId) {
+        return null;
+    }
+
+    const left = readLeftRoomIds();
+
+    for (const room of getAllChatRooms()) {
+        // getChatRoomById와 같이 퇴장한 방은 결제·체크아웃에 쓰지 않는다.
+        if (left.has(room.id) || room.myRole !== CHAT_ROLE.BUYER) {
+            continue;
+        }
+
+        const request = getChatMessages(room.id).find(
+            (message) =>
+                message.purchaseId === trimmedPurchaseId &&
+                message.systemCode === CHAT_SYSTEM_CODE.PURCHASE_REQUEST,
+        );
+
+        if (!request) {
+            continue;
+        }
+
+        const snapshot = resolvePurchaseProductSnapshot(request, room);
+
+        if (!snapshot) {
+            continue;
+        }
+
+        return {
+            roomId: room.id,
+            request,
+            snapshot,
+        };
+    }
+
+    return null;
+}
+
+// 구매자 방의 구매 신청에 묶인 상품 스냅샷을 결제 화면에 넘긴다.
+// 예전 localStorage 메시지에는 스냅샷이 없을 수 있어 구매 ID·본문·목업으로 보완한다.
+export function findChatPurchaseCheckoutContext(
+    purchaseId: string,
+): ChatPurchaseCheckoutContext | null {
+    const found = lookupChatPurchaseCheckoutContext(purchaseId);
+
+    if (!found) {
+        return null;
+    }
+
+    if (!hasStoredPurchaseSnapshot(found.request)) {
+        persistPurchaseProductSnapshot(found.roomId, purchaseId.trim(), found.snapshot);
+    }
+
+    return {
+        roomId: found.roomId,
+        ...found.snapshot,
+    };
+}
+
+export function canOpenChatPurchaseCheckout(purchaseId: string): boolean {
+    // 화면 렌더에서는 저장하지 않고 조회만 한다.
+    return lookupChatPurchaseCheckoutContext(purchaseId) !== null;
+}
+
+export function getChatPurchasePaymentPhase(
+    roomId: string,
+    purchaseId: string,
+): ChatPurchasePhase | null {
+    const trimmedRoomId = roomId.trim();
+    const trimmedPurchaseId = purchaseId.trim();
+
+    if (!trimmedRoomId || !trimmedPurchaseId) {
+        return null;
+    }
+
+    const room = getChatRoomById(trimmedRoomId);
+
+    if (!room || room.myRole !== CHAT_ROLE.BUYER) {
+        return null;
+    }
+
+    const paymentRequest = getChatMessages(trimmedRoomId).find(
+        (message) =>
+            message.purchaseId === trimmedPurchaseId &&
+            message.systemCode === CHAT_SYSTEM_CODE.PAYMENT_REQUEST,
+    );
+
+    return paymentRequest?.purchasePhase ?? null;
+}
+
+// 결제 완료 후: 구매자 방의 ACCEPTED 결제 요청만 PAID로 바꾸고 배송 준비 메시지를 남긴다.
+export function completePurchasePayment(
+    roomId: string,
+    purchaseId: string,
+): ChatMessage[] | null {
+    const trimmedRoomId = roomId.trim();
+    const trimmedPurchaseId = purchaseId.trim();
+
+    if (!trimmedRoomId || !trimmedPurchaseId) {
+        return null;
+    }
+
+    // 퇴장한 방에서는 결제 상태를 바꾸지 않는다.
+    const room = getChatRoomById(trimmedRoomId);
+
+    if (!room || room.myRole !== CHAT_ROLE.BUYER) {
+        return null;
+    }
+
+    const current = getChatMessages(trimmedRoomId);
+    const paymentRequest = current.find(
+        (message) =>
+            message.purchaseId === trimmedPurchaseId &&
+            message.systemCode === CHAT_SYSTEM_CODE.PAYMENT_REQUEST,
+    );
+
+    if (!paymentRequest) {
+        return null;
+    }
+
+    // 이미 완료된 구매는 메시지를 추가하지 않고 현재 목록을 그대로 반환한다.
+    if (paymentRequest.purchasePhase === CHAT_PURCHASE_PHASE.PAID) {
+        return current;
+    }
+
+    if (paymentRequest.purchasePhase !== CHAT_PURCHASE_PHASE.ACCEPTED) {
+        return null;
+    }
+
+    const messages = current.map((message) => {
+        if (message.purchaseId !== trimmedPurchaseId) {
+            return message;
+        }
+
+        return { ...message, purchasePhase: CHAT_PURCHASE_PHASE.PAID };
+    });
+
+    const next: ChatMessage[] = [
+        ...messages,
+        {
+            id: `msg-sys-paid-${Date.now()}`,
+            roomId: trimmedRoomId,
+            sender: "system",
+            content: "결제가 완료되었어요. 판매자는 배송을 준비해 주세요.",
+            createdAt: formatNow(),
+            systemCode: CHAT_SYSTEM_CODE.PAYMENT_COMPLETED,
+            purchaseId: trimmedPurchaseId,
+            purchasePhase: CHAT_PURCHASE_PHASE.PAID,
+        },
+    ];
+
+    const overrides = readMessageOverrides();
+    overrides[trimmedRoomId] = next;
     saveMessageOverrides(overrides);
 
     return next;
