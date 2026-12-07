@@ -1,4 +1,5 @@
 import { Suspense, type ReactNode } from "react";
+import { connection } from "next/server";
 import { MainTemplate } from "@/components/templates/MainTemplate";
 import { getTopProductCategories } from "@/features/product/api/GetProductApi";
 
@@ -21,6 +22,9 @@ export function ProductCategoryShell({ children }: ProductCategoryShellProps) {
 }
 
 async function ConnectedCategoryShell({ children }: ProductCategoryShellProps) {
+    // cacheComponents prerender에서 AbortSignal.timeout(Date.now) 충돌을 피한다.
+    await connection();
+
     let categories: Awaited<ReturnType<typeof getTopProductCategories>> = [];
     let categoryMessage: string | undefined;
 
