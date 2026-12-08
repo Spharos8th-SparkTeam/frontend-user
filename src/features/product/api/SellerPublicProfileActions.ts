@@ -3,7 +3,6 @@
 import { readAuthorizedMemberId } from "@/features/auth/api/AuthSessionCookie";
 import { MEMBER_PROFILE_MISMATCH_MESSAGE } from "@/features/mypage/api/MemberProfileResult";
 import {
-    readSellerPublicProfile,
     writeSellerPublicProfile,
     type SellerImageMode,
     type SellerPublicProfile,
@@ -13,17 +12,8 @@ export type PublishedSellerPublicProfile = SellerPublicProfile & {
     sellerId: string;
 };
 
-export async function fetchSellerPublicProfile(
-    sellerId: string,
-): Promise<SellerPublicProfile | undefined> {
-    const trimmed = sellerId.trim();
-
-    if (!trimmed) {
-        return undefined;
-    }
-
-    return readSellerPublicProfile(trimmed);
-}
+// 공개 프로필 조회는 GET /api/seller-public-profile 를 쓴다.
+// 읽기용 서버 액션은 호출 후 페이지 갱신으로 클라이언트 effect 루프를 만든다.
 
 // 쓰기 대상 판매자 ID는 인증된 회원만 쓰고, 화면이 기대한 회원과 같을 때만 저장한다.
 export async function publishSellerPublicProfile(input: {
