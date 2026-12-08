@@ -35,7 +35,7 @@ export default function Page({ params }: ProductRouteProps) {
 }
 
 async function ProductRoute({ params }: ProductRouteProps) {
-    // formatPostedLabel의 Date.now()가 prerender와 충돌하지 않게 한다.
+    // cacheComponents prerender에서 formatPostedLabel의 Date.now() 충돌을 피한다.
     await connection();
 
     const { id } = await params;

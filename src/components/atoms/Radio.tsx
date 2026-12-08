@@ -3,19 +3,23 @@ type RadioProps = {
     value: string;
     checked: boolean;
     label: string;
+    disabled?: boolean;
     onChange: (value: string) => void;
 };
 
-export function Radio({ name, value, checked, label, onChange }: RadioProps) {
+export function Radio({ name, value, checked, label, disabled = false, onChange }: RadioProps) {
     return (
-        <label className={`flex flex-1 cursor-pointer items-center gap-3 rounded-2xl border px-4 py-4 transition-colors ${
-            checked ? "border-[#8454E8] bg-[#FFFFFF]" : "border-[#D9D0C7] bg-white"
-        }`}>
+        <label
+            className={`flex flex-1 items-center gap-3 rounded-2xl border px-4 py-4 transition-colors ${
+                disabled ? "cursor-not-allowed opacity-70" : "cursor-pointer"
+            } ${checked ? "border-[#8454E8] bg-[#FFFFFF]" : "border-[#D9D0C7] bg-white"}`}
+        >
             <input
                 type="radio"
                 name={name}
                 value={value}
                 checked={checked}
+                disabled={disabled}
                 onChange={() => onChange(value)}
                 className="sr-only"
             />
