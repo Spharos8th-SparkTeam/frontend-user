@@ -115,7 +115,7 @@ export async function readChatWebSocketAccessToken(): Promise<ChatWebSocketAcces
         });
         const sub = payload.sub?.trim() ?? "";
 
-        if (sub === "" || sub !== session.member.memberId) {
+        if (sub === "" || sub !== session.memberId) {
             return { ok: false, reason: "invalid" };
         }
 
