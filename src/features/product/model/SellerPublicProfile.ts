@@ -1,10 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
-import {
-    fetchSellerPublicProfile,
-    publishSellerPublicProfile,
-} from "@/features/product/api/SellerPublicProfileActions";
+import { publishSellerPublicProfile } from "@/features/product/api/SellerPublicProfileActions";
 import type {
     SellerImageMode,
     SellerPublicProfile,
@@ -13,9 +10,13 @@ import { resolveSellerId } from "@/features/product/model/Seller";
 
 type ProfileCache = Record<string, SellerPublicProfile | undefined>;
 
+const SELLER_PUBLIC_PROFILE_API_PATH = "/api/seller-public-profile";
+
 const listeners = new Set<() => void>();
 const EMPTY_PROFILE_CACHE: ProfileCache = {};
 let cache: ProfileCache = EMPTY_PROFILE_CACHE;
+const loadedSellerIds = new Set<string>();
+const inflightBySellerId = new Map<string, Promise<SellerPublicProfile | undefined>>();
 
 function emitProfileChange() {
     listeners.forEach((listener) => listener());
@@ -37,6 +38,27 @@ function getServerProfileSnapshot(): ProfileCache {
     return EMPTY_PROFILE_CACHE;
 }
 
+function readCacheKeys(sellerId: string): string[] {
+    const trimmed = sellerId.trim();
+    const resolved = resolveSellerId(trimmed);
+
+    return trimmed === resolved ? [trimmed] : [trimmed, resolved];
+}
+
+function hasLoadedSellerProfile(sellerId: string): boolean {
+    return readCacheKeys(sellerId).some((key) => loadedSellerIds.has(key));
+}
+
+function readCachedSellerProfile(sellerId: string): SellerPublicProfile | undefined {
+    for (const key of readCacheKeys(sellerId)) {
+        if (Object.prototype.hasOwnProperty.call(cache, key)) {
+            return cache[key];
+        }
+    }
+
+    return undefined;
+}
+
 function setCachedProfile(sellerId: string, profile: SellerPublicProfile | undefined) {
     const key = resolveSellerId(sellerId);
 
@@ -45,7 +67,60 @@ function setCachedProfile(sellerId: string, profile: SellerPublicProfile | undef
         [key]: profile,
         [sellerId]: profile,
     };
+    loadedSellerIds.add(key);
+    loadedSellerIds.add(sellerId);
     emitProfileChange();
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null;
+}
+
+function readProfilePayload(body: unknown): SellerPublicProfile | undefined {
+    if (!isRecord(body)) {
+        return undefined;
+    }
+
+    const name =
+        typeof body.name === "string" && body.name.trim() !== "" ? body.name.trim() : undefined;
+    const imageUrl =
+        typeof body.imageUrl === "string" && body.imageUrl.trim() !== ""
+            ? body.imageUrl.trim()
+            : undefined;
+
+    if (!name && !imageUrl) {
+        return undefined;
+    }
+
+    return { name, imageUrl };
+}
+
+async function requestSellerPublicProfile(
+    sellerId: string,
+): Promise<SellerPublicProfile | undefined> {
+    const response = await fetch(
+        `${SELLER_PUBLIC_PROFILE_API_PATH}?sellerId=${encodeURIComponent(sellerId)}`,
+        {
+            method: "GET",
+            credentials: "same-origin",
+            headers: { Accept: "application/json" },
+            cache: "no-store",
+        },
+    );
+
+    if (!response.ok) {
+        throw new Error(`상점 프로필을 불러오지 못했어요. (${response.status})`);
+    }
+
+    let body: unknown;
+
+    try {
+        body = await response.json();
+    } catch {
+        body = undefined;
+    }
+
+    return readProfilePayload(body);
 }
 
 export async function loadSellerPublicProfile(
@@ -57,9 +132,35 @@ export async function loadSellerPublicProfile(
         return undefined;
     }
 
-    const profile = await fetchSellerPublicProfile(trimmed);
-    setCachedProfile(trimmed, profile);
-    return profile;
+    if (hasLoadedSellerProfile(trimmed)) {
+        return readCachedSellerProfile(trimmed);
+    }
+
+    const cacheKeys = readCacheKeys(trimmed);
+    const existingInflight = cacheKeys
+        .map((key) => inflightBySellerId.get(key))
+        .find((value) => value !== undefined);
+
+    if (existingInflight) {
+        return existingInflight;
+    }
+
+    const request = requestSellerPublicProfile(trimmed)
+        .then((profile) => {
+            setCachedProfile(trimmed, profile);
+            return profile;
+        })
+        .finally(() => {
+            for (const key of cacheKeys) {
+                inflightBySellerId.delete(key);
+            }
+        });
+
+    for (const key of cacheKeys) {
+        inflightBySellerId.set(key, request);
+    }
+
+    return request;
 }
 
 export async function saveSellerPublicProfile(input: {
@@ -85,11 +186,14 @@ export function useSellerPublicProfile(sellerId: string | undefined): SellerPubl
     const key = sellerId?.trim() ? resolveSellerId(sellerId.trim()) : "";
 
     useEffect(() => {
-        if (!key) {
+        if (!key || hasLoadedSellerProfile(key)) {
             return;
         }
 
-        void loadSellerPublicProfile(key);
+        void loadSellerPublicProfile(key).catch(() => {
+            // 실패해도 같은 키를 로드 완료로 두어 재요청 루프를 막는다.
+            setCachedProfile(key, undefined);
+        });
     }, [key]);
 
     if (!key) {

@@ -41,6 +41,12 @@ function isAllowedFile(file: File): boolean {
     return isVideoFile(file) || file.type.startsWith("image/") || /\.(png|jpe?g)$/i.test(file.name);
 }
 
+function revokePreviewUrl(src: string) {
+    if (src.startsWith("blob:")) {
+        URL.revokeObjectURL(src);
+    }
+}
+
 type SellPageProps = {
     // 값이 있으면 수정 모드로 열고, 등록해 둔 내용을 폼에 그대로 채운다.
     editing?: ProductDetail;
@@ -67,13 +73,13 @@ export function SellPage({ editing }: SellPageProps) {
     );
     const [price, setPrice] = useState(editing ? String(editing.product.price) : "");
     const [description, setDescription] = useState(editing?.product.description ?? "");
-    const [shipping, setShipping] = useState(
-        editing && editing.shippingFee > 0 ? SHIPPING_SEPARATE : SHIPPING_INCLUDED,
-    );
+    // 상품 생성 API는 deliveryFeeIncluded=false(배송비 별도)로 고정 저장한다.
+    const [shipping, setShipping] = useState(SHIPPING_SEPARATE);
     const [notice, setNotice] = useState("");
     const [submitting, setSubmitting] = useState(false);
     const [, setRegistered] = useState(false);
     const mediaRef = useRef(media);
+    const submittingRef = useRef(false);
 
     useEffect(() => {
         mediaRef.current = media;
@@ -81,7 +87,7 @@ export function SellPage({ editing }: SellPageProps) {
 
     useEffect(
         () => () => {
-            mediaRef.current.forEach((item) => URL.revokeObjectURL(item.src));
+            mediaRef.current.forEach((item) => revokePreviewUrl(item.src));
         },
         [],
     );
@@ -92,6 +98,85 @@ export function SellPage({ editing }: SellPageProps) {
 
     function markDraft() {
         setRegistered(false);
+    }
+
+    async function uploadMediaIntoSlot(params: {
+        itemId: string;
+        file: File;
+        replaceExisting: boolean;
+    }) {
+        const previewUrl = URL.createObjectURL(params.file);
+
+        setMedia((current) => {
+            if (params.replaceExisting) {
+                return current.map((item) => {
+                    if (item.id !== params.itemId) {
+                        return item;
+                    }
+
+                    revokePreviewUrl(item.src);
+
+                    return {
+                        id: params.itemId,
+                        src: previewUrl,
+                        alt: params.file.name,
+                        video: isVideoFile(params.file),
+                        uploadStatus: "uploading",
+                        uploadError: undefined,
+                        mediaUuid: undefined,
+                        mediaUrl: undefined,
+                        objectKey: undefined,
+                    };
+                });
+            }
+
+            return [
+                ...current,
+                {
+                    id: params.itemId,
+                    src: previewUrl,
+                    alt: params.file.name,
+                    video: isVideoFile(params.file),
+                    uploadStatus: "uploading" as const,
+                },
+            ];
+        });
+
+        const uploaded = await uploadSellMediaFile(params.file);
+
+        if (!uploaded.ok) {
+            setMedia((current) =>
+                current.map((item) =>
+                    item.id === params.itemId
+                        ? {
+                              ...item,
+                              uploadStatus: "failed",
+                              uploadError: uploaded.message,
+                              mediaUuid: undefined,
+                              mediaUrl: undefined,
+                              objectKey: undefined,
+                          }
+                        : item,
+                ),
+            );
+            setNotice(uploaded.message);
+            return;
+        }
+
+        setMedia((current) =>
+            current.map((item) =>
+                item.id === params.itemId
+                    ? {
+                          ...item,
+                          mediaUuid: uploaded.temp.mediaUuid,
+                          mediaUrl: uploaded.temp.mediaUrl,
+                          objectKey: uploaded.objectKey,
+                          uploadStatus: "uploaded",
+                          uploadError: undefined,
+                      }
+                    : item,
+            ),
+        );
     }
 
     async function selectFile(file: File) {
@@ -119,53 +204,57 @@ export function SellPage({ editing }: SellPageProps) {
         markDraft();
         setNotice("");
 
-        const localId = crypto.randomUUID();
-        const previewUrl = URL.createObjectURL(file);
+        await uploadMediaIntoSlot({
+            itemId: crypto.randomUUID(),
+            file,
+            replaceExisting: false,
+        });
+    }
 
-        setMedia((current) => [
-            ...current,
-            {
-                id: localId,
-                src: previewUrl,
-                alt: file.name,
-                video: isVideoFile(file),
-                uploadStatus: "uploading",
-            },
-        ]);
-
-        const uploaded = await uploadSellMediaFile(file);
-
-        if (!uploaded.ok) {
-            setMedia((current) =>
-                current.map((item) =>
-                    item.id === localId
-                        ? {
-                              ...item,
-                              uploadStatus: "failed",
-                              uploadError: uploaded.message,
-                          }
-                        : item,
-                ),
-            );
-            setNotice(uploaded.message);
+    async function retryFailedMedia(itemId: string, file: File) {
+        if (editing) {
+            setNotice("상품 수정에서는 아직 미디어를 추가할 수 없어요.");
             return;
         }
 
-        setMedia((current) =>
-            current.map((item) =>
-                item.id === localId
-                    ? {
-                          ...item,
-                          // 미리보기는 로컬 URL을 유지하고, 등록용으로 TEMP 메타를 붙인다.
-                          mediaUuid: uploaded.temp.mediaUuid,
-                          mediaUrl: uploaded.temp.mediaUrl,
-                          objectKey: uploaded.objectKey,
-                          uploadStatus: "uploaded",
-                          uploadError: undefined,
-                      }
-                    : item,
-            ),
-        );
+        if (!isAllowedFile(file)) {
+            setNotice("png, jpg, jpeg, mp4, mov 파일만 올릴 수 있어요.");
+            return;
+        }
+
+        if (!member) {
+            setNotice("미디어를 올리려면 로그인해 주세요.");
+            return;
+        }
+
+        const target = mediaRef.current.find((item) => item.id === itemId);
+
+        if (!target || target.uploadStatus !== "failed") {
+            return;
+        }
+
+        markDraft();
+        setNotice("");
+
+        await uploadMediaIntoSlot({
+            itemId,
+            file,
+            replaceExisting: true,
+        });
+    }
+
+    function removeMedia(itemId: string) {
+        markDraft();
+        setMedia((current) => {
+            const target = current.find((item) => item.id === itemId);
+
+            if (target) {
+                revokePreviewUrl(target.src);
+            }
+
+            return current.filter((item) => item.id !== itemId);
+        });
+        setNotice("");
     }
 
     function moveMedia(fromIndex: number, toIndex: number) {
@@ -177,7 +266,7 @@ export function SellPage({ editing }: SellPageProps) {
         setMedia((current) => {
             const moving = current[fromIndex];
 
-            if (!moving || moving.video) {
+            if (!moving || moving.video || moving.uploadStatus === "failed") {
                 return current;
             }
 
@@ -219,6 +308,10 @@ export function SellPage({ editing }: SellPageProps) {
     }
 
     async function registerListing() {
+        if (submittingRef.current) {
+            return;
+        }
+
         if (!/^\d+(\.\d{1,2})?$/.test(price) || Number(price) > MAX_PRICE || !category) {
             setNotice("가격과 카테고리를 확인해 주세요.");
             return;
@@ -257,7 +350,7 @@ export function SellPage({ editing }: SellPageProps) {
         }
 
         if (media.some((item) => item.uploadStatus === "failed" || !item.mediaUuid)) {
-            setNotice("업로드에 실패한 미디어가 있어요. 다시 올려 주세요.");
+            setNotice("업로드에 실패한 미디어가 있어요. 다시 올리거나 삭제해 주세요.");
             return;
         }
 
@@ -296,27 +389,37 @@ export function SellPage({ editing }: SellPageProps) {
             return;
         }
 
+        submittingRef.current = true;
         setSubmitting(true);
         setNotice("");
 
-        const created = await createProduct({
-            title: name.trim(),
-            description: description.trim(),
-            price: Number(price),
-            categoryUuid,
-            status: SALE_STATUS_TO_API[status] ?? "ON_SALE",
-            mediaUuids,
-        });
+        try {
+            const created = await createProduct({
+                title: name.trim(),
+                description: description.trim(),
+                price: Number(price),
+                categoryUuid,
+                status: SALE_STATUS_TO_API[status] ?? "ON_SALE",
+                mediaUuids,
+            });
 
-        setSubmitting(false);
+            if (!created.ok) {
+                setNotice(created.message);
+                return;
+            }
 
-        if (!created.ok) {
-            setNotice(created.message);
-            return;
+            setRegistered(true);
+            router.push(`/products/${created.productUuid}`);
+        } catch (error) {
+            setNotice(
+                error instanceof Error && error.message.trim() !== ""
+                    ? error.message.trim()
+                    : "상품 등록에 실패했어요. 잠시 후 다시 시도해 주세요.",
+            );
+        } finally {
+            submittingRef.current = false;
+            setSubmitting(false);
         }
-
-        setRegistered(true);
-        router.push(`/products/${created.productUuid}`);
     }
 
     return (
@@ -331,7 +434,7 @@ export function SellPage({ editing }: SellPageProps) {
                 mediaLabel: "사진 / 동영상",
                 mediaHint: editing
                     ? "수정 화면에서는 미디어 추가가 비활성화되어 있어요. 수정 API 연동 후 열립니다."
-                    : "사진첩에서만 선택 · 최소 1개, 최대 10개 · 사진(png, jpg, jpeg), 동영상(mp4, mov)",
+                    : "사진첩에서만 선택 · 최소 1개, 최대 10개 · 사진(png, jpg, jpeg), 동영상(mp4, mov) · 실패 항목은 다시 선택하거나 삭제",
                 mediaNote: editing
                     ? "등록된 미디어는 수정 API가 준비되면 바꿀 수 있어요."
                     : "사진을 드래그 해서 대표 이미지로 변경해보세요.",
@@ -343,6 +446,8 @@ export function SellPage({ editing }: SellPageProps) {
                 mediaLimit: MEDIA_LIMIT,
                 mediaAddDisabled: Boolean(editing),
                 onSelectFile: selectFile,
+                onRetryFile: retryFailedMedia,
+                onRemoveMedia: removeMedia,
                 onMoveMedia: moveMedia,
                 aiTitle: "가격이 고민되시나요?",
                 aiDescription: "대표 이미지를 분석해 추천 판매가를 알려드립니다.",
@@ -402,12 +507,16 @@ export function SellPage({ editing }: SellPageProps) {
                     { value: SHIPPING_SEPARATE, label: "배송비 별도" },
                 ],
                 shippingHint:
-                    "현재 상품 생성 API는 배송비 포함 여부를 받지 않아, 서버에는 배송비 포함(false 고정)으로 저장돼요. 선택값은 화면 미리보기용입니다.",
+                    "현재 서버는 deliveryFeeIncluded=false(배송비 별도)로 저장해요. API가 선택값을 받기 전까지 변경할 수 없어요.",
+                shippingDisabled: true,
                 onShippingChange: (value) => {
-                    markDraft();
-                    setShipping(value);
+                    if (value === SHIPPING_INCLUDED || value === SHIPPING_SEPARATE) {
+                        markDraft();
+                        setShipping(value);
+                    }
                 },
                 submitLabel: submitting ? "등록 중..." : editing ? "수정 완료" : "매물 등록",
+                submitDisabled: submitting,
                 onSubmit: () => {
                     void registerListing();
                 },
@@ -429,7 +538,7 @@ export function SellPage({ editing }: SellPageProps) {
                     "첫 사진이 대표 이미지가 돼요.",
                     "동영상은 대표 이미지가 될 수 없어요.",
                     "판매 금지 품목은 등록할 수 없어요.",
-                    "가격은 USD로 적어 주세요. 배송비 포함 여부는 API 지원 전까지 서버에 반영되지 않아요.",
+                    "가격은 USD로 적어 주세요. 배송비는 현재 서버 정책상 별도로 저장돼요.",
                     ...(editing
                         ? ["수정 화면에서는 미디어를 추가·교체할 수 없어요."]
                         : []),

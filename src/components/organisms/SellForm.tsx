@@ -22,6 +22,8 @@ export type SellFormProps = {
     mediaLimit?: number;
     mediaAddDisabled?: boolean;
     onSelectFile: (file: File) => void;
+    onRetryFile?: (itemId: string, file: File) => void;
+    onRemoveMedia?: (itemId: string) => void;
     onMoveMedia: (fromIndex: number, toIndex: number) => void;
     aiTitle: string;
     aiDescription: string;
@@ -58,8 +60,10 @@ export type SellFormProps = {
     shipping: string;
     shippingOptions: RadioOption[];
     shippingHint: string;
+    shippingDisabled?: boolean;
     onShippingChange: (value: string) => void;
     submitLabel: string;
+    submitDisabled?: boolean;
     onSubmit: () => void;
 };
 
@@ -76,6 +80,8 @@ export function SellForm({
     mediaLimit,
     mediaAddDisabled,
     onSelectFile,
+    onRetryFile,
+    onRemoveMedia,
     onMoveMedia,
     aiTitle,
     aiDescription,
@@ -112,8 +118,10 @@ export function SellForm({
     shipping,
     shippingOptions,
     shippingHint,
+    shippingDisabled = false,
     onShippingChange,
     submitLabel,
+    submitDisabled = false,
     onSubmit,
 }: SellFormProps) {
     const nameId = `${idPrefix}-name`;
@@ -128,6 +136,11 @@ export function SellForm({
             className="clay-panel space-y-8 rounded-clay p-5 sm:p-6"
             onSubmit={(event) => {
                 event.preventDefault();
+
+                if (submitDisabled) {
+                    return;
+                }
+
                 onSubmit();
             }}
         >
@@ -144,6 +157,8 @@ export function SellForm({
                 mediaLimit={mediaLimit}
                 mediaAddDisabled={mediaAddDisabled}
                 onSelectFile={onSelectFile}
+                onRetryFile={onRetryFile}
+                onRemoveMedia={onRemoveMedia}
                 onMoveMedia={onMoveMedia}
             />
             <AiAssist
@@ -222,11 +237,12 @@ export function SellForm({
                     name={`${idPrefix}-shipping`}
                     value={shipping}
                     options={shippingOptions}
+                    disabled={shippingDisabled}
                     onChange={onShippingChange}
                 />
             </FormField>
             <div className="flex justify-end">
-                <Button type="submit" variant="accent">
+                <Button type="submit" variant="accent" disabled={submitDisabled}>
                     {submitLabel}
                     <Icon name="arrow" className="h-4 w-4" />
                 </Button>
