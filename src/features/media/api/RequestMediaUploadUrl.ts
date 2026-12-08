@@ -30,6 +30,7 @@ function readUploadUrlPayload(body: unknown): MediaUploadUrlPayload | undefined 
     const uploadUrl = typeof body.uploadUrl === "string" ? body.uploadUrl.trim() : "";
     const objectKey = typeof body.objectKey === "string" ? body.objectKey.trim() : "";
     const contentType = typeof body.contentType === "string" ? body.contentType.trim() : "";
+    const uploadGrant = typeof body.uploadGrant === "string" ? body.uploadGrant.trim() : "";
     const expiresIn = typeof body.expiresIn === "number" ? body.expiresIn : Number.NaN;
     const uploadHeaders = isRecord(body.uploadHeaders) ? body.uploadHeaders : undefined;
     const headerContentType =
@@ -41,6 +42,7 @@ function readUploadUrlPayload(body: unknown): MediaUploadUrlPayload | undefined 
         uploadUrl === "" ||
         objectKey === "" ||
         contentType === "" ||
+        uploadGrant === "" ||
         !Number.isFinite(expiresIn) ||
         expiresIn <= 0 ||
         headerContentType === ""
@@ -53,6 +55,7 @@ function readUploadUrlPayload(body: unknown): MediaUploadUrlPayload | undefined 
         objectKey,
         contentType,
         expiresIn,
+        uploadGrant,
         uploadHeaders: {
             "Content-Type": headerContentType,
         },

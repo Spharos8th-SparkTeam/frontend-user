@@ -100,7 +100,11 @@ export async function saveProductMediaTemp(params: {
                 "X-Member-UUID": params.memberId,
                 "X-Internal-Token": internalToken,
             },
-            body: JSON.stringify(validated.data),
+            body: JSON.stringify({
+                fileType: validated.data.fileType,
+                fileName: validated.data.fileName,
+                fileSize: validated.data.fileSize,
+            }),
             cache: "no-store",
             signal: AbortSignal.timeout(PRODUCT_API_TIMEOUT_MS),
         });
@@ -120,15 +124,17 @@ export async function saveProductMediaTemp(params: {
     }
 
     if (!response.ok) {
+        const fallback =
+            response.status === 401 || response.status === 403
+                ? "미디어 저장 권한이 없어요. 로그인·내부 토큰을 확인해 주세요."
+                : response.status === 404
+                  ? "상품 서비스에 TEMP 미디어 API가 없어요. TEMP 저장·mediaUuids 상품 생성을 지원하는 backend-product를 먼저 배포해 주세요."
+                  : `임시 미디어 저장에 실패했어요. (${response.status})`;
+
         return {
             ok: false,
             status: response.status,
-            message: readErrorMessage(
-                body,
-                response.status === 401 || response.status === 403
-                    ? "미디어 저장 권한이 없어요. 로그인·내부 토큰을 확인해 주세요."
-                    : `임시 미디어 저장에 실패했어요. (${response.status})`,
-            ),
+            message: readErrorMessage(body, fallback),
         };
     }
 

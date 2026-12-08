@@ -29,6 +29,8 @@ type MediaUploaderProps = {
     prohibitedLabel: string;
     media: SellMediaItem[];
     mediaLimit?: number;
+    // 수정 API 연동 전에는 파일 추가를 막는다.
+    mediaAddDisabled?: boolean;
     onSelectFile: (file: File) => void;
     onMoveMedia: (fromIndex: number, toIndex: number) => void;
 };
@@ -44,11 +46,12 @@ export function MediaUploader({
     prohibitedLabel,
     media,
     mediaLimit = 10,
+    mediaAddDisabled = false,
     onSelectFile,
     onMoveMedia,
 }: MediaUploaderProps) {
     const [overIndex, setOverIndex] = useState<number | null>(null);
-    const canAdd = media.length < mediaLimit;
+    const canAdd = !mediaAddDisabled && media.length < mediaLimit;
     const representativeIndex = media.findIndex((item) => !item.video);
 
     return (

@@ -50,6 +50,7 @@ export async function uploadSellMediaFile(file: File): Promise<UploadSellMediaFi
         fileType,
         fileName: urlResult.data.objectKey,
         fileSize: file.size,
+        uploadGrant: urlResult.data.uploadGrant,
     });
 
     if (!tempResult.ok) {

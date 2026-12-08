@@ -20,6 +20,7 @@ export type SellFormProps = {
     prohibitedLabel: string;
     media: SellMediaItem[];
     mediaLimit?: number;
+    mediaAddDisabled?: boolean;
     onSelectFile: (file: File) => void;
     onMoveMedia: (fromIndex: number, toIndex: number) => void;
     aiTitle: string;
@@ -73,6 +74,7 @@ export function SellForm({
     prohibitedLabel,
     media,
     mediaLimit,
+    mediaAddDisabled,
     onSelectFile,
     onMoveMedia,
     aiTitle,
@@ -140,6 +142,7 @@ export function SellForm({
                 prohibitedLabel={prohibitedLabel}
                 media={media}
                 mediaLimit={mediaLimit}
+                mediaAddDisabled={mediaAddDisabled}
                 onSelectFile={onSelectFile}
                 onMoveMedia={onMoveMedia}
             />

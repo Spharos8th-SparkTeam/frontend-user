@@ -95,6 +95,12 @@ export function SellPage({ editing }: SellPageProps) {
     }
 
     async function selectFile(file: File) {
+        if (editing) {
+            // 수정 API·미디어 교체가 열리기 전에는 S3/TEMP에 고아 파일을 만들지 않는다.
+            setNotice("상품 수정에서는 아직 미디어를 추가할 수 없어요.");
+            return;
+        }
+
         if (!isAllowedFile(file)) {
             setNotice("png, jpg, jpeg, mp4, mov 파일만 올릴 수 있어요.");
             return;
@@ -323,15 +329,19 @@ export function SellPage({ editing }: SellPageProps) {
             }}
             form={{
                 mediaLabel: "사진 / 동영상",
-                mediaHint:
-                    "사진첩에서만 선택 · 최소 1개, 최대 10개 · 사진(png, jpg, jpeg), 동영상(mp4, mov)",
-                mediaNote: "사진을 드래그 해서 대표 이미지로 변경해보세요.",
+                mediaHint: editing
+                    ? "수정 화면에서는 미디어 추가가 비활성화되어 있어요. 수정 API 연동 후 열립니다."
+                    : "사진첩에서만 선택 · 최소 1개, 최대 10개 · 사진(png, jpg, jpeg), 동영상(mp4, mov)",
+                mediaNote: editing
+                    ? "등록된 미디어는 수정 API가 준비되면 바꿀 수 있어요."
+                    : "사진을 드래그 해서 대표 이미지로 변경해보세요.",
                 mediaActionLabel: "사진첩에서 선택",
                 representativeBadge: "대표",
                 prohibitedHref: "/legal/prohibited",
                 prohibitedLabel: "판매 금지 품목",
                 media,
                 mediaLimit: MEDIA_LIMIT,
+                mediaAddDisabled: Boolean(editing),
                 onSelectFile: selectFile,
                 onMoveMedia: moveMedia,
                 aiTitle: "가격이 고민되시나요?",
@@ -392,9 +402,7 @@ export function SellPage({ editing }: SellPageProps) {
                     { value: SHIPPING_SEPARATE, label: "배송비 별도" },
                 ],
                 shippingHint:
-                    shipping === SHIPPING_INCLUDED
-                        ? "배송비가 상품 가격에 포함돼요."
-                        : "배송비는 상품 가격과 따로 받아요.",
+                    "현재 상품 생성 API는 배송비 포함 여부를 받지 않아, 서버에는 배송비 포함(false 고정)으로 저장돼요. 선택값은 화면 미리보기용입니다.",
                 onShippingChange: (value) => {
                     markDraft();
                     setShipping(value);
@@ -421,7 +429,10 @@ export function SellPage({ editing }: SellPageProps) {
                     "첫 사진이 대표 이미지가 돼요.",
                     "동영상은 대표 이미지가 될 수 없어요.",
                     "판매 금지 품목은 등록할 수 없어요.",
-                    "가격은 USD로 적고, 배송비 포함 여부를 선택해주세요.",
+                    "가격은 USD로 적어 주세요. 배송비 포함 여부는 API 지원 전까지 서버에 반영되지 않아요.",
+                    ...(editing
+                        ? ["수정 화면에서는 미디어를 추가·교체할 수 없어요."]
+                        : []),
                     ...(notice !== "" ? [notice] : []),
                 ],
                 guideHref: "/legal/prohibited",
