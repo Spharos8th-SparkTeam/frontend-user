@@ -64,6 +64,7 @@ export type SellFormProps = {
     onShippingChange: (value: string) => void;
     submitLabel: string;
     submitDisabled?: boolean;
+    submitError?: string;
     onSubmit: () => void;
 };
 
@@ -122,6 +123,7 @@ export function SellForm({
     onShippingChange,
     submitLabel,
     submitDisabled = false,
+    submitError = "",
     onSubmit,
 }: SellFormProps) {
     const nameId = `${idPrefix}-name`;
@@ -241,7 +243,10 @@ export function SellForm({
                     onChange={onShippingChange}
                 />
             </FormField>
-            <div className="flex justify-end">
+            <div className="flex flex-col items-end gap-2">
+                {submitError.trim() !== "" ? (
+                    <p className="w-full text-right text-sm text-[#D14343]">{submitError}</p>
+                ) : null}
                 <Button type="submit" variant="accent" disabled={submitDisabled}>
                     {submitLabel}
                     <Icon name="arrow" className="h-4 w-4" />

@@ -27,6 +27,13 @@ const REVIEW_LIST = reviewJson as ProductReview[];
 
 const sellerById = new Map(SELLER_LIST.map((seller) => [seller.id, seller]));
 
+export type ProductDetailMedia = {
+    src: string;
+    fileName: string;
+    fileSize: number;
+    fileType: "IMAGE" | "VIDEO";
+};
+
 export type ProductDetail = {
     product: Product;
     seller: Seller;
@@ -37,6 +44,8 @@ export type ProductDetail = {
     postedLabel: string;
     viewCount: number;
     images: string[];
+    // 수정 화면에서 기존 S3 키를 TEMP로 재등록할 때 쓴다.
+    medias: ProductDetailMedia[];
 };
 
 export type SellerShopList = {
@@ -122,35 +131,100 @@ function isImageMediaFileName(fileName: string): boolean {
     return /\.(jpe?g|png|gif|webp|avif)$/i.test(fileName.trim());
 }
 
-function readMediaImages(value: unknown): string[] {
+function isImageMediaItem(item: Record<string, unknown>): boolean {
+    const fileType =
+        typeof item.fileType === "string" ? item.fileType.trim().toUpperCase() : "";
+
+    if (fileType === "IMAGE") {
+        return true;
+    }
+
+    if (fileType === "VIDEO") {
+        return false;
+    }
+
+    // fileType이 없으면 확장자로 판별한다(구 응답 호환).
+    const fileName = typeof item.fileName === "string" ? item.fileName.trim() : "";
+
+    return fileName !== "" && isImageMediaFileName(fileName);
+}
+
+function readMediaImageUrl(item: Record<string, unknown>): string {
+    // 상세 API는 MEDIA_BASE_URL+fileName인 mediaUrl을 우선 제공한다.
+    const mediaUrl = typeof item.mediaUrl === "string" ? item.mediaUrl.trim() : "";
+
+    if (mediaUrl !== "") {
+        return resolveProductMediaUrl(mediaUrl);
+    }
+
+    const fileName = typeof item.fileName === "string" ? item.fileName.trim() : "";
+
+    if (fileName === "") {
+        return "";
+    }
+
+    return resolveProductMediaUrl(fileName);
+}
+
+function sortProductMedias(value: unknown): Record<string, unknown>[] {
     if (!Array.isArray(value)) {
         return [];
     }
 
-    const sorted = [...value].sort((left, right) => {
-        const leftOrder =
-            isProductApiRecord(left) && typeof left.sortOrder === "number" ? left.sortOrder : 0;
-        const rightOrder =
-            isProductApiRecord(right) && typeof right.sortOrder === "number"
-                ? right.sortOrder
-                : 0;
+    return [...value]
+        .filter((item): item is Record<string, unknown> => isProductApiRecord(item))
+        .sort((left, right) => {
+            const leftOrder = typeof left.sortOrder === "number" ? left.sortOrder : 0;
+            const rightOrder = typeof right.sortOrder === "number" ? right.sortOrder : 0;
 
-        return leftOrder - rightOrder;
-    });
+            return leftOrder - rightOrder;
+        });
+}
+
+function readProductDetailMedias(value: unknown): ProductDetailMedia[] {
+    const medias: ProductDetailMedia[] = [];
+
+    for (const item of sortProductMedias(value)) {
+        const fileTypeRaw =
+            typeof item.fileType === "string" ? item.fileType.trim().toUpperCase() : "";
+        const fileName = typeof item.fileName === "string" ? item.fileName.trim() : "";
+        const fileSize =
+            typeof item.fileSize === "number" ? item.fileSize : Number(item.fileSize);
+
+        if (fileTypeRaw !== "IMAGE" && fileTypeRaw !== "VIDEO") {
+            continue;
+        }
+
+        if (fileName === "" || !Number.isFinite(fileSize) || fileSize <= 0) {
+            continue;
+        }
+
+        const src = readMediaImageUrl(item);
+
+        if (!src) {
+            continue;
+        }
+
+        medias.push({
+            src,
+            fileName,
+            fileSize: Math.floor(fileSize),
+            fileType: fileTypeRaw === "VIDEO" ? "VIDEO" : "IMAGE",
+        });
+    }
+
+    return medias;
+}
+
+function readMediaImages(value: unknown): string[] {
     const images: string[] = [];
 
-    for (const item of sorted) {
-        if (!isProductApiRecord(item) || typeof item.fileName !== "string") {
+    for (const item of sortProductMedias(value)) {
+        if (!isImageMediaItem(item)) {
             continue;
         }
 
-        const fileName = item.fileName.trim();
-
-        if (!isImageMediaFileName(fileName)) {
-            continue;
-        }
-
-        const url = resolveProductMediaUrl(fileName);
+        const url = readMediaImageUrl(item);
 
         if (url) {
             images.push(url);
@@ -228,6 +302,7 @@ function toProductDetail(value: unknown): ProductDetail {
         typeof value.subCategoryName === "string" ? value.subCategoryName.trim() : "";
     const description = typeof value.description === "string" ? value.description : "";
     const createdAt = typeof value.createdAt === "string" ? value.createdAt : undefined;
+    const medias = readProductDetailMedias(value.medias);
     const images = readMediaImages(value.medias);
     const seller = resolveDetailSeller(sellerUuid);
     const product: Product = {
@@ -260,6 +335,7 @@ function toProductDetail(value: unknown): ProductDetail {
         postedLabel: formatPostedLabel(createdAt),
         viewCount,
         images,
+        medias,
     };
 }
 

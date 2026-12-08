@@ -13,6 +13,7 @@ import { ConfirmDialog } from "@/components/organisms/ConfirmDialog";
 import { LoginRequiredDialog } from "@/components/organisms/LoginRequiredDialog";
 import { ProductManageSection } from "@/components/organisms/ProductManageSection";
 import type { ProductDetail } from "@/features/product/api/GetProductDetail";
+import { deleteProduct } from "@/features/product/api/DeleteProductApi";
 import { getVisibleLikeCount } from "@/features/product/api/GetHomeProductList";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 import {
@@ -64,6 +65,8 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
     const [reported, setReported] = useState(false);
     const [loginOpen, setLoginOpen] = useState(false);
     const [deleteOpen, setDeleteOpen] = useState(false);
+    const [deleting, setDeleting] = useState(false);
+    const [deleteError, setDeleteError] = useState("");
     const [reserveChatOpen, setReserveChatOpen] = useState(false);
     const [actionMessage, setActionMessage] = useState("");
     const { product, seller } = detail;
@@ -150,7 +153,10 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                         editHref={`/sell/${product.id}`}
                         editLabel="수정"
                         deleteLabel="삭제"
-                        onDelete={() => setDeleteOpen(true)}
+                        onDelete={() => {
+                            setDeleteError("");
+                            setDeleteOpen(true);
+                        }}
                     />
                 ) : (
                     <>
@@ -273,16 +279,56 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
             ) : null}
             {deleteOpen ? (
                 <ConfirmDialog
-                    message="상품을 삭제하시겠습니까?"
+                    message={
+                        deleting
+                            ? "상품을 삭제하는 중이에요."
+                            : deleteError !== ""
+                              ? deleteError
+                              : "상품을 삭제하시겠습니까?"
+                    }
                     cancelLabel="취소"
-                    confirmLabel="확인"
-                    onCancel={() => setDeleteOpen(false)}
-                    onConfirm={() => {
-                        // TODO: 상품 삭제 API가 열리면 DELETE /api/v1/products/{productUuid} 호출로 교체
+                    confirmLabel={deleting ? "삭제 중..." : "확인"}
+                    onCancel={() => {
+                        if (deleting) {
+                            return;
+                        }
+
                         setDeleteOpen(false);
-                        router.push(
-                            member?.memberId ? `/sellers/${member.memberId}` : "/mypage",
-                        );
+                        setDeleteError("");
+                    }}
+                    onConfirm={() => {
+                        if (deleting) {
+                            return;
+                        }
+
+                        void (async () => {
+                            setDeleting(true);
+                            setDeleteError("");
+
+                            try {
+                                const deleted = await deleteProduct(product.id);
+
+                                if (!deleted.ok) {
+                                    setDeleteError(deleted.message);
+                                    return;
+                                }
+
+                                setDeleteOpen(false);
+                                router.push(
+                                    member?.memberId
+                                        ? `/sellers/${member.memberId}`
+                                        : "/mypage",
+                                );
+                            } catch (error) {
+                                setDeleteError(
+                                    error instanceof Error && error.message.trim() !== ""
+                                        ? error.message.trim()
+                                        : "상품 삭제에 실패했어요. 잠시 후 다시 시도해 주세요.",
+                                );
+                            } finally {
+                                setDeleting(false);
+                            }
+                        })();
                     }}
                 />
             ) : null}

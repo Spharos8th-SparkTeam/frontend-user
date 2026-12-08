@@ -428,7 +428,7 @@ function toHomeProduct(value: unknown): HomeProduct {
     };
 }
 
-// 절대 URL은 그대로 쓰고, 상대 경로(/products/...)는 PRODUCT_MEDIA_BASE_URL과 합친다.
+// 절대 URL은 그대로 쓴다. 상대 경로·S3 object key는 PRODUCT_MEDIA_BASE_URL 또는 버킷 공개 URL로 만든다.
 function resolveProductImageUrl(thumbnailFileName: string): string {
     const value = thumbnailFileName.trim();
 
@@ -441,14 +441,21 @@ function resolveProductImageUrl(thumbnailFileName: string): string {
     }
 
     const base = process.env.PRODUCT_MEDIA_BASE_URL?.trim().replace(/\/$/, "");
+    const path = value.startsWith("/") ? value : `/${value}`;
 
-    if (!base) {
+    if (base) {
+        return `${base}${path}`;
+    }
+
+    // mediaUrl이 상대/키만 오고 PRODUCT_MEDIA_BASE_URL이 비었을 때 업로드 버킷으로 폴백한다.
+    const bucket = process.env.S3_BUCKET_NAME?.trim();
+    const region = process.env.AWS_REGION?.trim() || "ap-northeast-2";
+
+    if (!bucket) {
         return "";
     }
 
-    const path = value.startsWith("/") ? value : `/${value}`;
-
-    return `${base}${path}`;
+    return `https://${bucket}.s3.${region}.amazonaws.com${path}`;
 }
 
 function readHomeProducts(value: unknown): HomeProduct[] {

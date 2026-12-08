@@ -14,6 +14,8 @@ export type SellMediaItem = {
     mediaUuid?: string;
     mediaUrl?: string;
     objectKey?: string;
+    // 수정 화면에서 불러온 확정(product_media) S3 키. 저장 시 TEMP로 재등록한다.
+    confirmedSourceFileName?: string;
     uploadStatus?: SellMediaUploadStatus;
     uploadError?: string;
 };
@@ -129,6 +131,23 @@ export function MediaUploader({
                             badge={index === representativeIndex ? representativeBadge : undefined}
                             actionLabel={actionLabel}
                         />
+                        {onRemoveMedia && item.uploadStatus !== "uploading" && item.uploadStatus !== "failed" ? (
+                            <button
+                                type="button"
+                                aria-label={`${removeLabel}: ${item.alt}`}
+                                className="absolute right-1.5 top-1.5 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-[#29264B]/80 text-sm font-medium leading-none text-white hover:bg-[#29264B]"
+                                onMouseDown={(event) => {
+                                    // 드래그 시작과 겹치지 않게 한다.
+                                    event.stopPropagation();
+                                }}
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    onRemoveMedia(item.id);
+                                }}
+                            >
+                                ×
+                            </button>
+                        ) : null}
                         {item.uploadStatus === "uploading" ? (
                             <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-[#29264B]/55 px-2 text-center text-[11px] font-medium text-white">
                                 업로드 중

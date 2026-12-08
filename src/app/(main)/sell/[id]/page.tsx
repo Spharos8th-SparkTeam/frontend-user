@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { ProductEditPage } from "@/components/pages/ProductEditPage";
 import { getProductDetail } from "@/features/product/api/GetProductDetail";
@@ -21,6 +22,9 @@ export default function Page({ params }: ProductEditRouteProps) {
 }
 
 async function ProductEditRoute({ params }: ProductEditRouteProps) {
+    // cacheComponents prerender에서 formatPostedLabel의 Date.now() 충돌을 피한다.
+    await connection();
+
     const { id } = await params;
     const detail = await getProductDetail(id);
 
