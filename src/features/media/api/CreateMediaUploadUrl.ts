@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createMediaS3Client } from "@/features/media/api/MediaS3Client";
-import { saveMediaUploadGrant } from "@/features/media/api/MediaUploadGrantStore";
+import { issueMediaUploadGrantToken } from "@/features/media/api/MediaUploadGrantStore";
 import {
     MEDIA_UPLOAD_URL_EXPIRES_IN_SECONDS,
     readMediaExtensionForContentType,
@@ -38,7 +38,6 @@ export async function createMediaUploadUrl(params: {
     });
 
     // ContentLength를 서명에 넣어 검증한 크기보다 큰 PUT을 S3에서 거절한다.
-    // 브라우저는 body 크기로 Content-Length를 자동 설정한다.
     const command = new PutObjectCommand({
         Bucket: config.bucketName,
         Key: objectKey,
@@ -51,12 +50,12 @@ export async function createMediaUploadUrl(params: {
         signableHeaders: new Set(["content-type", "content-length"]),
     });
 
-    saveMediaUploadGrant({
+    // grant TTL은 URL보다 길다. 만료 직후 끝난 PUT·지연 TEMP도 같은 토큰으로 검증한다.
+    const { token: uploadGrant } = await issueMediaUploadGrantToken({
         memberId: params.memberId,
         objectKey,
         contentType,
         fileSize: params.request.fileSize,
-        expiresInSeconds: MEDIA_UPLOAD_URL_EXPIRES_IN_SECONDS,
     });
 
     return {
@@ -64,6 +63,7 @@ export async function createMediaUploadUrl(params: {
         objectKey,
         contentType,
         expiresIn: MEDIA_UPLOAD_URL_EXPIRES_IN_SECONDS,
+        uploadGrant,
         uploadHeaders: {
             "Content-Type": contentType,
         },

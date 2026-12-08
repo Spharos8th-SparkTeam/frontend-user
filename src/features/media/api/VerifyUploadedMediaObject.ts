@@ -2,7 +2,8 @@ import { DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { createMediaS3Client } from "@/features/media/api/MediaS3Client";
 import {
     discardMediaUploadGrant,
-    readMediaUploadGrant,
+    readMediaUploadGrantFromToken,
+    type MediaUploadGrant,
 } from "@/features/media/api/MediaUploadGrantStore";
 import {
     MEDIA_UPLOAD_MAX_BYTES,
@@ -15,6 +16,7 @@ export type VerifiedUploadedMedia = {
     fileType: ProductMediaFileType;
     fileSize: number;
     contentType: string;
+    grant: MediaUploadGrant;
 };
 
 export type VerifyUploadedMediaResult =
@@ -40,10 +42,11 @@ async function deleteUploadedObject(objectKey: string): Promise<void> {
     }
 }
 
-// TEMP 저장 전: 발급 회원·키 소유 + S3 HeadObject로 존재·크기·형식을 확인한다.
+// TEMP 저장 전: 발급 grant 토큰·키 소유 + S3 HeadObject로 존재·크기·형식을 확인한다.
 export async function verifyUploadedMediaObject(params: {
     memberId: string;
     objectKey: string;
+    uploadGrant: string;
     declaredFileType: ProductMediaFileType;
     declaredFileSize: number;
 }): Promise<VerifyUploadedMediaResult> {
@@ -60,9 +63,12 @@ export async function verifyUploadedMediaObject(params: {
         };
     }
 
-    const grant = readMediaUploadGrant(objectKey);
+    const grant = await readMediaUploadGrantFromToken(params.uploadGrant, {
+        memberId,
+        objectKey,
+    });
 
-    if (!grant || grant.memberId !== memberId) {
+    if (!grant) {
         return {
             ok: false,
             status: 403,
@@ -164,7 +170,6 @@ export async function verifyUploadedMediaObject(params: {
         };
     }
 
-    // TEMP 저장 성공 후에 grant를 소모한다. 저장 실패 시 만료 전 재시도할 수 있다.
     return {
         ok: true,
         data: {
@@ -172,6 +177,7 @@ export async function verifyUploadedMediaObject(params: {
             fileType,
             fileSize: headContentLength,
             contentType: headContentType,
+            grant,
         },
     };
 }

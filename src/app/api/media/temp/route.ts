@@ -1,10 +1,13 @@
 import { readAuthorizedMemberId } from "@/features/auth/api/AuthSessionCookie";
-import { consumeMediaUploadGrant } from "@/features/media/api/MediaUploadGrantStore";
+import {
+    readMediaTempCompletion,
+    saveMediaTempCompletion,
+} from "@/features/media/api/MediaUploadGrantStore";
 import { saveProductMediaTemp } from "@/features/media/api/SaveProductMediaTemp";
 import { verifyUploadedMediaObject } from "@/features/media/api/VerifyUploadedMediaObject";
 import { validateProductMediaTempSaveRequest } from "@/features/media/model/MediaUpload";
 
-// S3 PUT 성공 후에만 호출한다. 발급 키·HeadObject 검증 뒤 Next → 상품 서비스 TEMP 저장.
+// S3 PUT 성공 후에만 호출한다. grant 토큰·HeadObject 검증 뒤 Next → 상품 서비스 TEMP 저장.
 export async function POST(request: Request) {
     const memberId = await readAuthorizedMemberId();
 
@@ -29,12 +32,23 @@ export async function POST(request: Request) {
         return Response.json({ message: validated.message }, { status: 400 });
     }
 
+    // 응답 유실 후 재시도: 같은 회원·object key면 이전 TEMP 결과를 그대로 반환한다.
+    const completed = await readMediaTempCompletion({
+        memberId,
+        objectKey: validated.data.fileName,
+    });
+
+    if (completed) {
+        return Response.json(completed, { status: 200 });
+    }
+
     let verified;
 
     try {
         verified = await verifyUploadedMediaObject({
             memberId,
             objectKey: validated.data.fileName,
+            uploadGrant: validated.data.uploadGrant,
             declaredFileType: validated.data.fileType,
             declaredFileSize: validated.data.fileSize,
         });
@@ -47,6 +61,8 @@ export async function POST(request: Request) {
         if (
             message.includes("AWS_") ||
             message.includes("S3_BUCKET_NAME") ||
+            message.includes("AUTH_SECRET") ||
+            message.includes("JWT_SECRET_BASE64") ||
             message.includes("없습니다")
         ) {
             return Response.json(
@@ -62,13 +78,23 @@ export async function POST(request: Request) {
         return Response.json({ message: verified.message }, { status: verified.status });
     }
 
+    // 검증 직후 다시 확인(동시 요청이 먼저 저장을 끝낸 경우).
+    const completedAfterVerify = await readMediaTempCompletion({
+        memberId,
+        objectKey: verified.data.objectKey,
+    });
+
+    if (completedAfterVerify) {
+        return Response.json(completedAfterVerify, { status: 200 });
+    }
+
     const result = await saveProductMediaTemp({
         memberId,
         request: {
             fileType: verified.data.fileType,
             fileName: verified.data.objectKey,
-            // 클라이언트가 보낸 값이 아니라 S3에서 확인한 크기를 저장한다.
             fileSize: verified.data.fileSize,
+            uploadGrant: validated.data.uploadGrant,
         },
     });
 
@@ -85,7 +111,16 @@ export async function POST(request: Request) {
         return Response.json({ message: result.message }, { status });
     }
 
-    consumeMediaUploadGrant(verified.data.objectKey);
+    const remainingGrantSeconds = Math.max(
+        1,
+        Math.floor((verified.data.grant.expiresAtMs - Date.now()) / 1000),
+    );
+
+    await saveMediaTempCompletion({
+        memberId,
+        payload: result.data,
+        maxAgeSeconds: remainingGrantSeconds,
+    });
 
     return Response.json(result.data, { status: 201 });
 }

@@ -100,7 +100,11 @@ export async function saveProductMediaTemp(params: {
                 "X-Member-UUID": params.memberId,
                 "X-Internal-Token": internalToken,
             },
-            body: JSON.stringify(validated.data),
+            body: JSON.stringify({
+                fileType: validated.data.fileType,
+                fileName: validated.data.fileName,
+                fileSize: validated.data.fileSize,
+            }),
             cache: "no-store",
             signal: AbortSignal.timeout(PRODUCT_API_TIMEOUT_MS),
         });

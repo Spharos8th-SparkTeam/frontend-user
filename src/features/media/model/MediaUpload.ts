@@ -9,6 +9,12 @@ export const PRODUCT_MEDIA_TEMP_API_PATH = "/api/v1/products/media/temp";
 
 export const MEDIA_UPLOAD_URL_EXPIRES_IN_SECONDS = 300;
 
+// PUT URL(5분)보다 길게 두어, 만료 직후 끝난 업로드·지연된 TEMP 재시도도 허용한다.
+export const MEDIA_UPLOAD_GRANT_GRACE_SECONDS = 600;
+
+export const MEDIA_UPLOAD_GRANT_TTL_SECONDS =
+    MEDIA_UPLOAD_URL_EXPIRES_IN_SECONDS + MEDIA_UPLOAD_GRANT_GRACE_SECONDS;
+
 export type ProductMediaFileType = "IMAGE" | "VIDEO";
 
 // 상품·채팅 미디어 허용 형식(프로토타입 기준).
@@ -32,6 +38,8 @@ export type MediaUploadUrlPayload = {
     objectKey: string;
     contentType: string;
     expiresIn: number;
+    // 인스턴스 간 공유용 서명 grant. TEMP 저장 요청에 그대로 보낸다.
+    uploadGrant: string;
     uploadHeaders: {
         "Content-Type": string;
     };
@@ -55,6 +63,7 @@ export type ProductMediaTempSaveRequest = {
     // 상품 서비스 fileName = S3 object key
     fileName: string;
     fileSize: number;
+    uploadGrant: string;
 };
 
 export type ProductMediaTempSavePayload = {
@@ -94,6 +103,7 @@ export function validateProductMediaTempSaveRequest(
         typeof record.fileType === "string" ? record.fileType.trim().toUpperCase() : "";
     const fileName = typeof record.fileName === "string" ? record.fileName.trim() : "";
     const fileSize = typeof record.fileSize === "number" ? record.fileSize : Number.NaN;
+    const uploadGrant = typeof record.uploadGrant === "string" ? record.uploadGrant.trim() : "";
 
     if (fileTypeRaw !== "IMAGE" && fileTypeRaw !== "VIDEO") {
         return { ok: false, message: "fileType은 IMAGE 또는 VIDEO여야 해요." };
@@ -126,12 +136,17 @@ export function validateProductMediaTempSaveRequest(
         };
     }
 
+    if (uploadGrant === "") {
+        return { ok: false, message: "uploadGrant가 필요해요. 업로드 URL을 다시 발급해 주세요." };
+    }
+
     return {
         ok: true,
         data: {
             fileType: fileTypeRaw,
             fileName,
             fileSize,
+            uploadGrant,
         },
     };
 }
