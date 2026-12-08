@@ -30,3 +30,27 @@ export function readNextPath(value: string | null): string {
 
     return value;
 }
+
+// 기존 쿼리를 유지한 채 파라미터를 덮어쓴다. path에 ?가 있어도 깨지지 않는다.
+export function withSearchParams(
+    path: string,
+    params: Record<string, string | undefined>,
+): string {
+    const safePath = readNextPath(path);
+
+    try {
+        const url = new URL(safePath, "http://respark.local");
+
+        for (const [key, value] of Object.entries(params)) {
+            if (value === undefined || value === "") {
+                continue;
+            }
+
+            url.searchParams.set(key, value);
+        }
+
+        return `${url.pathname}${url.search}${url.hash}`;
+    } catch {
+        return safePath;
+    }
+}

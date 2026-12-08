@@ -4,7 +4,7 @@
 
 ## 주요 기능
 
-구현된 화면은 메인, 상품 목록, 검색 목록, 상품 상세, 상품 등록, 상품 수정, 마이페이지, 회원정보 수정, 받은 리뷰, 배송지 관리, 구매/판매 내역, 주문 상세, 1:1 채팅, 회원가입, 로그인입니다. 메인 인기상품, 신상품, 헤더·푸터의 물품 종류, 전체·카테고리·검색 상품 목록은 상품 서비스 API를 사용합니다. 회원가입(약관·이메일 인증·가입)과 이메일 로그인도 회원 서비스 API를 사용합니다. 상세, 등록, 채팅, 소셜 로그인은 로컬 목업입니다.
+구현된 화면은 메인, 상품 목록, 검색 목록, 상품 상세, 상품 등록, 상품 수정, 마이페이지, 회원정보 수정, 배송지 관리, 구매/판매 내역, 주문 상세, 1:1 채팅, 회원가입, 로그인입니다. 메인 인기상품, 신상품, 헤더·푸터의 물품 종류, 전체·카테고리·검색 상품 목록은 상품 서비스 API를 사용합니다. 회원가입(약관·이메일 인증·가입)과 이메일 로그인도 회원 서비스 API를 사용합니다. 상세, 등록, 채팅은 로컬 목업입니다. Google 소셜 가입·로그인은 NextAuth로 OAuth를 처리한 뒤 회원 서비스 소셜 API와 연동합니다.
 
 - 메인(`/`): 상품 검색 제안, 카테고리 이동, 인기상품, 신상품, 찜. 인기상품과 신상품은 `GET /api/v1/products/main/popular`, `GET /api/v1/products/main/new` 결과입니다. 상품 서비스가 판매완료를 제외한 후보 중 5개를 골라 주므로, 새로고침하면 같은 조건 안에서 구성이 바뀔 수 있습니다. 인기상품 전체보기는 `/c/all?sort=likes`, 신상품 전체보기는 `/c/all?sort=new`로 엽니다.
 - 헤더와 푸터의 물품 종류는 `GET /api/v1/products/categories`의 1차 카테고리입니다. 전체 상품은 프론트 경로 `/c/all`입니다.
@@ -23,8 +23,8 @@
 - 1:1 채팅(`/chat`, `/chat/{roomId}`): 대화 목록과 메시지 화면을 나란히 보여 줍니다. 메시지 전송·첨부(png/jpg/jpeg/mp4/mov, 최대 10개)·번역하기·신고·나가기는 목업입니다. 구매 신청·판매 승인/거절·결제 요청 시스템 카드도 목업으로 동작합니다. 판매 승인 시 발송지(주소)와 정산 계좌를 선택하는 창이 뜨며, 확인 후 구매자에게 결제 요청이 전달됩니다. 상단 목업 역할 전환으로 구매자/판매자를 바꿔 승인 흐름을 확인할 수 있습니다. 메시지가 없는 방은 목록에 두지 않는 규칙을 따르며, 로그인한 회원만 볼 수 있습니다. 채팅 API 연동은 아직 없습니다.
 - 구매/판매 내역(`/orders?tab=buy|sale`): `GET /api/v1/orders`, `GET /api/v1/orders/sell`로 구매/배송 서비스 목록을 불러옵니다. 요구사항 정의서 기준으로 구매는 진행 중·구매확정·거래 취소, 판매는 진행중·거래완료·거래취소 필터를 둡니다. 카드는 5열 그리드이고 25개씩 더 보기로 이어집니다. 구매 진행 중일 때만 목록에서 구매 확정·거래 취소가 보이며, 판매자 운송장 등록은 두지 않습니다. 로그인한 회원만 볼 수 있고 내역은 삭제할 수 없습니다.
 - 주문 상세(`/orders/{id}`): `GET /api/v1/orders/{tradeId}`로 거래 상세를 불러옵니다. 구매 상세는 배송지·결제와 배송 조회·채팅하기를 두고, 구매확정 전에는 거래 취소, 확정 후에는 리뷰 남기기를 보여 줍니다. 판매 상세는 진행중·정산 완료·거래 취소 상태별로 거래·정산 정보를 나눕니다. 배송 조회·확정·취소 API는 아직 stub이거나 모달 목업입니다.
-- 회원가입(`/signup`): 피그마 시안에 맞춰 이메일 인증 → 인증번호 확인 → 비밀번호 → 약관 동의 → 완료의 단계 UI로 보여 줍니다. `GET /api/v1/terms`의 시행 중인 약관에 동의하고, 각 약관의 `contentUrl` 본문을 동의 영역에 보여 줍니다. `POST /api/v1/email/verifications`로 인증번호를 받은 뒤 `POST /api/v1/auth/signup`으로 가입합니다. 인증번호는 이메일로 오고, 닉네임은 서버가 만듭니다. 가입 `201`은 계정만 만들므로, 이어서 `POST /api/v1/auth/login`으로 액세스 토큰을 받습니다. 자동 로그인이 성공하면 완료 뒤 마켓으로 이동하고 헤더는 회원 메뉴로 바뀝니다. 자동 로그인이 실패하면 토큰 없는 세션을 만들지 않고 로그인 안내와 `/login` 이동만 제공합니다. 소셜 가입은 아직 회원 서비스에 저장하지 않습니다.
-- 로그인(`/login`): `POST /api/v1/auth/login`으로 이메일 로그인을 합니다. 본문은 회원 프로필이고, 액세스 토큰은 응답 헤더 `Authorization: Bearer` 값입니다. 프론트는 이 헤더 전체를 HttpOnly 쿠키에 두고, 브라우저 저장소에는 표시용 프로필만 둡니다. 주문 조회는 쿠키의 토큰을 HS256으로 검증한 뒤 `sub`를 씁니다. LINE, Google, X, Apple 소셜 로그인은 목업입니다. 로그아웃은 서버 쿠키 삭제가 성공한 뒤에만 화면 세션을 지우고, 실패하면 재시도를 안내합니다. 토큰 갱신은 아직 연결하지 않았습니다. 로그아웃 상태에서 회원 전용 화면으로 들어가면 로그인 안내 후 로그인 페이지로 이동합니다. 상품 썸네일의 찜도 로그인한 회원만 반영되고, 비회원이 누르면 같은 로그인 안내가 뜹니다. 비밀번호 찾기는 `/forgot`로 이어집니다.
+- 회원가입(`/signup`): 피그마 시안에 맞춰 이메일 인증 → 인증번호 확인 → 비밀번호 → 약관 동의 → 완료의 단계 UI로 보여 줍니다. `GET /api/v1/terms`의 시행 중인 약관에 동의하고, 각 약관의 `contentUrl` 본문을 동의 영역에 보여 줍니다. `POST /api/v1/email/verifications`로 인증번호를 받은 뒤 `POST /api/v1/auth/signup`으로 가입합니다. 인증번호는 이메일로 오고, 닉네임은 서버가 만듭니다. 가입 `201`은 계정만 만들므로, 이어서 `POST /api/v1/auth/login`으로 액세스 토큰을 받습니다. 자동 로그인이 성공하면 완료 뒤 마켓으로 이동하고 헤더는 회원 메뉴로 바뀝니다. 자동 로그인이 실패하면 토큰 없는 세션을 만들지 않고 로그인 안내와 `/login` 이동만 제공합니다. Google 소셜 가입은 약관 동의 후 NextAuth Google OAuth로 이동하고, 콜백 Server Action에서 `POST /api/v1/auth/social/signup` 뒤 `POST /api/v1/auth/social/login`으로 연동합니다. 요청에 Google `idToken`을 함께 보내며, `idToken`은 Auth.js 암호화 JWT에만 두고 `/api/auth/session`에는 넣지 않습니다. 닉네임은 백엔드 자동 생성 반영 전까지 임시로 이메일 로컬파트를 넣습니다. 회원 서비스의 Google 증표 검증·계정 저장·JWT 발급이 준비되기 전에는 `GOOGLE_SOCIAL_AUTH_READY=false`로 실인증을 막아 둡니다. 가입만 성공하고 자동 로그인이 실패하면 `/login`에서 Google 로그인을 안내합니다.
+- 로그인(`/login`): `POST /api/v1/auth/login`으로 이메일 로그인을 합니다. 본문은 회원 프로필이고, 액세스 토큰은 응답 헤더 `Authorization: Bearer` 값입니다. 프론트는 이 헤더 전체를 HttpOnly 쿠키에 두고, 브라우저 저장소에는 표시용 프로필만 둡니다. 주문 조회는 쿠키의 토큰을 HS256으로 검증한 뒤 `sub`를 씁니다. Google 로그인은 NextAuth OAuth 후 `POST /api/v1/auth/social/login`에 `idToken`을 넣어 액세스 토큰을 받습니다. `GOOGLE_SOCIAL_AUTH_READY`가 꺼져 있고 `ALLOW_DEMO_AUTH=true`일 때는 Google 버튼이 로컬 데모 세션으로 동작합니다. LINE, X, Apple은 목업입니다. 로그아웃은 서버 쿠키 삭제가 성공한 뒤에만 화면 세션을 지우고, 실패하면 재시도를 안내합니다. 토큰 갱신은 아직 연결하지 않았습니다. 로그아웃 상태에서 회원 전용 화면으로 들어가면 로그인 안내 후 로그인 페이지로 이동합니다. 상품 썸네일의 찜도 로그인한 회원만 반영되고, 비회원이 누르면 같은 로그인 안내가 뜹니다. 비밀번호 찾기는 `/forgot`로 이어집니다.
 - 비밀번호 찾기(`/forgot`): 가입 이메일·인증번호·새 비밀번호(10~20자)·비밀번호 확인으로 다시 설정합니다. 이메일 purpose는 명세상 `SIGNUP`만 확인되어 외부 발송 API는 호출하지 않습니다. 스텁에서는 프로토타입 테스트 번호 `5825`만 통과하며, 인증·변경 시도는 각각 5회로 제한합니다. 증표 상태(시도 횟수·소진)는 서버 메모리에 두고 쿠키에는 opaque id만 둡니다. 스텁 경로는 항상 모의 결과로 끝나며, 실제 `POST /api/v1/auth/password/reset`은 회원 서비스 재설정 증표 검증이 연결된 뒤에만 엽니다. 성공 후 로그인으로 이동합니다.
 
 - 인기상품은 찜이 많은 순이고, 같으면 조회수가 높은 순입니다. 신상품은 등록일이 최근인 순입니다. 판매완료 상품은 메인 목록에서 빠집니다.
@@ -38,6 +38,7 @@
 - TypeScript
 - Next.js 16.4.6 (App Router)
 - React 19.3.0
+- NextAuth (Auth.js) 5 — Google OAuth
 - Tailwind CSS 4
 - lucide-react
 - ESLint
@@ -69,11 +70,12 @@ src/
 │   │   └── chat/[roomId]/page.tsx # 채팅방
 │   ├── (guest)/
 │   │   ├── layout.tsx
-│   │   ├── login/page.tsx    # 로그인
-│   │   └── forgot/page.tsx   # 비밀번호 찾기
-│   └── (auth)/
-│       ├── layout.tsx        # 회원가입 전용 레이아웃
-│       └── signup/page.tsx   # 회원가입
+│   │   └── login/page.tsx    # 로그인
+│   ├── (auth)/
+│   │   ├── layout.tsx        # 회원가입 전용 레이아웃
+│   │   └── signup/page.tsx   # 회원가입
+│   └── api/auth/[...nextauth]/route.ts # NextAuth 핸들러
+├── auth.ts                   # NextAuth(Google) 설정
 ├── components/
 │   ├── atoms/
 │   ├── molecules/
@@ -116,7 +118,7 @@ npm run dev
 
 소셜 로그인 목업에 쓰는 데모 계정은 `src/features/auth/model/TestAccount.ts`에 있습니다. 이메일 로그인은 회원 서비스에 가입된 실제 계정이 필요합니다. 비밀번호와 액세스 토큰은 README에 적지 않습니다.
 
-상품 서비스 주소는 `.env`의 `PRODUCT_API_URL`, 회원 서비스는 `USER_API_URL`, 구매/배송 서비스는 `TRADE_API_URL`입니다. 상품 이미지 상대 경로는 `PRODUCT_MEDIA_BASE_URL`과 합치고, 해당 호스트는 `next.config.ts`의 `images.remotePatterns`에도 반영됩니다. 로그인 JWT 검증에는 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`를 씁니다. 알고리즘은 회원 서비스와 같은 HS256입니다. 소셜 목업 데모 세션은 `ALLOW_DEMO_AUTH=true`일 때만 켜지며, `NODE_ENV=production`에서는 발급·사용하지 않습니다. 비밀번호 찾기 실 reset은 회원 서비스 재설정 증표 검증 연동과 `FORGOT_PASSWORD_RESET_ENABLED=true`가 모두 갖춰진 뒤에만 호출합니다. `.env.example`을 복사해 로컬 값을 넣습니다. 이 값들은 서버에서만 읽고, 브라우저 번들에 넣지 않습니다. 개인키와 실제 Secret은 README에 적지 않습니다.
+상품 서비스 주소는 `.env`의 `PRODUCT_API_URL`, 회원 서비스는 `USER_API_URL`, 구매/배송 서비스는 `TRADE_API_URL`입니다. 상품 이미지 상대 경로는 `PRODUCT_MEDIA_BASE_URL`과 합치고, 해당 호스트는 `next.config.ts`의 `images.remotePatterns`에도 반영됩니다. 로그인 JWT 검증에는 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`를 씁니다. 알고리즘은 회원 서비스와 같은 HS256입니다. 소셜 목업 데모 세션은 `ALLOW_DEMO_AUTH=true`일 때만 켜지며, `NODE_ENV=production`에서는 발급·사용하지 않습니다. Google OAuth는 `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`이 필요합니다. GCP 웹 클라이언트의 Redirect URI에는 `http://localhost:3000/api/auth/callback/google`(배포 도메인도 동일 경로)를 등록합니다. Auth.js 세션 쿠키의 `__Secure-` 접두사는 `AUTH_URL`(또는 `NEXTAUTH_URL`)의 HTTPS 여부와 맞추고, 토큰 조회(`getToken`)도 같은 기준을 씁니다. 비밀번호 찾기 실 reset은 회원 서비스 재설정 증표 검증 연동과 `FORGOT_PASSWORD_RESET_ENABLED=true`가 모두 갖춰진 뒤에만 호출합니다. `.env.example`을 복사해 로컬 값을 넣습니다. 이 값들은 서버에서만 읽고, 브라우저 번들에 넣지 않습니다. 개인키와 실제 Secret은 README에 적지 않습니다.
 
 ```
 PRODUCT_API_URL=http://localhost:8080
@@ -128,6 +130,10 @@ JWT_ISSUER=http://user-service.local
 JWT_AUDIENCE=respark
 ALLOW_DEMO_AUTH=true
 FORGOT_PASSWORD_RESET_ENABLED=false
+AUTH_SECRET=
+AUTH_GOOGLE_ID=
+AUTH_GOOGLE_SECRET=
+AUTH_URL=http://localhost:3000
 ```
 
 상품 서비스(`backend-product`)를 `8080`에서 실행하고, 메인 목록을 보려면 그 저장소의 `docs/dummy-data.sql`을 넣어 둡니다. 상품 서비스가 꺼져 있으면 메인은 목업 상품 대신 연결 실패 문구를 보여 줍니다.
