@@ -434,10 +434,10 @@ export function SellPage({ editing }: SellPageProps) {
                 mediaLabel: "사진 / 동영상",
                 mediaHint: editing
                     ? "수정 화면에서는 미디어 추가가 비활성화되어 있어요. 수정 API 연동 후 열립니다."
-                    : "사진첩에서만 선택 · 최소 1개, 최대 10개 · 사진(png, jpg, jpeg), 동영상(mp4, mov) · 실패 항목은 다시 선택하거나 삭제",
+                    : "사진첩에서만 선택 · 최소 1개, 최대 10개 · 사진(png, jpg, jpeg), 동영상(mp4, mov) · 슬롯 오른쪽 위 ×로 개별 삭제 · 실패 항목은 다시 선택하거나 삭제",
                 mediaNote: editing
                     ? "등록된 미디어는 수정 API가 준비되면 바꿀 수 있어요."
-                    : "사진을 드래그 해서 대표 이미지로 변경해보세요.",
+                    : "사진을 드래그 해서 대표 이미지로 변경하세요. 원하지 않는 장은 ×로 지울 수 있어요.",
                 mediaActionLabel: "사진첩에서 선택",
                 representativeBadge: "대표",
                 prohibitedHref: "/legal/prohibited",
@@ -537,6 +537,7 @@ export function SellPage({ editing }: SellPageProps) {
                     "사진은 최소 1개, 최대 10개까지 올릴 수 있어요.",
                     "첫 사진이 대표 이미지가 돼요.",
                     "동영상은 대표 이미지가 될 수 없어요.",
+                    "사진 오른쪽 위 ×로 원하는 장만 삭제할 수 있어요.",
                     "판매 금지 품목은 등록할 수 없어요.",
                     "가격은 USD로 적어 주세요. 배송비는 현재 서버 정책상 별도로 저장돼요.",
                     ...(editing
