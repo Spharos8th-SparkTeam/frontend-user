@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { HomePage } from "@/components/pages/HomePage";
 import { getMainNewProducts, getMainPopularProducts } from "@/features/product/api/GetProductApi";
 
@@ -11,6 +12,9 @@ export default function Page() {
 }
 
 async function HomeRoute() {
+    // cacheComponents prerender에서 AbortSignal.timeout(Date.now) 충돌을 피한다.
+    await connection();
+
     let popularProducts: Awaited<ReturnType<typeof getMainPopularProducts>> = [];
     let newProducts: Awaited<ReturnType<typeof getMainNewProducts>> = [];
     let loadError: string | undefined;

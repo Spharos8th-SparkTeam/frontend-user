@@ -118,7 +118,7 @@ npm run dev
 
 소셜 로그인 목업에 쓰는 데모 계정은 `src/features/auth/model/TestAccount.ts`에 있습니다. 이메일 로그인은 회원 서비스에 가입된 실제 계정이 필요합니다. 비밀번호와 액세스 토큰은 README에 적지 않습니다.
 
-상품 서비스 주소는 `.env`의 `PRODUCT_API_URL`, 회원 서비스는 `USER_API_URL`, 구매/배송 서비스는 `TRADE_API_URL`입니다. 상품 이미지 상대 경로는 `PRODUCT_MEDIA_BASE_URL`과 합치고, 해당 호스트는 `next.config.ts`의 `images.remotePatterns`에도 반영됩니다. 로그인 JWT 검증에는 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`를 씁니다. 알고리즘은 회원 서비스와 같은 HS256입니다. 소셜 목업 데모 세션은 `ALLOW_DEMO_AUTH=true`일 때만 켜지며, `NODE_ENV=production`에서는 발급·사용하지 않습니다. Google OAuth는 `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`이 필요합니다. GCP 웹 클라이언트의 Redirect URI에는 `http://localhost:3000/api/auth/callback/google`(배포 도메인도 동일 경로)를 등록합니다. Auth.js 세션 쿠키의 `__Secure-` 접두사는 `AUTH_URL`(또는 `NEXTAUTH_URL`)의 HTTPS 여부와 맞추고, 토큰 조회(`getToken`)도 같은 기준을 씁니다. 비밀번호 찾기 실 reset은 회원 서비스 재설정 증표 검증 연동과 `FORGOT_PASSWORD_RESET_ENABLED=true`가 모두 갖춰진 뒤에만 호출합니다. `.env.example`을 복사해 로컬 값을 넣습니다. 이 값들은 서버에서만 읽고, 브라우저 번들에 넣지 않습니다. 개인키와 실제 Secret은 README에 적지 않습니다.
+상품 서비스 주소는 `.env`의 `PRODUCT_API_URL`, 회원 서비스는 `USER_API_URL`, 구매/배송 서비스는 `TRADE_API_URL`입니다. 상품 이미지 상대 경로는 `PRODUCT_MEDIA_BASE_URL`과 합치고, 해당 호스트는 `next.config.ts`의 `images.remotePatterns`에도 반영됩니다. 미디어 S3 Presigned 업로드 URL은 Next `POST /api/media/upload-url`에서 발급하며 `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `S3_BUCKET_NAME`, `S3_UPLOAD_PREFIX`를 씁니다. S3 PUT 성공 뒤 파일 메타는 Next `POST /api/media/temp`가 상품 서비스 `POST /api/v1/products/media/temp`로 저장하며, `GATEWAY_INTERNAL_TOKEN_SECRET`이 상품 서비스와 같아야 합니다. S3 PUT 성공 뒤 파일 메타는 Next `POST /api/media/temp`가 상품 서비스 `POST /api/v1/products/media/temp`로 저장하며, `GATEWAY_INTERNAL_TOKEN_SECRET`이 상품 서비스와 같아야 합니다. 로그인 JWT 검증에는 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`를 씁니다. 알고리즘은 회원 서비스와 같은 HS256입니다. 소셜 목업 데모 세션은 `ALLOW_DEMO_AUTH=true`일 때만 켜지며, `NODE_ENV=production`에서는 발급·사용하지 않습니다. 비밀번호 찾기 실 reset은 회원 서비스 재설정 증표 검증 연동과 `FORGOT_PASSWORD_RESET_ENABLED=true`가 모두 갖춰진 뒤에만 호출합니다. `.env.example`을 복사해 로컬 값을 넣습니다. 이 값들은 서버에서만 읽고, 브라우저 번들에 넣지 않습니다. 개인키와 실제 Secret은 README에 적지 않습니다.
 
 ```
 PRODUCT_API_URL=http://localhost:8080
@@ -130,10 +130,12 @@ JWT_ISSUER=http://user-service.local
 JWT_AUDIENCE=respark
 ALLOW_DEMO_AUTH=true
 FORGOT_PASSWORD_RESET_ENABLED=false
-AUTH_SECRET=
-AUTH_GOOGLE_ID=
-AUTH_GOOGLE_SECRET=
-AUTH_URL=http://localhost:3000
+AWS_REGION=
+AWS_ACCESS_KEY_ID=
+AWS_SECRET_ACCESS_KEY=
+S3_BUCKET_NAME=
+S3_UPLOAD_PREFIX=uploads
+GATEWAY_INTERNAL_TOKEN_SECRET=
 ```
 
 상품 서비스(`backend-product`)를 `8080`에서 실행하고, 메인 목록을 보려면 그 저장소의 `docs/dummy-data.sql`을 넣어 둡니다. 상품 서비스가 꺼져 있으면 메인은 목업 상품 대신 연결 실패 문구를 보여 줍니다.
