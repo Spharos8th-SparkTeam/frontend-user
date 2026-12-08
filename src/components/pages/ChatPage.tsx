@@ -106,7 +106,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         useApi && roomId && isChatRoomUuid(roomId) ? roomId : undefined;
 
     // 방 메시지 구독. 수신 스키마가 확정되면 스레드 반영으로 교체한다.
-    useChatRoomSubscription(subscribeRoomId, (payload) => {
+    const chatSocketStatus = useChatRoomSubscription(subscribeRoomId, (payload) => {
         if (!useApi || !subscribeRoomId || !payload || typeof payload !== "object") {
             return;
         }
@@ -121,6 +121,25 @@ function ChatPageSession({ roomId }: ChatPageProps) {
 
         setApiRefreshKey((value) => value + 1);
     });
+    // 끊김 동안 쌓인 메시지는 푸시만으로는 복구되지 않으므로, 재연결 뒤 REST로 다시 읽는다.
+    const sawSocketDisconnectRef = useRef(false);
+
+    useEffect(() => {
+        if (!subscribeRoomId) {
+            sawSocketDisconnectRef.current = false;
+            return;
+        }
+
+        if (chatSocketStatus === "disconnected") {
+            sawSocketDisconnectRef.current = true;
+            return;
+        }
+
+        if (chatSocketStatus === "connected" && sawSocketDisconnectRef.current) {
+            sawSocketDisconnectRef.current = false;
+            setApiRefreshKey((value) => value + 1);
+        }
+    }, [chatSocketStatus, subscribeRoomId]);
 
     useEffect(() => {
         // 다른 탭의 저장소 변경을 목록·스레드에 바로 반영한다.
