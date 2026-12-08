@@ -122,6 +122,41 @@ function isImageMediaFileName(fileName: string): boolean {
     return /\.(jpe?g|png|gif|webp|avif)$/i.test(fileName.trim());
 }
 
+function isImageMediaItem(item: Record<string, unknown>): boolean {
+    const fileType =
+        typeof item.fileType === "string" ? item.fileType.trim().toUpperCase() : "";
+
+    if (fileType === "IMAGE") {
+        return true;
+    }
+
+    if (fileType === "VIDEO") {
+        return false;
+    }
+
+    // fileType이 없으면 확장자로 판별한다(구 응답 호환).
+    const fileName = typeof item.fileName === "string" ? item.fileName.trim() : "";
+
+    return fileName !== "" && isImageMediaFileName(fileName);
+}
+
+function readMediaImageUrl(item: Record<string, unknown>): string {
+    // 상세 API는 MEDIA_BASE_URL+fileName인 mediaUrl을 우선 제공한다.
+    const mediaUrl = typeof item.mediaUrl === "string" ? item.mediaUrl.trim() : "";
+
+    if (mediaUrl !== "") {
+        return resolveProductMediaUrl(mediaUrl);
+    }
+
+    const fileName = typeof item.fileName === "string" ? item.fileName.trim() : "";
+
+    if (fileName === "") {
+        return "";
+    }
+
+    return resolveProductMediaUrl(fileName);
+}
+
 function readMediaImages(value: unknown): string[] {
     if (!Array.isArray(value)) {
         return [];
@@ -140,17 +175,11 @@ function readMediaImages(value: unknown): string[] {
     const images: string[] = [];
 
     for (const item of sorted) {
-        if (!isProductApiRecord(item) || typeof item.fileName !== "string") {
+        if (!isProductApiRecord(item) || !isImageMediaItem(item)) {
             continue;
         }
 
-        const fileName = item.fileName.trim();
-
-        if (!isImageMediaFileName(fileName)) {
-            continue;
-        }
-
-        const url = resolveProductMediaUrl(fileName);
+        const url = readMediaImageUrl(item);
 
         if (url) {
             images.push(url);

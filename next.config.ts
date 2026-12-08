@@ -18,6 +18,27 @@ const STATIC_IMAGE_REMOTE_PATTERNS: ImageRemotePattern[] = [
     { protocol: "https", hostname: "upload.wikimedia.org", pathname: "/**" },
 ];
 
+function toImageRemotePattern(base: string): ImageRemotePattern | undefined {
+    try {
+        const url = new URL(base);
+
+        if (!url.hostname || (url.protocol !== "http:" && url.protocol !== "https:")) {
+            return undefined;
+        }
+
+        const protocol: "http" | "https" = url.protocol === "http:" ? "http" : "https";
+
+        return {
+            protocol,
+            hostname: url.hostname,
+            ...(url.port ? { port: url.port } : {}),
+            pathname: "/**",
+        };
+    } catch {
+        return undefined;
+    }
+}
+
 // PRODUCT_MEDIA_BASE_URL 호스트를 next/image 허용 목록에 넣는다.
 function readMediaBaseRemotePatterns(): ImageRemotePattern[] {
     const base = process.env.PRODUCT_MEDIA_BASE_URL?.trim();
@@ -26,26 +47,32 @@ function readMediaBaseRemotePatterns(): ImageRemotePattern[] {
         return [];
     }
 
-    try {
-        const url = new URL(base);
+    const pattern = toImageRemotePattern(base);
 
-        if (!url.hostname || (url.protocol !== "http:" && url.protocol !== "https:")) {
-            return [];
-        }
+    return pattern ? [pattern] : [];
+}
 
-        const protocol: "http" | "https" = url.protocol === "http:" ? "http" : "https";
+// 카드·상세 mediaUrl이 S3 절대경로일 때 버킷 호스트를 허용한다.
+function readS3BucketRemotePatterns(): ImageRemotePattern[] {
+    const bucket = process.env.S3_BUCKET_NAME?.trim();
+    const region = process.env.AWS_REGION?.trim() || "ap-northeast-2";
 
-        return [
-            {
-                protocol,
-                hostname: url.hostname,
-                ...(url.port ? { port: url.port } : {}),
-                pathname: "/**",
-            },
-        ];
-    } catch {
+    if (!bucket) {
         return [];
     }
+
+    return [
+        {
+            protocol: "https",
+            hostname: `${bucket}.s3.${region}.amazonaws.com`,
+            pathname: "/**",
+        },
+        {
+            protocol: "https",
+            hostname: `s3.${region}.amazonaws.com`,
+            pathname: `/${bucket}/**`,
+        },
+    ];
 }
 
 const nextConfig: NextConfig = {
@@ -57,7 +84,11 @@ const nextConfig: NextConfig = {
         },
     },
     images: {
-        remotePatterns: [...STATIC_IMAGE_REMOTE_PATTERNS, ...readMediaBaseRemotePatterns()],
+        remotePatterns: [
+            ...STATIC_IMAGE_REMOTE_PATTERNS,
+            ...readMediaBaseRemotePatterns(),
+            ...readS3BucketRemotePatterns(),
+        ],
     },
     turbopack: {
         rules: {
