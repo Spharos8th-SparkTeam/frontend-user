@@ -501,7 +501,9 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
                     ? previewTerm.content ||
                       `${previewTerm.contentMessage ?? "약관 본문이 없습니다."}${previewTerm.contentUrl ? ` ${previewTerm.contentUrl}` : ""}`
                     : socialError
-                      ? (termsMessage ?? "필수 약관에 동의해 주세요.")
+                      ? (notice ??
+                          termsMessage ??
+                          "필수 약관에 동의해 주세요.")
                       : `${socialName} 계정으로 가입하려면 필수 약관에 동의해 주세요. 동의하기 전에는 계정이 만들어지지 않습니다.`,
                 agreements: preview ? [preview] : requiredAgreements,
                 submitLabel: preview ? "확인" : "동의하고 가입하기",

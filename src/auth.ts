@@ -1,5 +1,6 @@
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
+import { readAuthSecureCookies } from "@/features/auth/api/AuthSecureCookies";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
     providers: [
@@ -18,6 +19,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         strategy: "jwt",
         maxAge: 10 * 60,
     },
+    // getToken(secureCookie)와 같은 기준으로 세션 쿠키 이름을 맞춘다.
+    useSecureCookies: readAuthSecureCookies(),
     trustHost: true,
     callbacks: {
         async jwt({ token, account, profile }) {

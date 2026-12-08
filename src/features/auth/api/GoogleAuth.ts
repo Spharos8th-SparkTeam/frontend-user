@@ -75,19 +75,32 @@ function failureRedirectPath(intent: GoogleAuthIntent, savedNext: string): strin
 export async function completeGoogleAuth(
     oauthRequestId?: string | null,
 ): Promise<GoogleAuthCompleteResult> {
-    const intentPayload = await readGoogleAuthIntent(oauthRequestId);
-    const savedNext = intentPayload?.next ?? "/";
-    const requestId = intentPayload?.requestId;
+    const expectedRequestId = oauthRequestId?.trim() ?? "";
+
+    // 요청 ID 없음·불일치면 try/finally에 들어가기 전에 반환한다.
+    // 늦게 도착한 옛 콜백이 새 탭의 intent 쿠키와 NextAuth 세션을 지우지 않게 한다.
+    if (expectedRequestId === "") {
+        return {
+            ok: false,
+            message: "Google 인증 요청 정보가 만료되었거나 다른 요청과 섞였어요. 다시 시도해 주세요.",
+            next: "/login",
+        };
+    }
+
+    const intentPayload = await readGoogleAuthIntent(expectedRequestId);
+
+    if (!intentPayload) {
+        return {
+            ok: false,
+            message: "Google 인증 요청 정보가 만료되었거나 다른 요청과 섞였어요. 다시 시도해 주세요.",
+            next: "/login",
+        };
+    }
+
+    const savedNext = intentPayload.next;
+    const requestId = intentPayload.requestId;
 
     try {
-        if (!intentPayload) {
-            return {
-                ok: false,
-                message: "Google 인증 요청 정보가 만료되었거나 다른 요청과 섞였어요. 다시 시도해 주세요.",
-                next: "/login",
-            };
-        }
-
         if (!isGoogleSocialAuthEnabled()) {
             return {
                 ok: false,
