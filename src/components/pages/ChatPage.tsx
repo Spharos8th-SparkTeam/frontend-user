@@ -51,10 +51,7 @@ import {
 } from "@/features/chat/model/Chat";
 import { isChatRoomUuid } from "@/features/chat/model/ChatRoomId";
 import { recordSellerPurchaseApproveSelection } from "@/features/chat/model/SellerPurchaseApprove";
-import {
-    useChatRoomSubscription,
-    useChatWebSocketSession,
-} from "@/features/chat/model/ChatWebSocketSession";
+import { useChatRoomSubscription } from "@/features/chat/model/ChatWebSocketSession";
 
 type ChatPageProps = {
     roomId?: string;
@@ -80,7 +77,6 @@ function readMemberScope(member: { memberId?: string; email: string } | null): s
 function ChatPageSession({ roomId }: ChatPageProps) {
     const router = useRouter();
     const { member } = useMemberSession();
-    const { sendRoomMessage } = useChatWebSocketSession();
     const memberScope = readMemberScope(member);
     const memberId = member?.memberId?.trim() ?? "";
     const chatStoreSnapshot = useChatStoreSnapshot();
@@ -374,22 +370,15 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                 return;
             }
 
+            // 실채팅은 REST 저장만 한다. 서버가 구독자에게 푸시하므로 STOMP SEND는 쓰지 않는다.
             setApiMessages((current) => [...current, sent.message]);
             setApiRefreshKey((value) => value + 1);
-            sendRoomMessage(roomId, {
-                content,
-                attachmentNames: attachments.map((item) => item.name),
-            });
             setDraft("");
             setAttachments([]);
             return;
         }
 
         sendChatMessage(roomId, content, attachments);
-        sendRoomMessage(roomId, {
-            content,
-            attachmentNames: attachments.map((item) => item.name),
-        });
         setDraft("");
         setAttachments([]);
         setMessageOverrides((prev) => {
@@ -531,7 +520,8 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     }
 
     function handlePurchaseRequest() {
-        if (!roomId || !activeRoom) {
+        // 실채팅은 구매 API 연동 전이라 목업 구매신청을 보내지 않는다.
+        if (!roomId || !activeRoom || useApi || isChatRoomUuid(roomId)) {
             return;
         }
 
@@ -615,7 +605,11 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                         }}
                         onApprove={handleApprove}
                         onReject={handleReject}
-                        onPurchaseRequest={handlePurchaseRequest}
+                        onPurchaseRequest={
+                            useApi || (roomId !== undefined && isChatRoomUuid(roomId))
+                                ? undefined
+                                : handlePurchaseRequest
+                        }
                         onReport={() => setNotice("신고를 접수했어요. 목업 안내입니다.")}
                         onLeave={() => setLeaveOpen(true)}
                     />

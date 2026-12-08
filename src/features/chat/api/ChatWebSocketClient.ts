@@ -2,10 +2,7 @@
 
 import { Client, type IMessage, type StompSubscription } from "@stomp/stompjs";
 import { readChatWebSocketAccessToken } from "@/features/chat/api/ReadChatWebSocketAccessToken";
-import {
-    buildChatRoomSendDestination,
-    buildChatRoomSubscribeDestination,
-} from "@/features/chat/model/ChatWebSocketPaths";
+import { buildChatRoomSubscribeDestination } from "@/features/chat/model/ChatWebSocketPaths";
 
 export type ChatWebSocketStatus = "idle" | "connecting" | "connected" | "disconnected";
 
@@ -136,25 +133,6 @@ class ChatWebSocketClient {
             current.stompSubscription?.unsubscribe();
             this.roomSubscriptions.delete(roomId);
         };
-    }
-
-    sendRoomMessage(chatRoomId: string, body: unknown): boolean {
-        const roomId = chatRoomId.trim();
-        const client = this.client;
-
-        if (roomId === "" || !client || !client.connected) {
-            return false;
-        }
-
-        const payload = typeof body === "string" ? body : JSON.stringify(body);
-
-        client.publish({
-            destination: buildChatRoomSendDestination(roomId),
-            body: payload,
-            headers: { "content-type": "application/json" },
-        });
-
-        return true;
     }
 
     private setStatus(next: ChatWebSocketStatus) {
@@ -389,8 +367,4 @@ export function subscribeChatRoom(
     handler: ChatRoomMessageHandler,
 ): () => void {
     return chatWebSocketClient.subscribeRoom(chatRoomId, handler);
-}
-
-export function sendChatRoomMessage(chatRoomId: string, body: unknown): boolean {
-    return chatWebSocketClient.sendRoomMessage(chatRoomId, body);
 }

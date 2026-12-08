@@ -21,6 +21,7 @@ import {
     sendPurchaseRequestMessage,
 } from "@/features/chat/api/GetChatList";
 import { getChatHref, type ChatRoom } from "@/features/chat/model/Chat";
+import { isChatRoomUuid } from "@/features/chat/model/ChatRoomId";
 import { toggleProductWish, useWishedIds } from "@/features/product/model/WishList";
 import { SALE_STATUS, formatUsd, type SaleStatus } from "@/features/product/model/Product";
 import { isMemberSeller, type ProductReview } from "@/features/product/model/Seller";
@@ -247,6 +248,15 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                                                     return;
                                                 }
 
+                                                // 실채팅 방은 구매 API 연동 전이라 목업 신청·완료 안내를 하지 않는다.
+                                                if (isChatRoomUuid(room.id)) {
+                                                    setActionMessage(
+                                                        "구매 신청 API 연동 전입니다. 채팅에서 판매자와 상의해 주세요.",
+                                                    );
+                                                    router.push(getChatHref(room.id));
+                                                    return;
+                                                }
+
                                                 sendPurchaseRequestMessage(room.id, {
                                                     productId: product.id,
                                                     productTitle: product.title,
@@ -268,7 +278,8 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                         </div>
                         {sold ? null : (
                             <p className="mt-3 text-xs leading-5 text-[#6B678A]">
-                                구매신청은 채팅으로 전달됩니다.
+                                구매신청은 채팅으로 전달됩니다. 실채팅에서는 구매 API 연동 전까지
+                                완료 안내 없이 채팅방만 엽니다.
                             </p>
                         )}
                         {actionMessage ? (

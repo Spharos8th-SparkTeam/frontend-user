@@ -15,7 +15,6 @@ import {
     disconnectChatWebSocket,
     getChatWebSocketStatus,
     resetChatWebSocketReconnectPause,
-    sendChatRoomMessage,
     subscribeChatRoom,
     subscribeChatWebSocketStatus,
     type ChatRoomMessageHandler,
@@ -24,7 +23,6 @@ import {
 
 type ChatWebSocketSessionValue = {
     status: ChatWebSocketStatus;
-    sendRoomMessage: (chatRoomId: string, body: unknown) => boolean;
 };
 
 const ChatWebSocketSessionContext = createContext<ChatWebSocketSessionValue | null>(null);
@@ -57,13 +55,8 @@ export function ChatWebSocketSessionProvider({ children }: { children: ReactNode
         }
     }, [member]);
 
-    const value = useMemo<ChatWebSocketSessionValue>(
-        () => ({
-            status,
-            sendRoomMessage: sendChatRoomMessage,
-        }),
-        [status],
-    );
+    // 메시지 전송은 REST만 쓴다. WebSocket은 연결·구독·수신용이다.
+    const value = useMemo<ChatWebSocketSessionValue>(() => ({ status }), [status]);
 
     return (
         <ChatWebSocketSessionContext.Provider value={value}>
