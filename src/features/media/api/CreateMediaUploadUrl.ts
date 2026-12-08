@@ -1,31 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { readMediaS3Config } from "@/features/media/api/MediaUploadConfig";
+import { createMediaS3Client } from "@/features/media/api/MediaS3Client";
+import { saveMediaUploadGrant } from "@/features/media/api/MediaUploadGrantStore";
 import {
     MEDIA_UPLOAD_URL_EXPIRES_IN_SECONDS,
     readMediaExtensionForContentType,
     type MediaUploadUrlPayload,
     type MediaUploadUrlRequest,
 } from "@/features/media/model/MediaUpload";
-
-function createS3Client() {
-    const config = readMediaS3Config();
-
-    return {
-        config,
-        client: new S3Client({
-            region: config.region,
-            credentials: {
-                accessKeyId: config.accessKeyId,
-                secretAccessKey: config.secretAccessKey,
-            },
-            // 브라우저 PUT에는 체크섬 헤더를 안 보내므로, URL에 CRC32가 붙지 않게 한다.
-            requestChecksumCalculation: "WHEN_REQUIRED",
-            responseChecksumValidation: "WHEN_REQUIRED",
-        }),
-    };
-}
 
 function buildObjectKey(params: {
     uploadPrefix: string;
@@ -46,34 +29,43 @@ export async function createMediaUploadUrl(params: {
     memberId: string;
     request: MediaUploadUrlRequest;
 }): Promise<MediaUploadUrlPayload> {
-    const { client, config } = createS3Client();
+    const { client, config } = createMediaS3Client();
+    const contentType = params.request.contentType.trim().toLowerCase();
     const objectKey = buildObjectKey({
         uploadPrefix: config.uploadPrefix,
         memberId: params.memberId,
-        contentType: params.request.contentType,
+        contentType,
     });
 
-    // ContentLength는 서명하지 않는다. 브라우저가 body 기준으로 넣고, CORS preflight도 단순해진다.
-    // fileSize는 URL 발급 전 검증용으로만 쓴다.
+    // ContentLength를 서명에 넣어 검증한 크기보다 큰 PUT을 S3에서 거절한다.
+    // 브라우저는 body 크기로 Content-Length를 자동 설정한다.
     const command = new PutObjectCommand({
         Bucket: config.bucketName,
         Key: objectKey,
-        ContentType: params.request.contentType,
+        ContentType: contentType,
+        ContentLength: params.request.fileSize,
     });
 
     const uploadUrl = await getSignedUrl(client, command, {
         expiresIn: MEDIA_UPLOAD_URL_EXPIRES_IN_SECONDS,
-        // SDK 기본값은 content-type을 서명에서 빼므로, PUT 시 형식 불일치를 막기 위해 포함한다.
-        signableHeaders: new Set(["content-type"]),
+        signableHeaders: new Set(["content-type", "content-length"]),
+    });
+
+    saveMediaUploadGrant({
+        memberId: params.memberId,
+        objectKey,
+        contentType,
+        fileSize: params.request.fileSize,
+        expiresInSeconds: MEDIA_UPLOAD_URL_EXPIRES_IN_SECONDS,
     });
 
     return {
         uploadUrl,
         objectKey,
-        contentType: params.request.contentType,
+        contentType,
         expiresIn: MEDIA_UPLOAD_URL_EXPIRES_IN_SECONDS,
         uploadHeaders: {
-            "Content-Type": params.request.contentType,
+            "Content-Type": contentType,
         },
     };
 }
