@@ -304,6 +304,10 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
     const buyerNickname = readString(value.buyerNickname) ?? "구매자";
     const paidAtRaw = readString(value.paidAt);
     const paidAt = formatDateTime(paidAtRaw ?? null);
+    const paymentUuid =
+        readString(value.paymentUuid)?.trim() ||
+        readString(value.paymentId)?.trim() ||
+        undefined;
     const paymentMethod = readString(value.paymentMethod);
     const paymentStatus = toPaymentStatusLabel(readString(value.paymentStatus));
     const settlementAmount = readNumber(value.settlementAmount);
@@ -344,6 +348,13 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
         productDescription: "",
         quantity: 1,
         price,
+        paymentUuid:
+            paymentUuid &&
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+                paymentUuid,
+            )
+                ? paymentUuid
+                : undefined,
         paymentMethod,
         paymentStatus,
         paidAt,

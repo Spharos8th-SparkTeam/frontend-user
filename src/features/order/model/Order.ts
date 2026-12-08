@@ -56,9 +56,14 @@ export type Order = {
     productDescription: string;
     quantity: number;
     price: number;
+    // 거래 상세에 있으면 결제 서비스 GET /api/v1/payments/{paymentUuid}로 보강한다.
+    paymentUuid?: string;
     paymentMethod?: string;
     paymentStatus?: string;
+    paymentAmount?: number;
+    paymentCurrencyCode?: string;
     paidAt?: string;
+    paymentRefundedAt?: string;
     shippingAddress: string;
     returnAddress?: string;
     customsCode: string;
