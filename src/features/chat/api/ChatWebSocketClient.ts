@@ -166,13 +166,16 @@ class ChatWebSocketClient {
             return;
         }
 
+        // deactivate가 비동기라, 이전 소켓 close가 새 연결 재시도를 예약하지 않게 유지한다.
         this.intentionalClose = true;
 
         try {
-            client.deactivate();
+            void Promise.resolve(client.deactivate()).finally(() => {
+                if (this.client === null) {
+                    this.intentionalClose = false;
+                }
+            });
         } catch {
-            // 이미 닫힌 소켓은 무시한다.
-        } finally {
             this.intentionalClose = false;
         }
     }
@@ -228,7 +231,8 @@ class ChatWebSocketClient {
                 },
                 reconnectDelay: 0,
                 onConnect: () => {
-                    if (!this.wanted) {
+                    // 교체된 이전 클라이언트의 콜백은 무시한다.
+                    if (!this.wanted || this.client !== client) {
                         return;
                     }
 
@@ -241,9 +245,17 @@ class ChatWebSocketClient {
                     this.scheduleExpiryReconnect(expiresAtMs);
                 },
                 onStompError: () => {
+                    if (this.client !== client) {
+                        return;
+                    }
+
                     this.handleUnexpectedClose();
                 },
                 onWebSocketClose: () => {
+                    if (this.client !== client) {
+                        return;
+                    }
+
                     this.handleUnexpectedClose();
                 },
             });

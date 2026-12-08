@@ -47,6 +47,11 @@ export function ChatWebSocketSessionProvider({ children }: { children: ReactNode
         }
 
         void connectChatWebSocket();
+
+        // 채팅 화면 이탈(Provider 언마운트) 시 소켓·재연결 타이머를 정리한다.
+        return () => {
+            disconnectChatWebSocket();
+        };
     }, [member?.memberId, member?.email]);
 
     useEffect(() => {

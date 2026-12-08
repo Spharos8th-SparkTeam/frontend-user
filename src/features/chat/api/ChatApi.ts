@@ -68,10 +68,17 @@ function readChatApiUrl(): string {
     return url;
 }
 
-// Gateway(8000)로 붙일 때는 Access Token을 넣고, 채팅 서비스 직접 호출 시 Internal Token을 쓴다.
+// Gateway로 붙일 때는 Access Token을 넣고, 채팅 서비스 직접 호출 시 Internal Token을 쓴다.
+// CHAT_API_VIA_GATEWAY가 true/false면 그 값을 쓰고, 비어 있을 때만 URL 포트로 추론한다.
 function isChatApiViaGateway(): boolean {
-    if (process.env.CHAT_API_VIA_GATEWAY === "true") {
+    const flag = process.env.CHAT_API_VIA_GATEWAY?.trim().toLowerCase();
+
+    if (flag === "true") {
         return true;
+    }
+
+    if (flag === "false") {
+        return false;
     }
 
     const url = process.env.CHAT_API_URL?.trim() ?? "";

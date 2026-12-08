@@ -91,6 +91,8 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     const [approveSubmitting, setApproveSubmitting] = useState(false);
     const [clockTick, setClockTick] = useState(0);
     const [useApi, setUseApi] = useState(false);
+    // fallbackMock=false(인증·권한 실패 등)일 때 목업 목록을 숨긴다.
+    const [allowMockFallback, setAllowMockFallback] = useState(true);
     const [apiRooms, setApiRooms] = useState<ChatRoom[]>([]);
     const [apiActiveRoom, setApiActiveRoom] = useState<ChatRoom | null>(null);
     const [apiMessages, setApiMessages] = useState<ChatMessage[]>([]);
@@ -99,9 +101,13 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     const sendTimesRef = useRef<number[]>([]);
     const freezeTimerRef = useRef<number | null>(null);
 
+    // 실채팅 UUID 방만 STOMP 구독한다. 목업 roomId로는 구독하지 않는다.
+    const subscribeRoomId =
+        useApi && roomId && isChatRoomUuid(roomId) ? roomId : undefined;
+
     // 방 메시지 구독. 수신 스키마가 확정되면 스레드 반영으로 교체한다.
-    useChatRoomSubscription(roomId, (payload) => {
-        if (!useApi || !roomId || !payload || typeof payload !== "object") {
+    useChatRoomSubscription(subscribeRoomId, (payload) => {
+        if (!useApi || !subscribeRoomId || !payload || typeof payload !== "object") {
             return;
         }
 
@@ -141,6 +147,10 @@ function ChatPageSession({ roomId }: ChatPageProps) {
 
             if (!listed.ok) {
                 setUseApi(false);
+                setAllowMockFallback(listed.fallbackMock);
+                setApiRooms([]);
+                setApiActiveRoom(null);
+                setApiMessages([]);
 
                 if (!listed.fallbackMock) {
                     setNotice(listed.message);
@@ -152,11 +162,13 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             // 목업 방 ID(room-seller-...)로 실 API를 치면 500이 난다.
             if (roomId && !isChatRoomUuid(roomId)) {
                 setUseApi(false);
+                setAllowMockFallback(true);
                 setNotice("목업 채팅방입니다. 상품 상세에서 1:1 채팅으로 실제 방을 다시 만들어 주세요.");
                 return;
             }
 
             setUseApi(true);
+            setAllowMockFallback(false);
             let rooms = listed.rooms;
 
             if (roomId) {
@@ -263,9 +275,9 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         return messageOverrides[roomId] ?? getChatMessages(roomId);
     }, [roomId, chatStoreSnapshot, messageOverrides]);
 
-    const rooms = useApi ? apiRooms : mockRooms;
-    const activeRoom = useApi ? apiActiveRoom : mockActiveRoom;
-    const messages = useApi ? apiMessages : mockMessages;
+    const rooms = useApi ? apiRooms : allowMockFallback ? mockRooms : [];
+    const activeRoom = useApi ? apiActiveRoom : allowMockFallback ? mockActiveRoom : null;
+    const messages = useApi ? apiMessages : allowMockFallback ? mockMessages : [];
 
     const freezeLeftMs = Math.max(0, freezeUntil - clockTick);
     const freezeMessage =
@@ -357,11 +369,16 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         }
 
         if (useApi) {
+            // 실채팅 첨부 업로드(S3 object key) 연동 전에는 텍스트만 전송한다.
+            if (attachments.length > 0) {
+                setNotice("실채팅 첨부 업로드가 준비되기 전에는 텍스트만 보낼 수 있어요.");
+                return;
+            }
+
             setSubmitting(true);
             const sent = await sendChatMessageApi({
                 chatRoomId: roomId,
                 content,
-                mediaKeys: attachments.map((item) => item.name),
             });
             setSubmitting(false);
 
@@ -592,6 +609,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                         translatedIds={translatedIds}
                         freezeMessage={freezeMessage}
                         notice={notice}
+                        attachDisabled={useApi}
                         onDraftChange={setDraft}
                         onAttach={handleAttach}
                         onRemoveAttachment={(id) =>
