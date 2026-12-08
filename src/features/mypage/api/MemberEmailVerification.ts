@@ -12,6 +12,7 @@ import { requireUserAuth } from "@/features/mypage/api/RequireUserAuth";
 import {
     MEMBER_ACCOUNT_ACTIONS_READY,
     MEMBER_EMAIL_VERIFICATION_UNAVAILABLE_MESSAGE,
+    MEMBER_PASSWORD_CHANGE_READY,
     type MemberAccountActionFailureReason,
 } from "@/features/mypage/model/MemberAccountActions";
 import {
@@ -71,6 +72,12 @@ function isPurpose(value: unknown): value is MemberEmailPurpose {
 
 function toApiPurpose(purpose: MemberEmailPurpose): "PASSWORD_CHANGE" | "WITHDRAW" {
     return purpose === "WITHDRAWAL" ? "WITHDRAW" : "PASSWORD_CHANGE";
+}
+
+function isMemberEmailPurposeReady(purpose: MemberEmailPurpose): boolean {
+    return purpose === "PASSWORD_CHANGE"
+        ? MEMBER_PASSWORD_CHANGE_READY
+        : MEMBER_ACCOUNT_ACTIONS_READY;
 }
 
 function parseExpiresAtMs(value: unknown): number | undefined {
@@ -204,7 +211,7 @@ export async function sendMemberEmailCode(input: {
     expectedMemberId: string;
     purpose: MemberEmailPurpose;
 }): Promise<MemberEmailActionResult> {
-    if (!MEMBER_ACCOUNT_ACTIONS_READY) {
+    if (!isMemberEmailPurposeReady(input.purpose)) {
         return { ok: false, message: MEMBER_EMAIL_VERIFICATION_UNAVAILABLE_MESSAGE };
     }
 
@@ -262,7 +269,7 @@ export async function confirmMemberEmailCode(input: {
     purpose: MemberEmailPurpose;
     verificationCode: string;
 }): Promise<MemberEmailActionResult> {
-    if (!MEMBER_ACCOUNT_ACTIONS_READY) {
+    if (!isMemberEmailPurposeReady(input.purpose)) {
         return { ok: false, message: MEMBER_EMAIL_VERIFICATION_UNAVAILABLE_MESSAGE };
     }
 
@@ -348,7 +355,7 @@ export async function consumeMemberEmailProof(input: {
     purpose: MemberEmailPurpose;
     verificationToken: string;
 }): Promise<MemberEmailActionResult> {
-    if (!MEMBER_ACCOUNT_ACTIONS_READY) {
+    if (!isMemberEmailPurposeReady(input.purpose)) {
         return {
             ok: false,
             reason: "requires_reauth",

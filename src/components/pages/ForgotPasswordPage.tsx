@@ -205,11 +205,7 @@ export function ForgotPasswordPage() {
             setPassword("");
             setConfirmPassword("");
             setVerificationToken("");
-            setSuccess(
-                result.stubbed
-                    ? "화면 흐름 확인용으로 처리했습니다. 서버 비밀번호는 아직 바뀌지 않았어요. 로그인으로 이동합니다."
-                    : "비밀번호를 변경했습니다. 로그인으로 이동합니다.",
-            );
+            setSuccess("비밀번호를 변경했습니다. 로그인으로 이동합니다.");
             window.setTimeout(() => {
                 router.push("/login");
             }, 800);
