@@ -73,9 +73,18 @@ export async function requestUserApiResponse(
     return response;
 }
 
-export async function readUserApiErrorMessage(
+export type UserApiErrorBody = {
+    message?: string;
+    code?: number;
+    status?: number;
+    email?: string | null;
+    emailInputRequired?: boolean;
+    emailVerificationRequired?: boolean;
+};
+
+export async function readUserApiErrorBody(
     response: Response,
-): Promise<string | undefined> {
+): Promise<UserApiErrorBody | undefined> {
     try {
         const body: unknown = await response.json();
 
@@ -83,24 +92,45 @@ export async function readUserApiErrorMessage(
             return undefined;
         }
 
-        // 회원 서비스 ErrorResponseDto: timestamp, status, code, message
-        if (typeof body.message === "string" && body.message.trim() !== "") {
-            return body.message.trim();
-        }
+        const message =
+            typeof body.message === "string" && body.message.trim() !== ""
+                ? body.message.trim()
+                : typeof body.detail === "string" && body.detail.trim() !== ""
+                  ? body.detail.trim()
+                  : typeof body.error === "string" && body.error.trim() !== ""
+                    ? body.error.trim()
+                    : undefined;
 
-        if (typeof body.detail === "string" && body.detail.trim() !== "") {
-            return body.detail.trim();
-        }
-
-        // Spring 기본 500 본문: error, path
-        if (typeof body.error === "string" && body.error.trim() !== "") {
-            return body.error.trim();
-        }
+        return {
+            message,
+            code: typeof body.code === "number" ? body.code : undefined,
+            status: typeof body.status === "number" ? body.status : undefined,
+            email:
+                typeof body.email === "string" && body.email.trim() !== ""
+                    ? body.email.trim()
+                    : body.email === null
+                      ? null
+                      : undefined,
+            emailInputRequired:
+                typeof body.emailInputRequired === "boolean"
+                    ? body.emailInputRequired
+                    : undefined,
+            emailVerificationRequired:
+                typeof body.emailVerificationRequired === "boolean"
+                    ? body.emailVerificationRequired
+                    : undefined,
+        };
     } catch {
         return undefined;
     }
+}
 
-    return undefined;
+export async function readUserApiErrorMessage(
+    response: Response,
+): Promise<string | undefined> {
+    const body = await readUserApiErrorBody(response);
+
+    return body?.message;
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {

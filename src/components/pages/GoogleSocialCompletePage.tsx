@@ -36,6 +36,12 @@ export function GoogleSocialCompletePage() {
                 }
 
                 setMessage(result.message);
+
+                if (result.needsSocialSignup) {
+                    router.replace(result.next);
+                    return;
+                }
+
                 router.replace(
                     withSearchParams(result.next, {
                         socialError: result.message,

@@ -14,6 +14,10 @@ import {
     type GoogleAuthIntent,
 } from "@/features/auth/api/GoogleAuthIntent";
 import { readGoogleAuthJwtClaims } from "@/features/auth/api/GoogleAuthJwt";
+import {
+    clearGoogleSocialPending,
+    saveGoogleSocialPending,
+} from "@/features/auth/api/GoogleSocialPending";
 import { loginWithGoogle, signupWithGoogle } from "@/features/auth/api/SocialAuthApi";
 import type { LoginMember } from "@/features/auth/api/LoginApi";
 import { readNextPath, withSearchParams } from "@/features/auth/model/MemberPath";
@@ -26,6 +30,7 @@ export type GoogleAuthCompleteResult =
           next: string;
           intent?: GoogleAuthIntent;
           signupCompleted?: boolean;
+          needsSocialSignup?: boolean;
       };
 
 export async function startGoogleAuth(input: {
@@ -72,6 +77,15 @@ function failureRedirectPath(intent: GoogleAuthIntent, savedNext: string): strin
     return withSearchParams("/login", { next: resumeNext });
 }
 
+async function clearNextAuthSession(): Promise<void> {
+    // Respark JWT 세션만 쓰고, NextAuth 세션은 교환 후 정리한다.
+    try {
+        await signOut({ redirect: false });
+    } catch {
+        // NextAuth 세션 정리 실패는 Respark 로그인 결과와 분리한다.
+    }
+}
+
 export async function completeGoogleAuth(
     oauthRequestId?: string | null,
 ): Promise<GoogleAuthCompleteResult> {
@@ -111,11 +125,11 @@ export async function completeGoogleAuth(
         }
 
         const google = await readGoogleAuthJwtClaims();
-        const providerUserId = google?.providerUserId?.trim() ?? "";
         const email = google?.email?.trim() ?? "";
         const idToken = google?.idToken?.trim() ?? "";
 
-        if (providerUserId === "" || idToken === "") {
+        // providerUserId는 화면·디버그용이다. 회원 서비스는 idToken의 sub만 인증 근거로 쓴다.
+        if (idToken === "") {
             return {
                 ok: false,
                 message: "Google 인증에 실패했어요. 다시 시도해 주세요.",
@@ -124,26 +138,28 @@ export async function completeGoogleAuth(
             };
         }
 
-        const result =
-            intentPayload.intent === "signup"
-                ? await signupWithGoogle({
-                      providerUserId,
-                      email,
-                      idToken,
-                      agreements: intentPayload.agreements,
-                  })
-                : await loginWithGoogle({
-                      providerUserId,
-                      idToken,
-                      email,
-                  });
+        // 가입·로그인 모두 먼저 소셜 로그인을 시도한다. 미연결이면 4106으로 가입 분기를 탄다.
+        const loginResult = await loginWithGoogle({
+            idToken,
+            email: email !== "" ? email : undefined,
+        });
 
-        if (!result.ok) {
-            if (result.signupCompleted) {
+        if (loginResult.ok) {
+            await clearGoogleSocialPending();
+            return {
+                ok: true,
+                member: loginResult.member,
+                next: readNextPath(savedNext),
+                intent: intentPayload.intent,
+            };
+        }
+
+        if (!("signupRequired" in loginResult) || !loginResult.signupRequired) {
+            if ("signupCompleted" in loginResult && loginResult.signupCompleted) {
                 return {
                     ok: false,
                     signupCompleted: true,
-                    message: result.message,
+                    message: loginResult.message,
                     next: "/login",
                     intent: intentPayload.intent,
                 };
@@ -151,26 +167,73 @@ export async function completeGoogleAuth(
 
             return {
                 ok: false,
-                message: result.message,
+                message: loginResult.message,
                 next: failureRedirectPath(intentPayload.intent, savedNext),
                 intent: intentPayload.intent,
             };
         }
 
+        const agreements = intentPayload.agreements;
+        const canSignupNow =
+            intentPayload.intent === "signup" &&
+            agreements.length > 0 &&
+            !loginResult.emailVerificationRequired &&
+            !loginResult.emailInputRequired;
+
+        if (canSignupNow) {
+            const signupResult = await signupWithGoogle({
+                idToken,
+                email: loginResult.email ?? (email !== "" ? email : null),
+                agreements,
+            });
+
+            if (signupResult.ok) {
+                await clearGoogleSocialPending();
+                return {
+                    ok: true,
+                    member: signupResult.member,
+                    next: readNextPath(savedNext),
+                    intent: intentPayload.intent,
+                };
+            }
+
+            if ("signupCompleted" in signupResult && signupResult.signupCompleted) {
+                return {
+                    ok: false,
+                    signupCompleted: true,
+                    message: signupResult.message,
+                    next: "/login",
+                    intent: intentPayload.intent,
+                };
+            }
+
+            return {
+                ok: false,
+                message: signupResult.message,
+                next: failureRedirectPath(intentPayload.intent, savedNext),
+                intent: intentPayload.intent,
+            };
+        }
+
+        // 약관·이메일 확인이 더 필요하면 idToken을 HttpOnly pending에 두고 가입 화면으로 보낸다.
+        await saveGoogleSocialPending({
+            idToken,
+            email: loginResult.email,
+            emailInputRequired: loginResult.emailInputRequired,
+            emailVerificationRequired: loginResult.emailVerificationRequired,
+            next: savedNext,
+            agreements,
+        });
+
         return {
-            ok: true,
-            member: result.member,
-            next: readNextPath(savedNext),
+            ok: false,
+            needsSocialSignup: true,
+            message: loginResult.message,
+            next: "/auth/social/signup",
             intent: intentPayload.intent,
         };
     } finally {
         await clearGoogleAuthIntent(requestId);
-
-        // Respark JWT 세션만 쓰고, NextAuth 세션은 교환 후 정리한다.
-        try {
-            await signOut({ redirect: false });
-        } catch {
-            // NextAuth 세션 정리 실패는 Respark 로그인 결과와 분리한다.
-        }
+        await clearNextAuthSession();
     }
 }

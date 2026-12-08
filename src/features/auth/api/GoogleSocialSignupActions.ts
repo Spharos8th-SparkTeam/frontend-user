@@ -1,0 +1,167 @@
+"use server";
+
+import {
+    clearGoogleSocialPending,
+    readGoogleSocialPending,
+    readGoogleSocialPendingView,
+} from "@/features/auth/api/GoogleSocialPending";
+import {
+    GOOGLE_SOCIAL_AUTH_UNAVAILABLE_MESSAGE,
+    isGoogleSocialAuthEnabled,
+} from "@/features/auth/api/GoogleAuthConfig";
+import type { GoogleAuthAgreement } from "@/features/auth/api/GoogleAuthIntent";
+import { signupWithGoogle } from "@/features/auth/api/SocialAuthApi";
+import type { LoginMember } from "@/features/auth/api/LoginApi";
+import { readNextPath } from "@/features/auth/model/MemberPath";
+import {
+    confirmSocialSignupCode,
+    sendSocialSignupCode,
+} from "@/features/auth/api/SignUpApi";
+
+export type FinishGoogleSocialSignupResult =
+    | { ok: true; member: LoginMember; next: string }
+    | { ok: false; message: string; signupCompleted?: boolean };
+
+export async function getGoogleSocialSignupState() {
+    if (!isGoogleSocialAuthEnabled()) {
+        return {
+            ok: false as const,
+            message: GOOGLE_SOCIAL_AUTH_UNAVAILABLE_MESSAGE,
+        };
+    }
+
+    const view = await readGoogleSocialPendingView();
+
+    if (!view) {
+        return {
+            ok: false as const,
+            message: "Google 가입 정보가 만료됐어요. 로그인 또는 회원가입에서 다시 시도해 주세요.",
+        };
+    }
+
+    return {
+        ok: true as const,
+        ...view,
+    };
+}
+
+export async function sendGoogleSocialSignupCode(email: string) {
+    const pending = await readGoogleSocialPending();
+
+    if (!pending) {
+        return {
+            ok: false as const,
+            message: "Google 가입 정보가 만료됐어요. 다시 시도해 주세요.",
+        };
+    }
+
+    if (!pending.emailVerificationRequired) {
+        return {
+            ok: false as const,
+            message: "이 Google 계정은 별도 이메일 인증이 필요하지 않아요.",
+        };
+    }
+
+    const target = email.trim() || pending.email?.trim() || "";
+
+    if (target === "") {
+        return { ok: false as const, message: "이메일을 입력해 주세요." };
+    }
+
+    if (!pending.emailInputRequired && pending.email && pending.email !== target) {
+        return {
+            ok: false as const,
+            message: "Google 계정 이메일과 다른 주소로는 인증할 수 없어요.",
+        };
+    }
+
+    return sendSocialSignupCode(target);
+}
+
+export async function confirmGoogleSocialSignupCode(input: {
+    email: string;
+    verificationCode: string;
+}) {
+    const pending = await readGoogleSocialPending();
+
+    if (!pending) {
+        return {
+            ok: false as const,
+            message: "Google 가입 정보가 만료됐어요. 다시 시도해 주세요.",
+        };
+    }
+
+    const target = input.email.trim() || pending.email?.trim() || "";
+
+    if (target === "") {
+        return { ok: false as const, message: "이메일을 입력해 주세요." };
+    }
+
+    return confirmSocialSignupCode(target, input.verificationCode);
+}
+
+export async function finishGoogleSocialSignup(input: {
+    email?: string;
+    verificationToken?: string;
+    agreements: GoogleAuthAgreement[];
+}): Promise<FinishGoogleSocialSignupResult> {
+    if (!isGoogleSocialAuthEnabled()) {
+        return { ok: false, message: GOOGLE_SOCIAL_AUTH_UNAVAILABLE_MESSAGE };
+    }
+
+    const pending = await readGoogleSocialPending();
+
+    if (!pending) {
+        return {
+            ok: false,
+            message: "Google 가입 정보가 만료됐어요. 로그인 또는 회원가입에서 다시 시도해 주세요.",
+        };
+    }
+
+    const agreements =
+        input.agreements.length > 0
+            ? input.agreements
+            : pending.agreements.filter((item) => item.agreed);
+
+    if (agreements.length === 0 || agreements.every((item) => !item.agreed)) {
+        return { ok: false, message: "필수 약관에 동의해 주세요." };
+    }
+
+    const email = input.email?.trim() || pending.email || null;
+    const verificationToken = input.verificationToken?.trim() || null;
+
+    if (pending.emailVerificationRequired && !verificationToken) {
+        return { ok: false, message: "이메일 인증을 완료해 주세요." };
+    }
+
+    if ((pending.emailInputRequired || pending.emailVerificationRequired) && !email) {
+        return { ok: false, message: "이메일을 입력해 주세요." };
+    }
+
+    const result = await signupWithGoogle({
+        idToken: pending.idToken,
+        email,
+        verificationToken,
+        agreements,
+    });
+
+    if (result.ok) {
+        await clearGoogleSocialPending();
+        return {
+            ok: true,
+            member: result.member,
+            next: readNextPath(pending.next),
+        };
+    }
+
+    if ("signupCompleted" in result && result.signupCompleted) {
+        await clearGoogleSocialPending();
+        return {
+            ok: false,
+            signupCompleted: true,
+            message: result.message,
+        };
+    }
+
+    return { ok: false, message: result.message };
+}

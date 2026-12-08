@@ -1,6 +1,5 @@
-// 회원 서비스가 Google 증표 검증·계정 저장·JWT 발급을 연 뒤에만 true로 켠다.
-// 현재 develop 스텁은 Bearer 필수·미저장·Authorization 미발급이라 켜면 401이 난다.
-export const GOOGLE_SOCIAL_AUTH_READY = false;
+// 회원 서비스 feature/31-googleSocialAuth의 Google 증표 검증·계정 저장·JWT 발급과 맞춘다.
+export const GOOGLE_SOCIAL_AUTH_READY = true;
 
 export const GOOGLE_SOCIAL_AUTH_UNAVAILABLE_MESSAGE =
     "Google 가입·로그인은 회원 서비스 소셜 인증이 연동된 뒤 이용할 수 있어요.";

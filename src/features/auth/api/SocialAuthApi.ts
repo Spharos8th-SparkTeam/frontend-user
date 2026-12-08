@@ -1,7 +1,7 @@
 "use server";
 
 // 소셜 가입·로그인은 회원 서비스가 CORS를 열지 않으므로 서버에서만 호출한다.
-// Google 증표 검증·계정 저장·JWT 발급이 배포되기 전에는 GOOGLE_SOCIAL_AUTH_READY로 막는다.
+// backend-user feature/31-googleSocialAuth: idToken만 인증 근거로 쓰고 providerUserId·nickname은 받지 않는다.
 
 import { setAuthSession } from "@/features/auth/api/AuthSessionCookie";
 import {
@@ -11,18 +11,26 @@ import {
 import type { GoogleAuthAgreement } from "@/features/auth/api/GoogleAuthIntent";
 import {
     isRecord,
-    readUserApiErrorMessage,
+    readUserApiErrorBody,
     readUuidString,
     requestUserApi,
     requestUserApiResponse,
 } from "@/features/auth/api/UserApiClient";
 import type { LoginMember } from "@/features/auth/api/LoginApi";
 
+export type SocialSignupRequired = {
+    email: string | null;
+    emailInputRequired: boolean;
+    emailVerificationRequired: boolean;
+};
+
 export type SocialAuthResult =
     | { ok: true; member: LoginMember }
-    | { ok: false; message: string; signupCompleted?: boolean };
+    | { ok: false; message: string; signupCompleted?: boolean }
+    | ({ ok: false; signupRequired: true; message: string } & SocialSignupRequired);
 
 const GOOGLE_PROVIDER = "GOOGLE";
+const SOCIAL_SIGNUP_REQUIRED_CODE = 4106;
 
 function readAuthorization(value: string | null): string | undefined {
     const authorization = value?.trim();
@@ -72,32 +80,35 @@ function toLoginMember(value: unknown, fallbackEmail: string): LoginMember | und
     };
 }
 
-// TODO: 백엔드가 소셜 가입 닉네임을 서버에서 자동 생성하면 nickname 전송을 제거한다 (#89).
-function nicknameFromEmail(email: string): string {
-    const local = email.split("@")[0]?.trim() ?? "";
-
-    if (local !== "") {
-        return local.slice(0, 30);
-    }
-
-    return "google-user";
+function toSignupRequired(
+    body: Awaited<ReturnType<typeof readUserApiErrorBody>>,
+    fallbackMessage: string,
+): Extract<SocialAuthResult, { signupRequired: true }> {
+    return {
+        ok: false,
+        signupRequired: true,
+        message: body?.message?.trim() || fallbackMessage,
+        email: body?.email === undefined ? null : body.email,
+        emailInputRequired: body?.emailInputRequired === true,
+        emailVerificationRequired: body?.emailVerificationRequired === true,
+    };
 }
 
 export async function signupWithGoogle(input: {
-    providerUserId: string;
-    email: string;
     idToken: string;
+    email?: string | null;
+    verificationToken?: string | null;
     agreements: GoogleAuthAgreement[];
 }): Promise<SocialAuthResult> {
     if (!isGoogleSocialAuthEnabled()) {
         return { ok: false, message: GOOGLE_SOCIAL_AUTH_UNAVAILABLE_MESSAGE };
     }
 
-    const email = input.email.trim();
-    const providerUserId = input.providerUserId.trim();
     const idToken = input.idToken.trim();
+    const email = input.email?.trim() ?? "";
+    const verificationToken = input.verificationToken?.trim() ?? "";
 
-    if (providerUserId === "" || email === "" || idToken === "") {
+    if (idToken === "") {
         return { ok: false, message: "Google 계정 정보가 없습니다." };
     }
 
@@ -107,14 +118,14 @@ export async function signupWithGoogle(input: {
 
     try {
         // 가입 201은 계정만 만든다. 토큰은 이어지는 소셜 로그인에서 받는다.
+        // nickname·providerUserId는 서버가 idToken에서 처리하므로 보내지 않는다.
         await requestUserApi("/api/v1/auth/social/signup", {
             method: "POST",
             body: JSON.stringify({
                 provider: GOOGLE_PROVIDER,
-                providerUserId,
                 idToken,
-                email,
-                nickname: nicknameFromEmail(email),
+                ...(email !== "" ? { email } : {}),
+                ...(verificationToken !== "" ? { verificationToken } : {}),
                 preferredLanguage: "ko",
                 agreements: input.agreements,
             }),
@@ -130,13 +141,20 @@ export async function signupWithGoogle(input: {
     }
 
     const loginResult = await loginWithGoogle({
-        providerUserId,
         idToken,
-        email,
+        email: email !== "" ? email : undefined,
     });
 
     if (loginResult.ok) {
         return loginResult;
+    }
+
+    if ("signupRequired" in loginResult && loginResult.signupRequired) {
+        return {
+            ok: false,
+            signupCompleted: true,
+            message: `가입은 완료됐어요. Google로 로그인해 주세요. ${loginResult.message}`,
+        };
     }
 
     // 계정은 이미 생겼으므로 가입 화면으로 되돌리지 않고 로그인 재시도를 안내한다.
@@ -148,7 +166,6 @@ export async function signupWithGoogle(input: {
 }
 
 export async function loginWithGoogle(input: {
-    providerUserId: string;
     idToken: string;
     email?: string;
 }): Promise<SocialAuthResult> {
@@ -156,10 +173,9 @@ export async function loginWithGoogle(input: {
         return { ok: false, message: GOOGLE_SOCIAL_AUTH_UNAVAILABLE_MESSAGE };
     }
 
-    const providerUserId = input.providerUserId.trim();
     const idToken = input.idToken.trim();
 
-    if (providerUserId === "" || idToken === "") {
+    if (idToken === "") {
         return { ok: false, message: "Google 계정 정보가 없습니다." };
     }
 
@@ -168,17 +184,20 @@ export async function loginWithGoogle(input: {
             method: "POST",
             body: JSON.stringify({
                 provider: GOOGLE_PROVIDER,
-                providerUserId,
                 idToken,
             }),
         });
 
         if (!response.ok) {
-            const detail = await readUserApiErrorMessage(response);
+            const detail = await readUserApiErrorBody(response);
+
+            if (response.status === 401 && detail?.code === SOCIAL_SIGNUP_REQUIRED_CODE) {
+                return toSignupRequired(detail, "소셜 회원가입이 필요합니다.");
+            }
 
             return {
                 ok: false,
-                message: detail ?? `회원 서비스 응답 ${response.status}. /api/v1/auth/social/login`,
+                message: detail?.message ?? `회원 서비스 응답 ${response.status}. /api/v1/auth/social/login`,
             };
         }
 
