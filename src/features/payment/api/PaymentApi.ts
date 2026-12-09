@@ -129,8 +129,15 @@ function readPaymentApiUrl(): string {
 }
 
 function isPaymentApiViaGateway(): boolean {
-    if (process.env.PAYMENT_API_VIA_GATEWAY === "true") {
+    const flag = process.env.PAYMENT_API_VIA_GATEWAY?.trim().toLowerCase();
+
+    // 명시 설정을 URL 추론보다 우선한다. false인데 포트 8000이면 직접 호출(X-Internal-Token)이다.
+    if (flag === "true") {
         return true;
+    }
+
+    if (flag === "false") {
+        return false;
     }
 
     const url = process.env.PAYMENT_API_URL?.trim() ?? "";

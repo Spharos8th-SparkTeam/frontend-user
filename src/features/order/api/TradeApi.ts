@@ -304,6 +304,8 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
     const buyerNickname = readString(value.buyerNickname) ?? "구매자";
     const paidAtRaw = readString(value.paidAt);
     const paidAt = formatDateTime(paidAtRaw ?? null);
+    // 계약: 거래 상세는 해당 주문의 결제 UUID를 paymentUuid(또는 paymentId)로 내려준다.
+    // backend-purchase-delivery develop에는 아직 없어 결제 상세 보강이 건너뛰어질 수 있다.
     const paymentUuid =
         readString(value.paymentUuid)?.trim() ||
         readString(value.paymentId)?.trim() ||
