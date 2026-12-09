@@ -55,7 +55,7 @@ function readMediaBaseRemotePatterns(): ImageRemotePattern[] {
     return pattern ? [pattern] : [];
 }
 
-// 업로드용 버킷과 상세 mediaUrl 호스트가 같도록 S3_BUCKET_NAME·AWS_REGION도 허용한다.
+// 카드·상세 mediaUrl이 S3 절대경로일 때 버킷 호스트를 허용한다.
 function readS3BucketRemotePatterns(): ImageRemotePattern[] {
     const bucket = process.env.S3_BUCKET_NAME?.trim();
     const region = process.env.AWS_REGION?.trim() || "ap-northeast-2";

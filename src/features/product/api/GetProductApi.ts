@@ -395,6 +395,35 @@ function readNumber(value: unknown): number | undefined {
     return undefined;
 }
 
+// ProductCardResponseDto 썸네일. mediaUrl 우선, 없으면 fileName / 구 thumbnailFileName.
+function readProductCardImageUrl(value: Record<string, unknown>): string {
+    const fileType =
+        typeof value.fileType === "string" ? value.fileType.trim().toUpperCase() : "";
+
+    // 카드 썸네일은 IMAGE만 쓴다. VIDEO면 표시 URL을 비운다.
+    if (fileType === "VIDEO") {
+        return "";
+    }
+
+    const mediaUrl = typeof value.mediaUrl === "string" ? value.mediaUrl.trim() : "";
+
+    if (mediaUrl !== "") {
+        return resolveProductImageUrl(mediaUrl);
+    }
+
+    const fileName = typeof value.fileName === "string" ? value.fileName.trim() : "";
+
+    if (fileName !== "") {
+        return resolveProductImageUrl(fileName);
+    }
+
+    // 구 목록 응답 호환
+    const legacyThumbnail =
+        typeof value.thumbnailFileName === "string" ? value.thumbnailFileName.trim() : "";
+
+    return resolveProductImageUrl(legacyThumbnail);
+}
+
 function toHomeProduct(value: unknown): HomeProduct {
     if (!isRecord(value)) {
         throw new Error("상품 목록 응답 형식이 다릅니다.");
@@ -418,9 +447,7 @@ function toHomeProduct(value: unknown): HomeProduct {
     return {
         id: value.productUuid,
         title: value.title,
-        imageUrl: resolveProductImageUrl(
-            typeof value.thumbnailFileName === "string" ? value.thumbnailFileName : "",
-        ),
+        imageUrl: readProductCardImageUrl(value),
         category: value.categoryName,
         price,
         saleStatus,
@@ -447,7 +474,7 @@ function resolveProductImageUrl(thumbnailFileName: string): string {
         return `${base}${path}`;
     }
 
-    // 상세 mediaUrl이 없고 PRODUCT_MEDIA_BASE_URL도 비었을 때, 업로드 버킷 공개 URL로 폴백한다.
+    // mediaUrl이 상대/키만 오고 PRODUCT_MEDIA_BASE_URL이 비었을 때 업로드 버킷으로 폴백한다.
     const bucket = process.env.S3_BUCKET_NAME?.trim();
     const region = process.env.AWS_REGION?.trim() || "ap-northeast-2";
 
