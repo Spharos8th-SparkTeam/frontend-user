@@ -21,6 +21,7 @@ export type SellFormProps = {
     media: SellMediaItem[];
     mediaLimit?: number;
     mediaAddDisabled?: boolean;
+    mediaEditDisabled?: boolean;
     onSelectFile: (file: File) => void;
     onRetryFile?: (itemId: string, file: File) => void;
     onRemoveMedia?: (itemId: string) => void;
@@ -80,6 +81,7 @@ export function SellForm({
     media,
     mediaLimit,
     mediaAddDisabled,
+    mediaEditDisabled,
     onSelectFile,
     onRetryFile,
     onRemoveMedia,
@@ -158,6 +160,7 @@ export function SellForm({
                 media={media}
                 mediaLimit={mediaLimit}
                 mediaAddDisabled={mediaAddDisabled}
+                mediaEditDisabled={mediaEditDisabled}
                 onSelectFile={onSelectFile}
                 onRetryFile={onRetryFile}
                 onRemoveMedia={onRemoveMedia}

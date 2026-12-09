@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import type { SellMediaItem } from "@/components/organisms/MediaUploader";
 import { SellTemplate } from "@/components/templates/SellTemplate";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
-import { reuseProductMediaAsTemp } from "@/features/media/api/ReuseProductMediaAsTemp";
+import { reuseProductMediasAsTemp } from "@/features/media/api/ReuseProductMediaAsTemp";
 import { uploadSellMediaFile } from "@/features/media/api/UploadSellMediaFile";
 import { createProduct, type ProductCreateStatus } from "@/features/product/api/CreateProductApi";
 import type { ProductDetail } from "@/features/product/api/GetProductDetail";
@@ -83,6 +83,22 @@ function readEditingMediaSignature(editing: ProductDetail): string {
     }
 
     return editing.images.join("|");
+}
+
+function readCurrentMediaSignature(items: SellMediaItem[]): string {
+    return items
+        .map(
+            (item) =>
+                item.confirmedSourceFileName?.trim() ||
+                item.objectKey?.trim() ||
+                item.mediaUuid?.trim() ||
+                item.src,
+        )
+        .join("|");
+}
+
+function isMediaListUnchanged(editing: ProductDetail, items: SellMediaItem[]): boolean {
+    return readEditingMediaSignature(editing) === readCurrentMediaSignature(items);
 }
 
 export function SellPage({ editing }: SellPageProps) {
@@ -231,7 +247,18 @@ export function SellPage({ editing }: SellPageProps) {
         );
     }
 
+    // 판매완료를 유지하는 동안·제출 중에는 미디어 조작을 막는다.
+    const soldMediaLocked =
+        Boolean(editing) &&
+        editing?.product.saleStatus === SALE_STATUS.SOLD &&
+        status !== SALE_STATUS.ON_SALE;
+    const mediaEditLocked = submitting || soldMediaLocked;
+
     async function selectFile(file: File) {
+        if (submittingRef.current || mediaEditLocked) {
+            return;
+        }
+
         if (!isAllowedFile(file)) {
             setNotice("png, jpg, jpeg, mp4, mov 파일만 올릴 수 있어요.");
             return;
@@ -258,6 +285,10 @@ export function SellPage({ editing }: SellPageProps) {
     }
 
     async function retryFailedMedia(itemId: string, file: File) {
+        if (submittingRef.current || mediaEditLocked) {
+            return;
+        }
+
         if (!isAllowedFile(file)) {
             setNotice("png, jpg, jpeg, mp4, mov 파일만 올릴 수 있어요.");
             return;
@@ -285,6 +316,10 @@ export function SellPage({ editing }: SellPageProps) {
     }
 
     function removeMedia(itemId: string) {
+        if (submittingRef.current || mediaEditLocked) {
+            return;
+        }
+
         markDraft();
         setMedia((current) => {
             const target = current.find((item) => item.id === itemId);
@@ -299,7 +334,7 @@ export function SellPage({ editing }: SellPageProps) {
     }
 
     function moveMedia(fromIndex: number, toIndex: number) {
-        if (fromIndex === toIndex) {
+        if (submittingRef.current || mediaEditLocked || fromIndex === toIndex) {
             return;
         }
 
@@ -398,7 +433,8 @@ export function SellPage({ editing }: SellPageProps) {
             const priceUnchanged = Number(price) === editing.product.price;
             const categoryUnchanged =
                 category === editing.product.category && country === editing.product.country;
-            const mediaUnchanged = media.every((item) => !item.mediaUuid);
+            // mediaUuid가 없는 확정 사진도 개수·순서·원본 키 변경을 감지한다.
+            const mediaUnchanged = isMediaListUnchanged(editing, media);
 
             if (
                 !titleUnchanged ||
@@ -485,51 +521,92 @@ export function SellPage({ editing }: SellPageProps) {
 
             // 수정: 남은 확정 사진(일부 삭제 후 유지분)은 S3 복사 → POST /media/temp → 새 TEMP UUID.
             // 이미 mediaUuid가 있어도 직전 제출에서 CONFIRMED가 된 UUID일 수 있어, confirmedSource는 항상 재TEMP한다.
+            // 상세 GET은 조회수를 올리므로, 판매자 UUID·수정 화면 medias·S3 소유로 한 번에 확인한다.
             if (editing) {
+                if (editing.medias.length === 0) {
+                    setNotice(
+                        "상품 미디어 메타(fileType·fileSize)가 없어요. 상세 medias와 PUT mediaUuids 교체를 지원하는 backend-product(feature/45-productUpdateMediaConfirm 또는 feature/47-productMediaTempDelete 이상)를 배포한 뒤 다시 열어 주세요.",
+                    );
+                    return;
+                }
+
                 setNotice("기존 사진을 TEMP로 준비하는 중이에요...");
-                const ensured: SellMediaItem[] = [];
 
-                for (const item of workingMedia) {
-                    const sourceFileName = item.confirmedSourceFileName?.trim() ?? "";
+                const confirmedItems = workingMedia.filter(
+                    (item) => (item.confirmedSourceFileName?.trim() ?? "") !== "",
+                );
+                const freshTempItems = workingMedia.filter(
+                    (item) =>
+                        (item.confirmedSourceFileName?.trim() ?? "") === "" &&
+                        Boolean(item.mediaUuid?.trim()),
+                );
+                const incomplete = workingMedia.some(
+                    (item) =>
+                        (item.confirmedSourceFileName?.trim() ?? "") === "" &&
+                        !item.mediaUuid?.trim(),
+                );
 
-                    if (sourceFileName !== "") {
-                        const reused = await reuseProductMediaAsTemp({
-                            productUuid: editing.product.id,
-                            sourceFileName,
-                        });
-
-                        if (!reused.ok) {
-                            setNotice(reused.message);
-                            return;
-                        }
-
-                        ensured.push({
-                            ...item,
-                            mediaUuid: reused.data.mediaUuid,
-                            mediaUrl: reused.data.mediaUrl,
-                            objectKey: reused.data.fileName,
-                            // TEMP 재등록이 끝났어도 원본 확정 키는 유지해, 재시도 때도 다시 TEMP를 만든다.
-                            confirmedSourceFileName: sourceFileName,
-                            uploadStatus: "uploaded",
-                            uploadError: undefined,
-                        });
-                        continue;
-                    }
-
-                    if (item.mediaUuid?.trim()) {
-                        // 이번 세션에서 사진첩으로 새로 올린 TEMP
-                        ensured.push(item);
-                        continue;
-                    }
-
+                if (incomplete) {
                     setNotice(
                         "미디어 정보가 부족해요. 사진을 지우고 사진첩에서 다시 올려 주세요.",
                     );
                     return;
                 }
 
-                workingMedia = ensured;
-                setMedia(ensured);
+                const mediaMetaByFileName = new Map(
+                    editing.medias.map((item) => [item.fileName, item] as const),
+                );
+                const reused =
+                    confirmedItems.length === 0
+                        ? { ok: true as const, items: [] }
+                        : await reuseProductMediasAsTemp({
+                              productUuid: editing.product.id,
+                              sellerUuid: editing.seller.id,
+                              sources: confirmedItems.map((item) => {
+                                  const sourceFileName = item.confirmedSourceFileName!.trim();
+                                  const known = mediaMetaByFileName.get(sourceFileName);
+
+                                  return {
+                                      sourceFileName,
+                                      fileSize: known?.fileSize,
+                                      fileType: known?.fileType,
+                                  };
+                              }),
+                          });
+
+                if (!reused.ok) {
+                    setNotice(reused.message);
+                    return;
+                }
+
+                if (reused.items.length !== confirmedItems.length) {
+                    setNotice("기존 사진을 TEMP로 준비하지 못했어요. 다시 시도해 주세요.");
+                    return;
+                }
+
+                const ensured: SellMediaItem[] = [
+                    ...confirmedItems.map((item, index) => {
+                        const temp = reused.items[index]!;
+                        const sourceFileName = item.confirmedSourceFileName!.trim();
+
+                        return {
+                            ...item,
+                            mediaUuid: temp.mediaUuid,
+                            mediaUrl: temp.mediaUrl,
+                            objectKey: temp.fileName,
+                            // TEMP 재등록이 끝났어도 원본 확정 키는 유지해, 재시도 때도 다시 TEMP를 만든다.
+                            confirmedSourceFileName: sourceFileName,
+                            uploadStatus: "uploaded" as const,
+                            uploadError: undefined,
+                        };
+                    }),
+                    ...freshTempItems,
+                ];
+
+                // 제출 시작 시점 목록 순서를 유지한다(삭제·추가 혼합).
+                const ensuredById = new Map(ensured.map((item) => [item.id, item] as const));
+                workingMedia = workingMedia.map((item) => ensuredById.get(item.id) ?? item);
+                setMedia(workingMedia);
                 setNotice("");
             }
 
@@ -620,10 +697,14 @@ export function SellPage({ editing }: SellPageProps) {
             form={{
                 mediaLabel: "사진 / 동영상",
                 mediaHint: editing
-                    ? "일부만 ×로 지우고 나머지를 유지할 수 있어요. 저장 시 남은 확정 사진은 S3 복사 후 TEMP로 다시 올려 확정합니다. 새 사진은 사진첩에서 추가하세요."
+                    ? soldMediaLocked
+                        ? "판매완료 유지 중에는 사진을 바꿀 수 없어요. 판매중으로 바꾼 뒤 수정해 주세요."
+                        : "일부만 ×로 지우고 나머지를 유지할 수 있어요. 저장 시 남은 확정 사진은 S3 복사 후 TEMP로 다시 올려 확정합니다. 새 사진은 사진첩에서 추가하세요."
                     : "사진첩에서만 선택 · 최소 1개, 최대 10개 · 사진(png, jpg, jpeg), 동영상(mp4, mov) · 슬롯 오른쪽 위 ×로 개별 삭제 · 실패 항목은 다시 선택하거나 삭제",
                 mediaNote: editing
-                    ? "수정 완료 시 유지한 사진은 TEMP 재호출 → 재확정돼요. 삭제한 장은 빠집니다."
+                    ? soldMediaLocked
+                        ? "판매중으로 전환하기 전에는 상태만 저장할 수 있어요."
+                        : "수정 완료 시 유지한 사진은 TEMP 재호출 → 재확정돼요. 삭제한 장은 빠집니다."
                     : "사진을 드래그 해서 대표 이미지로 변경하세요. 원하지 않는 장은 ×로 지울 수 있어요.",
                 mediaActionLabel: "사진첩에서 선택",
                 representativeBadge: "대표",
@@ -631,7 +712,8 @@ export function SellPage({ editing }: SellPageProps) {
                 prohibitedLabel: "판매 금지 품목",
                 media,
                 mediaLimit: MEDIA_LIMIT,
-                mediaAddDisabled: false,
+                mediaAddDisabled: mediaEditLocked,
+                mediaEditDisabled: mediaEditLocked,
                 onSelectFile: selectFile,
                 onRetryFile: retryFailedMedia,
                 onRemoveMedia: removeMedia,

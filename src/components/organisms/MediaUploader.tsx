@@ -33,6 +33,8 @@ type MediaUploaderProps = {
     mediaLimit?: number;
     // 수정 API 연동 전에는 파일 추가를 막는다.
     mediaAddDisabled?: boolean;
+    // 저장·판매완료 상태 잠금 중에는 추가·삭제·정렬·재시도를 모두 막는다.
+    mediaEditDisabled?: boolean;
     retryLabel?: string;
     removeLabel?: string;
     onSelectFile: (file: File) => void;
@@ -53,6 +55,7 @@ export function MediaUploader({
     media,
     mediaLimit = 10,
     mediaAddDisabled = false,
+    mediaEditDisabled = false,
     retryLabel = "다시 선택",
     removeLabel = "삭제",
     onSelectFile,
@@ -63,7 +66,8 @@ export function MediaUploader({
     const [overIndex, setOverIndex] = useState<number | null>(null);
     const retryInputRef = useRef<HTMLInputElement>(null);
     const [retryTargetId, setRetryTargetId] = useState<string | null>(null);
-    const canAdd = !mediaAddDisabled && media.length < mediaLimit;
+    const canAdd = !mediaAddDisabled && !mediaEditDisabled && media.length < mediaLimit;
+    const canEditMedia = !mediaEditDisabled;
     const representativeIndex = media.findIndex((item) => !item.video);
 
     return (
@@ -93,10 +97,20 @@ export function MediaUploader({
                         key={item.id}
                         className={`relative w-28 sm:w-32 ${
                             overIndex === index ? "rounded-2xl ring-2 ring-[#8454E8]" : ""
-                        } ${item.video || item.uploadStatus === "failed" ? "" : "cursor-grab active:cursor-grabbing"}`}
-                        draggable={!item.video && item.uploadStatus !== "failed"}
+                        } ${
+                            !canEditMedia || item.video || item.uploadStatus === "failed"
+                                ? ""
+                                : "cursor-grab active:cursor-grabbing"
+                        }`}
+                        draggable={
+                            canEditMedia && !item.video && item.uploadStatus !== "failed"
+                        }
                         onDragStart={(event) => {
-                            if (item.video || item.uploadStatus === "failed") {
+                            if (
+                                !canEditMedia ||
+                                item.video ||
+                                item.uploadStatus === "failed"
+                            ) {
                                 event.preventDefault();
                                 return;
                             }
@@ -105,6 +119,10 @@ export function MediaUploader({
                             event.dataTransfer.effectAllowed = "move";
                         }}
                         onDragOver={(event) => {
+                            if (!canEditMedia) {
+                                return;
+                            }
+
                             event.preventDefault();
                             setOverIndex(index);
                         }}
@@ -114,6 +132,11 @@ export function MediaUploader({
                         onDrop={(event) => {
                             event.preventDefault();
                             setOverIndex(null);
+
+                            if (!canEditMedia) {
+                                return;
+                            }
+
                             const rawIndex = event.dataTransfer.getData("text/plain");
                             const fromIndex = Number(rawIndex);
 
@@ -131,7 +154,10 @@ export function MediaUploader({
                             badge={index === representativeIndex ? representativeBadge : undefined}
                             actionLabel={actionLabel}
                         />
-                        {onRemoveMedia && item.uploadStatus !== "uploading" && item.uploadStatus !== "failed" ? (
+                        {canEditMedia &&
+                        onRemoveMedia &&
+                        item.uploadStatus !== "uploading" &&
+                        item.uploadStatus !== "failed" ? (
                             <button
                                 type="button"
                                 aria-label={`${removeLabel}: ${item.alt}`}
@@ -159,7 +185,7 @@ export function MediaUploader({
                                     {item.uploadError?.trim() || "업로드 실패"}
                                 </p>
                                 <div className="flex w-full gap-1">
-                                    {onRetryFile ? (
+                                    {canEditMedia && onRetryFile ? (
                                         <button
                                             type="button"
                                             className="flex-1 rounded-md bg-white px-1 py-1 text-[10px] font-medium text-[#29264B]"
@@ -171,7 +197,7 @@ export function MediaUploader({
                                             {retryLabel}
                                         </button>
                                     ) : null}
-                                    {onRemoveMedia ? (
+                                    {canEditMedia && onRemoveMedia ? (
                                         <button
                                             type="button"
                                             className="flex-1 rounded-md bg-[#FF6B6B] px-1 py-1 text-[10px] font-medium text-white"

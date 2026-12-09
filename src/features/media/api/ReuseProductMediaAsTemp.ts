@@ -11,13 +11,20 @@ import {
     type ProductMediaFileType,
     type ProductMediaTempSavePayload,
 } from "@/features/media/model/MediaUpload";
-import {
-    fetchProductDetailBody,
-    isProductApiRecord,
-} from "@/features/product/api/GetProductApi";
 
 export type ReuseProductMediaAsTempResult =
     | { ok: true; data: ProductMediaTempSavePayload }
+    | { ok: false; message: string; status?: number };
+
+export type ReuseProductMediaSource = {
+    sourceFileName: string;
+    // 수정 화면 medias에서 받은 값. 있으면 S3 Head만으로도 TEMP를 만들 수 있다.
+    fileSize?: number;
+    fileType?: ProductMediaFileType;
+};
+
+export type ReuseProductMediasAsTempResult =
+    | { ok: true; items: ProductMediaTempSavePayload[] }
     | { ok: false; message: string; status?: number };
 
 function contentTypeForFileName(
@@ -55,62 +62,45 @@ function normalizeContentType(value: string | undefined): string {
     return (value ?? "").trim().toLowerCase().split(";")[0]?.trim() ?? "";
 }
 
-function readOwnedMediaMetaFromDetail(
-    body: unknown,
+function readKnownMediaMeta(
     memberId: string,
-    sourceFileName: string,
+    source: ReuseProductMediaSource,
 ):
     | { ok: true; fileName: string; fileSize: number; fileType: ProductMediaFileType }
     | { ok: false; message: string; status?: number }
-    | { ok: false; miss: true; sellerVerified: true } {
-    if (!isProductApiRecord(body)) {
-        return { ok: false, message: "상품 정보를 확인하지 못했어요.", status: 502 };
-    }
+    | undefined {
+    const sourceFileName = source.sourceFileName.trim();
+    const expectedPrefix = `${process.env.S3_UPLOAD_PREFIX?.trim() || "uploads"}/${memberId}/`;
 
-    const sellerUuid =
-        typeof body.sellerUuid === "string" ? body.sellerUuid.trim() : "";
-
-    if (sellerUuid === "" || sellerUuid !== memberId) {
-        return { ok: false, message: "내가 등록한 상품의 미디어만 다시 쓸 수 있어요.", status: 403 };
-    }
-
-    if (!Array.isArray(body.medias)) {
-        return { ok: false, miss: true, sellerVerified: true };
-    }
-
-    for (const item of body.medias) {
-        if (!isProductApiRecord(item)) {
-            continue;
-        }
-
-        const fileName = typeof item.fileName === "string" ? item.fileName.trim() : "";
-
-        if (fileName !== sourceFileName) {
-            continue;
-        }
-
-        const fileTypeRaw =
-            typeof item.fileType === "string" ? item.fileType.trim().toUpperCase() : "";
-        const fileSize = typeof item.fileSize === "number" ? item.fileSize : Number(item.fileSize);
-
-        if (fileTypeRaw !== "IMAGE" && fileTypeRaw !== "VIDEO") {
-            return { ok: false, message: "지원하지 않는 미디어 형식이에요." };
-        }
-
-        if (!Number.isFinite(fileSize) || !Number.isInteger(fileSize) || fileSize <= 0) {
-            return { ok: false, message: "미디어 파일 크기가 올바르지 않아요." };
-        }
-
+    if (!sourceFileName.startsWith(expectedPrefix)) {
         return {
-            ok: true,
-            fileName,
-            fileSize,
-            fileType: fileTypeRaw === "VIDEO" ? "VIDEO" : "IMAGE",
+            ok: false,
+            status: 403,
+            message: "이 계정으로 올린 파일이 아니에요.",
         };
     }
 
-    // 직전 수정으로 product_media 키가 바뀌었는데 화면 state가 옛 키를 들고 있는 경우.
-    return { ok: false, miss: true, sellerVerified: true };
+    const fileType = source.fileType;
+    const fileSize = source.fileSize;
+
+    if (!fileType || fileSize === undefined) {
+        return undefined;
+    }
+
+    if (fileType !== "IMAGE" && fileType !== "VIDEO") {
+        return { ok: false, message: "지원하지 않는 미디어 형식이에요." };
+    }
+
+    if (!Number.isFinite(fileSize) || !Number.isInteger(fileSize) || fileSize <= 0) {
+        return { ok: false, message: "미디어 파일 크기가 올바르지 않아요." };
+    }
+
+    return {
+        ok: true,
+        fileName: sourceFileName,
+        fileSize,
+        fileType,
+    };
 }
 
 async function readOwnedMediaMetaFromS3(
@@ -180,61 +170,10 @@ async function readOwnedMediaMetaFromS3(
     }
 }
 
-// 수정 시 기존 product_media S3 키를 새 object key로 복사한 뒤 TEMP를 만든다.
-// 같은 키를 재쓰면 soft delete 스케줄러가 살아 있는 파일을 지울 수 있어 복사한다.
-export async function reuseProductMediaAsTemp(input: {
-    productUuid: string;
-    sourceFileName: string;
-}): Promise<ReuseProductMediaAsTempResult> {
-    const memberId = await readAuthorizedMemberId();
-
-    if (!memberId) {
-        return { ok: false, message: "로그인이 필요해요.", status: 401 };
-    }
-
-    const productUuid = input.productUuid.trim();
-    const sourceFileName = input.sourceFileName.trim();
-
-    if (productUuid.length !== 36 || sourceFileName === "") {
-        return { ok: false, message: "미디어 정보가 올바르지 않아요." };
-    }
-
-    let detailBody: unknown;
-
-    try {
-        detailBody = await fetchProductDetailBody(productUuid);
-    } catch (error) {
-        return {
-            ok: false,
-            message:
-                error instanceof Error && error.message.trim() !== ""
-                    ? error.message.trim()
-                    : "상품 정보를 불러오지 못했어요.",
-        };
-    }
-
-    if (detailBody === undefined) {
-        return { ok: false, message: "상품을 찾지 못했어요.", status: 404 };
-    }
-
-    const fromDetail = readOwnedMediaMetaFromDetail(detailBody, memberId, sourceFileName);
-    let owned:
-        | { ok: true; fileName: string; fileSize: number; fileType: ProductMediaFileType }
-        | { ok: false; message: string; status?: number };
-
-    if (fromDetail.ok === true) {
-        owned = fromDetail;
-    } else if ("miss" in fromDetail && fromDetail.miss) {
-        // 상세 medias에 옛 키가 없어도, 내 업로드 prefix + S3 객체가 있으면 TEMP로 재등록한다.
-        owned = await readOwnedMediaMetaFromS3(memberId, sourceFileName);
-    } else {
-        owned = fromDetail;
-    }
-
-    if (!owned.ok) {
-        return owned;
-    }
-
+async function copyOwnedMediaAsTemp(
+    memberId: string,
+    owned: { fileName: string; fileSize: number; fileType: ProductMediaFileType },
+): Promise<ReuseProductMediaAsTempResult> {
     const contentType = contentTypeForFileName(owned.fileName, owned.fileType);
 
     if (!contentType) {
@@ -311,4 +250,103 @@ export async function reuseProductMediaAsTemp(input: {
             uploadGrant: upload.uploadGrant,
         },
     });
+}
+
+// 수정 시 기존 product_media S3 키를 새 object key로 복사한 뒤 TEMP를 만든다.
+// 같은 키를 재쓰면 soft delete 스케줄러가 살아 있는 파일을 지울 수 있어 복사한다.
+// 상세 GET은 조회수를 올리므로 쓰지 않는다. 판매자 UUID·S3 소유·수정 화면 medias로 한 번에 확인한다.
+export async function reuseProductMediasAsTemp(input: {
+    productUuid: string;
+    sellerUuid: string;
+    sources: ReuseProductMediaSource[];
+}): Promise<ReuseProductMediasAsTempResult> {
+    const memberId = await readAuthorizedMemberId();
+
+    if (!memberId) {
+        return { ok: false, message: "로그인이 필요해요.", status: 401 };
+    }
+
+    const productUuid = input.productUuid.trim();
+    const sellerUuid = input.sellerUuid.trim();
+
+    if (productUuid.length !== 36 || sellerUuid === "") {
+        return { ok: false, message: "상품 정보가 올바르지 않아요." };
+    }
+
+    // 판매자 본인만 수정 미디어를 다시 쓸 수 있다. 공개 상세 GET(조회수+) 대신 로그인·판매자 UUID로 소유권을 본다.
+    if (sellerUuid !== memberId) {
+        return {
+            ok: false,
+            message: "내가 등록한 상품의 미디어만 다시 쓸 수 있어요.",
+            status: 403,
+        };
+    }
+
+    if (input.sources.length === 0) {
+        return { ok: false, message: "다시 올릴 미디어가 없어요." };
+    }
+
+    const items: ProductMediaTempSavePayload[] = [];
+
+    for (const source of input.sources) {
+        const sourceFileName = source.sourceFileName.trim();
+
+        if (sourceFileName === "") {
+            return { ok: false, message: "미디어 정보가 올바르지 않아요." };
+        }
+
+        const known = readKnownMediaMeta(memberId, {
+            sourceFileName,
+            fileSize: source.fileSize,
+            fileType: source.fileType,
+        });
+        const owned = known ?? (await readOwnedMediaMetaFromS3(memberId, sourceFileName));
+
+        if (!owned.ok) {
+            return owned;
+        }
+
+        const copied = await copyOwnedMediaAsTemp(memberId, owned);
+
+        if (!copied.ok) {
+            return copied;
+        }
+
+        items.push(copied.data);
+    }
+
+    return { ok: true, items };
+}
+
+// 단건 호환. 배치 경로를 쓰는 화면은 reuseProductMediasAsTemp를 우선한다.
+export async function reuseProductMediaAsTemp(input: {
+    productUuid: string;
+    sellerUuid: string;
+    sourceFileName: string;
+    fileSize?: number;
+    fileType?: ProductMediaFileType;
+}): Promise<ReuseProductMediaAsTempResult> {
+    const result = await reuseProductMediasAsTemp({
+        productUuid: input.productUuid,
+        sellerUuid: input.sellerUuid,
+        sources: [
+            {
+                sourceFileName: input.sourceFileName,
+                fileSize: input.fileSize,
+                fileType: input.fileType,
+            },
+        ],
+    });
+
+    if (!result.ok) {
+        return result;
+    }
+
+    const data = result.items[0];
+
+    if (!data) {
+        return { ok: false, message: "미디어를 TEMP로 준비하지 못했어요." };
+    }
+
+    return { ok: true, data };
 }
