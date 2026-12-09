@@ -15,6 +15,10 @@ import {
 } from "@/features/auth/api/AuthSessionCookie";
 import { loginWithEmail } from "@/features/auth/api/LoginApi";
 import { TEST_ACCOUNT } from "@/features/auth/model/TestAccount";
+import {
+    disconnectChatWebSocket,
+    resetChatWebSocketReconnectPause,
+} from "@/features/chat/api/ChatWebSocketClient";
 import { saveSellerPublicProfile } from "@/features/product/model/SellerPublicProfile";
 
 const SESSION_KEY = "respark-member";
@@ -344,6 +348,10 @@ export async function loginWithSocial(provider: SocialProvider): Promise<MemberL
 }
 
 export async function logoutMember(): Promise<MemberLogoutResult> {
+    // 쿠키를 지우기 전에 WS를 닫아, 만료·무효 토큰으로 재연결을 시도하지 않게 한다.
+    disconnectChatWebSocket();
+    resetChatWebSocketReconnectPause();
+
     try {
         await clearAuthSession();
     } catch (error) {
