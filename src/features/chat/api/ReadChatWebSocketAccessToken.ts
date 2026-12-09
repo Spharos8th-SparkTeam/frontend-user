@@ -1,6 +1,6 @@
 "use server";
 
-import { SignJWT, decodeJwt, jwtVerify } from "jose";
+import { decodeJwt, jwtVerify } from "jose";
 import {
     readAuthAccessToken,
     readAuthMemberSession,
@@ -9,10 +9,6 @@ import {
 export type ChatWebSocketAccessTokenResult =
     | { ok: true; authorization: string; expiresAtMs: number | null }
     | { ok: false; reason: "missing" | "expired" | "invalid" };
-
-// 브라우저에는 장기 Access Token 대신 짧은 WS 티켓만 넘긴다.
-const CHAT_WS_TICKET_TTL_SECONDS = 5 * 60;
-const CHAT_WS_TICKET_PURPOSE = "chat-ws";
 
 function readBearerToken(authorization: string): string | undefined {
     const trimmed = authorization.trim();
@@ -59,7 +55,7 @@ function decodeHs256Secret(value: string, envName: string): Uint8Array {
     return new Uint8Array(Buffer.from(value, "base64"));
 }
 
-// 회원 Access Token 검증용. Gateway 일반 API와 같은 키·iss·aud다.
+// backend-chat AccessTokenVerifier와 같은 키·iss·aud로 검증한다.
 function readAccessTokenSecretKey(): Uint8Array {
     const value = process.env.JWT_SECRET_BASE64?.trim();
 
@@ -90,54 +86,8 @@ function readAccessTokenAudience(): string {
     return audience;
 }
 
-// WS 티켓 전용. Access Token과 키·iss·aud를 분리해 일반 회원 API에 쓰이지 않게 한다.
-function readChatWsTicketSecretKey(): Uint8Array {
-    const value = process.env.CHAT_WS_JWT_SECRET_BASE64?.trim();
-
-    if (!value) {
-        throw new Error("CHAT_WS_JWT_SECRET_BASE64가 없습니다.");
-    }
-
-    return decodeHs256Secret(value, "CHAT_WS_JWT_SECRET_BASE64");
-}
-
-function readChatWsTicketIssuer(): string {
-    const issuer = process.env.CHAT_WS_JWT_ISSUER?.trim();
-
-    if (!issuer) {
-        throw new Error("CHAT_WS_JWT_ISSUER가 없습니다.");
-    }
-
-    return issuer;
-}
-
-function readChatWsTicketAudience(): string {
-    const audience = process.env.CHAT_WS_JWT_AUDIENCE?.trim();
-
-    if (!audience) {
-        throw new Error("CHAT_WS_JWT_AUDIENCE가 없습니다.");
-    }
-
-    return audience;
-}
-
-function resolveTicketExpirationSeconds(accessTokenExpiresAtMs: number | null): number {
-    const maxTtlSeconds = CHAT_WS_TICKET_TTL_SECONDS;
-
-    if (accessTokenExpiresAtMs === null) {
-        return maxTtlSeconds;
-    }
-
-    const remainingSeconds = Math.floor((accessTokenExpiresAtMs - Date.now()) / 1000);
-
-    if (remainingSeconds <= 0) {
-        return 0;
-    }
-
-    return Math.min(maxTtlSeconds, remainingSeconds);
-}
-
-// HttpOnly Access Token을 검증한 뒤, WS 전용 키로 서명한 단기 티켓만 브라우저에 넘긴다.
+// backend-chat #26: CONNECT Authorization에는 회원 Access Token이 필요하다.
+// 별도 CHAT_WS_JWT_* 단기 티켓은 키가 달라 CONNECT가 실패한다.
 export async function readChatWebSocketAccessToken(): Promise<ChatWebSocketAccessTokenResult> {
     const session = await readAuthMemberSession();
 
@@ -157,9 +107,6 @@ export async function readChatWebSocketAccessToken(): Promise<ChatWebSocketAcces
         return { ok: false, reason: "invalid" };
     }
 
-    let memberId: string;
-    let accessTokenExpiresAtMs: number | null;
-
     try {
         const { payload } = await jwtVerify(accessToken, readAccessTokenSecretKey(), {
             algorithms: ["HS256"],
@@ -173,39 +120,13 @@ export async function readChatWebSocketAccessToken(): Promise<ChatWebSocketAcces
             return { ok: false, reason: "invalid" };
         }
 
-        memberId = sub;
-        accessTokenExpiresAtMs =
-            typeof payload.exp === "number" ? payload.exp * 1000 : readExpiresAtMs(accessToken);
-    } catch {
-        return { ok: false, reason: "expired" };
-    }
-
-    const ticketTtlSeconds = resolveTicketExpirationSeconds(accessTokenExpiresAtMs);
-
-    if (ticketTtlSeconds <= 0) {
-        return { ok: false, reason: "expired" };
-    }
-
-    try {
-        const ticket = await new SignJWT({
-            purpose: CHAT_WS_TICKET_PURPOSE,
-            memberId,
-        })
-            .setProtectedHeader({ alg: "HS256" })
-            .setSubject(memberId)
-            .setIssuer(readChatWsTicketIssuer())
-            .setAudience(readChatWsTicketAudience())
-            .setJti(crypto.randomUUID())
-            .setIssuedAt()
-            .setExpirationTime(`${ticketTtlSeconds}s`)
-            .sign(readChatWsTicketSecretKey());
-
         return {
             ok: true,
-            authorization: `Bearer ${ticket}`,
-            expiresAtMs: readExpiresAtMs(ticket),
+            authorization: `Bearer ${accessToken}`,
+            expiresAtMs:
+                typeof payload.exp === "number" ? payload.exp * 1000 : readExpiresAtMs(accessToken),
         };
     } catch {
-        return { ok: false, reason: "invalid" };
+        return { ok: false, reason: "expired" };
     }
 }

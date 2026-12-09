@@ -2,7 +2,10 @@
 
 import { Client, type IMessage, type StompSubscription } from "@stomp/stompjs";
 import { readChatWebSocketAccessToken } from "@/features/chat/api/ReadChatWebSocketAccessToken";
-import { buildChatRoomSubscribeDestination } from "@/features/chat/model/ChatWebSocketPaths";
+import {
+    buildChatRoomSubscribeDestination,
+    normalizeChatRoomId,
+} from "@/features/chat/model/ChatWebSocketPaths";
 
 export type ChatWebSocketStatus = "idle" | "connecting" | "connected" | "disconnected";
 
@@ -102,9 +105,9 @@ class ChatWebSocketClient {
     }
 
     subscribeRoom(chatRoomId: string, handler: ChatRoomMessageHandler): () => void {
-        const roomId = chatRoomId.trim();
+        const roomId = normalizeChatRoomId(chatRoomId);
 
-        if (roomId === "") {
+        if (!roomId) {
             return () => undefined;
         }
 
@@ -336,13 +339,16 @@ class ChatWebSocketClient {
             return;
         }
 
-        entry.stompSubscription = client.subscribe(
-            buildChatRoomSubscribeDestination(chatRoomId),
-            (message) => {
-                const payload = parseMessageBody(message);
-                entry.handlers.forEach((handler) => handler(payload, message));
-            },
-        );
+        const destination = buildChatRoomSubscribeDestination(chatRoomId);
+
+        if (!destination) {
+            return;
+        }
+
+        entry.stompSubscription = client.subscribe(destination, (message) => {
+            const payload = parseMessageBody(message);
+            entry.handlers.forEach((handler) => handler(payload, message));
+        });
     }
 }
 
