@@ -13,7 +13,9 @@ import {
 
 const PASSWORD_RESET_PURPOSE = "PASSWORD_RESET";
 
-// 회원 서비스 ErrorCode: 증표 만료·기소진. 화면에서 재인증을 유도한다.
+// 회원 서비스 ErrorCode: 다른 탭 재발송으로 무효(4004)·만료(4005)·기소진(4006).
+// 화면에서 기존 증표를 지우고 재인증을 유도한다.
+const EMAIL_NOT_VERIFIED_CODE = 4004;
 const EMAIL_VERIFICATION_EXPIRED_CODE = 4005;
 const EMAIL_VERIFICATION_ALREADY_USED_CODE = 4006;
 
@@ -75,6 +77,7 @@ async function readPasswordResetFailure(
 
 function isExpiredOrConsumedProof(code: number | undefined, message: string): boolean {
     if (
+        code === EMAIL_NOT_VERIFIED_CODE ||
         code === EMAIL_VERIFICATION_EXPIRED_CODE ||
         code === EMAIL_VERIFICATION_ALREADY_USED_CODE
     ) {
@@ -82,7 +85,7 @@ function isExpiredOrConsumedProof(code: number | undefined, message: string): bo
     }
 
     // 게이트웨이·구버전 응답에 code가 없을 때 메시지 기준으로 재인증을 유도한다.
-    return /만료|이미 사용|기소진/.test(message);
+    return /만료|이미 사용|기소진|인증을 완료/.test(message);
 }
 
 // POST /api/v1/email/verifications (purpose=PASSWORD_RESET, 발송 201)
