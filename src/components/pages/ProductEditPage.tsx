@@ -8,9 +8,11 @@ import { isMemberSeller } from "@/features/product/model/Seller";
 
 type ProductEditPageProps = {
     detail: ProductDetail;
+    // 서버에서 발급한 미디어 재사용 grant. 저장 시 조회수 GET 없이 소유·키를 검증한다.
+    mediaReuseGrant?: string;
 };
 
-export function ProductEditPage({ detail }: ProductEditPageProps) {
+export function ProductEditPage({ detail, mediaReuseGrant }: ProductEditPageProps) {
     const { member } = useMemberSession();
 
     // 로그인 확인은 MemberAccessGate가 먼저 하므로 여기서는 내 상품인지만 본다.
@@ -29,5 +31,5 @@ export function ProductEditPage({ detail }: ProductEditPageProps) {
         );
     }
 
-    return <SellPage editing={detail} />;
+    return <SellPage editing={detail} mediaReuseGrant={mediaReuseGrant} />;
 }

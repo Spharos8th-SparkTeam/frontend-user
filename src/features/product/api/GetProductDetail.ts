@@ -27,6 +27,13 @@ const REVIEW_LIST = reviewJson as ProductReview[];
 
 const sellerById = new Map(SELLER_LIST.map((seller) => [seller.id, seller]));
 
+export type ProductDetailMedia = {
+    src: string;
+    fileName: string;
+    fileSize: number;
+    fileType: "IMAGE" | "VIDEO";
+};
+
 export type ProductDetail = {
     product: Product;
     seller: Seller;
@@ -37,6 +44,8 @@ export type ProductDetail = {
     postedLabel: string;
     viewCount: number;
     images: string[];
+    // 수정 화면에서 기존 S3 키를 TEMP로 재등록할 때 쓴다.
+    medias: ProductDetailMedia[];
 };
 
 export type SellerShopList = {
@@ -157,25 +166,65 @@ function readMediaImageUrl(item: Record<string, unknown>): string {
     return resolveProductMediaUrl(fileName);
 }
 
-function readMediaImages(value: unknown): string[] {
+function sortProductMedias(value: unknown): Record<string, unknown>[] {
     if (!Array.isArray(value)) {
         return [];
     }
 
-    const sorted = [...value].sort((left, right) => {
-        const leftOrder =
-            isProductApiRecord(left) && typeof left.sortOrder === "number" ? left.sortOrder : 0;
-        const rightOrder =
-            isProductApiRecord(right) && typeof right.sortOrder === "number"
-                ? right.sortOrder
-                : 0;
+    return [...value]
+        .filter((item): item is Record<string, unknown> => isProductApiRecord(item))
+        .sort((left, right) => {
+            const leftOrder = typeof left.sortOrder === "number" ? left.sortOrder : 0;
+            const rightOrder = typeof right.sortOrder === "number" ? right.sortOrder : 0;
 
-        return leftOrder - rightOrder;
-    });
+            return leftOrder - rightOrder;
+        });
+}
+
+// 수정 TEMP 재등록에 fileType·fileSize·fileName이 필요하다.
+// backend-product develop의 상세 미디어 DTO는 fileName·sortOrder만 있어 여기서 모두 걸러진다.
+// 선행 배포: feature/45-productUpdateMediaConfirm 또는 feature/47-productMediaTempDelete 이상
+// (상세 medias 메타 + PUT mediaUuids 교체). 구버전이면 갤러리 이미지만 보이고 수정 저장은 막힌다.
+function readProductDetailMedias(value: unknown): ProductDetailMedia[] {
+    const medias: ProductDetailMedia[] = [];
+
+    for (const item of sortProductMedias(value)) {
+        const fileTypeRaw =
+            typeof item.fileType === "string" ? item.fileType.trim().toUpperCase() : "";
+        const fileName = typeof item.fileName === "string" ? item.fileName.trim() : "";
+        const fileSize =
+            typeof item.fileSize === "number" ? item.fileSize : Number(item.fileSize);
+
+        if (fileTypeRaw !== "IMAGE" && fileTypeRaw !== "VIDEO") {
+            continue;
+        }
+
+        if (fileName === "" || !Number.isFinite(fileSize) || fileSize <= 0) {
+            continue;
+        }
+
+        const src = readMediaImageUrl(item);
+
+        if (!src) {
+            continue;
+        }
+
+        medias.push({
+            src,
+            fileName,
+            fileSize: Math.floor(fileSize),
+            fileType: fileTypeRaw === "VIDEO" ? "VIDEO" : "IMAGE",
+        });
+    }
+
+    return medias;
+}
+
+function readMediaImages(value: unknown): string[] {
     const images: string[] = [];
 
-    for (const item of sorted) {
-        if (!isProductApiRecord(item) || !isImageMediaItem(item)) {
+    for (const item of sortProductMedias(value)) {
+        if (!isImageMediaItem(item)) {
             continue;
         }
 
@@ -257,6 +306,7 @@ function toProductDetail(value: unknown): ProductDetail {
         typeof value.subCategoryName === "string" ? value.subCategoryName.trim() : "";
     const description = typeof value.description === "string" ? value.description : "";
     const createdAt = typeof value.createdAt === "string" ? value.createdAt : undefined;
+    const medias = readProductDetailMedias(value.medias);
     const images = readMediaImages(value.medias);
     const seller = resolveDetailSeller(sellerUuid);
     const product: Product = {
@@ -289,6 +339,7 @@ function toProductDetail(value: unknown): ProductDetail {
         postedLabel: formatPostedLabel(createdAt),
         viewCount,
         images,
+        medias,
     };
 }
 
