@@ -149,19 +149,11 @@ export async function signupWithGoogle(input: {
         return loginResult;
     }
 
-    if ("signupRequired" in loginResult && loginResult.signupRequired) {
-        return {
-            ok: false,
-            signupCompleted: true,
-            message: `가입은 완료됐어요. Google로 로그인해 주세요. ${loginResult.message}`,
-        };
-    }
-
     // 계정은 이미 생겼으므로 가입 화면으로 되돌리지 않고 로그인 재시도를 안내한다.
     return {
         ok: false,
         signupCompleted: true,
-        message: `가입은 완료됐어요. Google로 로그인해 주세요. ${loginResult.message}`,
+        message: "가입은 완료됐어요. 다시 로그인해 주세요.",
     };
 }
 

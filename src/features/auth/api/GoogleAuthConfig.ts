@@ -1,4 +1,7 @@
-// 회원 서비스 feature/31-googleSocialAuth의 Google 증표 검증·계정 저장·JWT 발급과 맞춘다.
+// 회원 서비스 Google 증표 검증·계정 저장·JWT 발급(backend-user #32)과 맞춘다.
+// AUTH_GOOGLE_*가 있으면 이 플래그가 true인 순간 소셜 API를 호출한다.
+// 선행: 회원 #32·member-social-account SQL·GOOGLE_CLIENT_ID(=AUTH_GOOGLE_ID)·
+// Gateway의 POST /api/v1/auth/social/login|/social/signup 공개 배포 뒤에만 켠다.
 export const GOOGLE_SOCIAL_AUTH_READY = true;
 
 export const GOOGLE_SOCIAL_AUTH_UNAVAILABLE_MESSAGE =

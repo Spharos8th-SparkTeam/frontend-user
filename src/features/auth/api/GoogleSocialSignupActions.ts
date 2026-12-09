@@ -1,5 +1,7 @@
 "use server";
 
+import { clearNextAuthSession } from "@/features/auth/api/GoogleAuth";
+import { readGoogleAuthJwtClaims } from "@/features/auth/api/GoogleAuthJwt";
 import {
     clearGoogleSocialPending,
     readGoogleSocialPending,
@@ -22,6 +24,32 @@ export type FinishGoogleSocialSignupResult =
     | { ok: true; member: LoginMember; next: string }
     | { ok: false; message: string; signupCompleted?: boolean };
 
+async function readPendingGoogleIdToken(): Promise<string | undefined> {
+    const google = await readGoogleAuthJwtClaims();
+    const idToken = google?.idToken?.trim() ?? "";
+
+    return idToken !== "" ? idToken : undefined;
+}
+
+function resolveSignupEmail(input: {
+    emailInputRequired: boolean;
+    pendingEmail: string | null;
+    formEmail?: string;
+}): string | null {
+    // 이메일을 바꿀 수 없는 계정이면 화면 입력보다 쿠키(Google) 이메일을 우선한다.
+    if (!input.emailInputRequired) {
+        return input.pendingEmail?.trim() ? input.pendingEmail.trim() : null;
+    }
+
+    const formEmail = input.formEmail?.trim() ?? "";
+
+    if (formEmail !== "") {
+        return formEmail;
+    }
+
+    return input.pendingEmail?.trim() ? input.pendingEmail.trim() : null;
+}
+
 export async function getGoogleSocialSignupState() {
     if (!isGoogleSocialAuthEnabled()) {
         return {
@@ -31,8 +59,9 @@ export async function getGoogleSocialSignupState() {
     }
 
     const view = await readGoogleSocialPendingView();
+    const idToken = await readPendingGoogleIdToken();
 
-    if (!view) {
+    if (!view || !idToken) {
         return {
             ok: false as const,
             message: "Google 가입 정보가 만료됐어요. 로그인 또는 회원가입에서 다시 시도해 주세요.",
@@ -62,9 +91,13 @@ export async function sendGoogleSocialSignupCode(email: string) {
         };
     }
 
-    const target = email.trim() || pending.email?.trim() || "";
+    const target = resolveSignupEmail({
+        emailInputRequired: pending.emailInputRequired,
+        pendingEmail: pending.email,
+        formEmail: email,
+    });
 
-    if (target === "") {
+    if (!target) {
         return { ok: false as const, message: "이메일을 입력해 주세요." };
     }
 
@@ -91,10 +124,21 @@ export async function confirmGoogleSocialSignupCode(input: {
         };
     }
 
-    const target = input.email.trim() || pending.email?.trim() || "";
+    const target = resolveSignupEmail({
+        emailInputRequired: pending.emailInputRequired,
+        pendingEmail: pending.email,
+        formEmail: input.email,
+    });
 
-    if (target === "") {
+    if (!target) {
         return { ok: false as const, message: "이메일을 입력해 주세요." };
+    }
+
+    if (!pending.emailInputRequired && pending.email && pending.email !== target) {
+        return {
+            ok: false as const,
+            message: "Google 계정 이메일과 다른 주소로는 인증할 수 없어요.",
+        };
     }
 
     return confirmSocialSignupCode(target, input.verificationCode);
@@ -110,8 +154,9 @@ export async function finishGoogleSocialSignup(input: {
     }
 
     const pending = await readGoogleSocialPending();
+    const idToken = await readPendingGoogleIdToken();
 
-    if (!pending) {
+    if (!pending || !idToken) {
         return {
             ok: false,
             message: "Google 가입 정보가 만료됐어요. 로그인 또는 회원가입에서 다시 시도해 주세요.",
@@ -127,7 +172,11 @@ export async function finishGoogleSocialSignup(input: {
         return { ok: false, message: "필수 약관에 동의해 주세요." };
     }
 
-    const email = input.email?.trim() || pending.email || null;
+    const email = resolveSignupEmail({
+        emailInputRequired: pending.emailInputRequired,
+        pendingEmail: pending.email,
+        formEmail: input.email,
+    });
     const verificationToken = input.verificationToken?.trim() || null;
 
     if (pending.emailVerificationRequired && !verificationToken) {
@@ -139,7 +188,7 @@ export async function finishGoogleSocialSignup(input: {
     }
 
     const result = await signupWithGoogle({
-        idToken: pending.idToken,
+        idToken,
         email,
         verificationToken,
         agreements,
@@ -147,6 +196,7 @@ export async function finishGoogleSocialSignup(input: {
 
     if (result.ok) {
         await clearGoogleSocialPending();
+        await clearNextAuthSession();
         return {
             ok: true,
             member: result.member,
@@ -156,6 +206,7 @@ export async function finishGoogleSocialSignup(input: {
 
     if ("signupCompleted" in result && result.signupCompleted) {
         await clearGoogleSocialPending();
+        await clearNextAuthSession();
         return {
             ok: false,
             signupCompleted: true,

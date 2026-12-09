@@ -77,8 +77,9 @@ function failureRedirectPath(intent: GoogleAuthIntent, savedNext: string): strin
     return withSearchParams("/login", { next: resumeNext });
 }
 
-async function clearNextAuthSession(): Promise<void> {
+export async function clearNextAuthSession(): Promise<void> {
     // Respark JWT 세션만 쓰고, NextAuth 세션은 교환 후 정리한다.
+    // 소셜 가입 이어하기에서는 idToken이 Auth.js JWT에 남아 있어야 하므로 호출 시점을 늦춘다.
     try {
         await signOut({ redirect: false });
     } catch {
@@ -113,6 +114,8 @@ export async function completeGoogleAuth(
 
     const savedNext = intentPayload.next;
     const requestId = intentPayload.requestId;
+    // 가입 이어하기에서는 Auth.js JWT의 idToken을 쓰므로 NextAuth 세션을 유지한다.
+    let keepNextAuthSession = false;
 
     try {
         if (!isGoogleSocialAuthEnabled()) {
@@ -181,6 +184,7 @@ export async function completeGoogleAuth(
             !loginResult.emailInputRequired;
 
         if (canSignupNow) {
+            // emailInputRequired가 아니면 Google/서버가 준 이메일만 보낸다.
             const signupResult = await signupWithGoogle({
                 idToken,
                 email: loginResult.email ?? (email !== "" ? email : null),
@@ -215,15 +219,15 @@ export async function completeGoogleAuth(
             };
         }
 
-        // 약관·이메일 확인이 더 필요하면 idToken을 HttpOnly pending에 두고 가입 화면으로 보낸다.
+        // pending 쿠키에는 분기·이메일만 두고, idToken은 Auth.js JWT에 유지한다(쿠키 4KB 한도).
         await saveGoogleSocialPending({
-            idToken,
             email: loginResult.email,
             emailInputRequired: loginResult.emailInputRequired,
             emailVerificationRequired: loginResult.emailVerificationRequired,
             next: savedNext,
             agreements,
         });
+        keepNextAuthSession = true;
 
         return {
             ok: false,
@@ -234,6 +238,9 @@ export async function completeGoogleAuth(
         };
     } finally {
         await clearGoogleAuthIntent(requestId);
-        await clearNextAuthSession();
+
+        if (!keepNextAuthSession) {
+            await clearNextAuthSession();
+        }
     }
 }

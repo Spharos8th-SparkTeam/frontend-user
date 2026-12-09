@@ -7,7 +7,7 @@ const GOOGLE_SOCIAL_PENDING_COOKIE = "respark-google-social-pending";
 const PENDING_MAX_AGE_SECONDS = 10 * 60;
 
 export type GoogleSocialPendingPayload = {
-    idToken: string;
+    // idToken은 쿠키에 넣지 않는다. Auth.js 암호화 JWT에 두고 가입 완료 시 읽는다.
     email: string | null;
     emailInputRequired: boolean;
     emailVerificationRequired: boolean;
@@ -61,8 +61,6 @@ function parsePending(raw: string | undefined): GoogleSocialPendingPayload | und
 
         if (
             !isRecord(parsed) ||
-            typeof parsed.idToken !== "string" ||
-            parsed.idToken.trim() === "" ||
             typeof parsed.emailInputRequired !== "boolean" ||
             typeof parsed.emailVerificationRequired !== "boolean"
         ) {
@@ -75,7 +73,6 @@ function parsePending(raw: string | undefined): GoogleSocialPendingPayload | und
                 : null;
 
         return {
-            idToken: parsed.idToken.trim(),
             email,
             emailInputRequired: parsed.emailInputRequired,
             emailVerificationRequired: parsed.emailVerificationRequired,
@@ -92,7 +89,6 @@ export async function saveGoogleSocialPending(
 ): Promise<void> {
     const jar = await cookies();
     const payload: GoogleSocialPendingPayload = {
-        idToken: input.idToken.trim(),
         email: input.email?.trim() ? input.email.trim() : null,
         emailInputRequired: input.emailInputRequired,
         emailVerificationRequired: input.emailVerificationRequired,
