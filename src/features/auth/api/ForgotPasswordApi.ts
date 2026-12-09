@@ -3,6 +3,7 @@
 import {
     isRecord,
     requestUserApi,
+    requestUserApiResponse,
 } from "@/features/auth/api/UserApiClient";
 import {
     validateEmailInput,
@@ -11,6 +12,10 @@ import {
 } from "@/features/auth/model/PasswordRule";
 
 const PASSWORD_RESET_PURPOSE = "PASSWORD_RESET";
+
+// 회원 서비스 ErrorCode: 증표 만료·기소진. 화면에서 재인증을 유도한다.
+const EMAIL_VERIFICATION_EXPIRED_CODE = 4005;
+const EMAIL_VERIFICATION_ALREADY_USED_CODE = 4006;
 
 export type ForgotPasswordActionResult =
     | { ok: true; verificationToken?: string }
@@ -32,6 +37,52 @@ async function runForgotAction(
                 error instanceof Error ? error.message : "회원 서비스 요청에 실패했습니다.",
         };
     }
+}
+
+async function readPasswordResetFailure(
+    response: Response,
+): Promise<{ message: string; code?: number }> {
+    try {
+        const body: unknown = await response.json();
+
+        if (isRecord(body)) {
+            const code = typeof body.code === "number" ? body.code : undefined;
+            let detail: string | undefined;
+
+            if (typeof body.message === "string" && body.message.trim() !== "") {
+                detail = body.message.trim();
+            } else if (typeof body.detail === "string" && body.detail.trim() !== "") {
+                detail = body.detail.trim();
+            } else if (typeof body.error === "string" && body.error.trim() !== "") {
+                detail = body.error.trim();
+            }
+
+            return {
+                code,
+                message:
+                    detail ??
+                    `회원 서비스 응답 ${response.status}. /api/v1/auth/password/reset`,
+            };
+        }
+    } catch {
+        // 본문 파싱 실패 시 status만으로 안내한다.
+    }
+
+    return {
+        message: `회원 서비스 응답 ${response.status}. /api/v1/auth/password/reset`,
+    };
+}
+
+function isExpiredOrConsumedProof(code: number | undefined, message: string): boolean {
+    if (
+        code === EMAIL_VERIFICATION_EXPIRED_CODE ||
+        code === EMAIL_VERIFICATION_ALREADY_USED_CODE
+    ) {
+        return true;
+    }
+
+    // 게이트웨이·구버전 응답에 code가 없을 때 메시지 기준으로 재인증을 유도한다.
+    return /만료|이미 사용|기소진/.test(message);
 }
 
 // POST /api/v1/email/verifications (purpose=PASSWORD_RESET, 발송 201)
@@ -120,7 +171,7 @@ export async function resetForgotPassword(input: {
     }
 
     return runForgotAction(async () => {
-        await requestUserApi("/api/v1/auth/password/reset", {
+        const response = await requestUserApiResponse("/api/v1/auth/password/reset", {
             method: "POST",
             body: JSON.stringify({
                 email: input.email.trim(),
@@ -128,6 +179,16 @@ export async function resetForgotPassword(input: {
                 verificationToken: token,
             }),
         });
+
+        if (!response.ok) {
+            const failure = await readPasswordResetFailure(response);
+
+            if (isExpiredOrConsumedProof(failure.code, failure.message)) {
+                return requireVerification(failure.message);
+            }
+
+            return { ok: false, message: failure.message };
+        }
 
         return { ok: true };
     });

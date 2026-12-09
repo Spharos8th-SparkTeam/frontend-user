@@ -76,13 +76,12 @@ export function ForgotPasswordPage() {
         setEmailHint(undefined);
         setError("");
         setSuccess("");
-        setVerificationToken("");
 
         try {
             const result = await sendForgotPasswordCode(email);
 
+            // 재발송 429 등 실패 시 기존 sentAt·증표를 유지해 첫 메일의 번호를 확인·사용할 수 있게 한다.
             if (!result.ok) {
-                setSentAt(undefined);
                 setEmailHint(result.message);
                 return;
             }
@@ -90,6 +89,7 @@ export function ForgotPasswordPage() {
             const sentMs = Date.now();
             setSentAt(sentMs);
             setClockMs(sentMs);
+            setVerificationToken("");
             setCode("");
             setCodeHint(`인증번호를 확인해 주세요. ${FORGOT_CODE_HINT}`);
         } finally {
