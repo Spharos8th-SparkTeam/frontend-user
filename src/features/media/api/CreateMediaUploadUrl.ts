@@ -4,6 +4,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createMediaS3Client } from "@/features/media/api/MediaS3Client";
 import { issueMediaUploadGrantToken } from "@/features/media/api/MediaUploadGrantStore";
 import {
+    MEDIA_UPLOAD_PURPOSE,
     MEDIA_UPLOAD_URL_EXPIRES_IN_SECONDS,
     readMediaExtensionForContentType,
     type MediaUploadUrlPayload,
@@ -31,8 +32,13 @@ export async function createMediaUploadUrl(params: {
 }): Promise<MediaUploadUrlPayload> {
     const { client, config } = createMediaS3Client();
     const contentType = params.request.contentType.trim().toLowerCase();
+    const purpose = params.request.purpose ?? MEDIA_UPLOAD_PURPOSE.PRODUCT;
+    const uploadPrefix =
+        purpose === MEDIA_UPLOAD_PURPOSE.CHAT
+            ? config.chatUploadPrefix
+            : config.productUploadPrefix;
     const objectKey = buildObjectKey({
-        uploadPrefix: config.uploadPrefix,
+        uploadPrefix,
         memberId: params.memberId,
         contentType,
     });

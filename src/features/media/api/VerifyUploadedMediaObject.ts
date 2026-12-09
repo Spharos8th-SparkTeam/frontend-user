@@ -53,9 +53,12 @@ export async function verifyUploadedMediaObject(params: {
     const memberId = params.memberId.trim();
     const objectKey = params.objectKey.trim();
     const { config } = createMediaS3Client();
-    const expectedPrefix = `${config.uploadPrefix}/${memberId}/`;
+    const ownedPrefixes = [
+        `${config.productUploadPrefix}/${memberId}/`,
+        `${config.chatUploadPrefix}/${memberId}/`,
+    ];
 
-    if (!objectKey.startsWith(expectedPrefix)) {
+    if (!ownedPrefixes.some((prefix) => objectKey.startsWith(prefix))) {
         return {
             ok: false,
             status: 403,

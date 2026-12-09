@@ -52,6 +52,8 @@ import {
 import { isChatRoomUuid } from "@/features/chat/model/ChatRoomId";
 import { recordSellerPurchaseApproveSelection } from "@/features/chat/model/SellerPurchaseApprove";
 import { useChatRoomSubscription } from "@/features/chat/model/ChatWebSocketSession";
+import { uploadChatMediaFile } from "@/features/media/api/UploadChatMediaFile";
+import { MEDIA_UPLOAD_MAX_BYTES } from "@/features/media/model/MediaUpload";
 
 type ChatPageProps = {
     roomId?: string;
@@ -372,10 +374,18 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                 continue;
             }
 
+            if (file.size > MEDIA_UPLOAD_MAX_BYTES) {
+                setNotice(
+                    `파일은 최대 ${Math.floor(MEDIA_UPLOAD_MAX_BYTES / (1024 * 1024))}MB까지 올릴 수 있어요.`,
+                );
+                continue;
+            }
+
             next.push({
-                id: `file-${Date.now()}-${file.name}`,
+                id: `file-${Date.now()}-${file.name}-${file.size}`,
                 name: file.name,
                 kind: toChatAttachmentKind(file),
+                file,
             });
         }
 
@@ -423,17 +433,35 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         }
 
         if (useApi) {
-            // 실채팅 첨부 업로드(S3 object key) 연동 전에는 텍스트만 전송한다.
-            if (attachments.length > 0) {
-                setNotice("실채팅 첨부 업로드가 준비되기 전에는 텍스트만 보낼 수 있어요.");
-                return;
-            }
-
+            const pending = attachments;
             const sentDraft = content;
             setSubmitting(true);
+
+            const mediaKeys: string[] = [];
+
+            for (const attachment of pending) {
+                if (!attachment.file) {
+                    setSubmitting(false);
+                    setNotice("첨부 파일을 다시 선택해 주세요.");
+                    return;
+                }
+
+                const uploaded = await uploadChatMediaFile(attachment.file);
+
+                if (!uploaded.ok) {
+                    setSubmitting(false);
+                    setNotice(uploaded.message);
+                    return;
+                }
+
+                // 채팅은 mediaKeys에 S3 object key를 넣는다. TEMP 응답 fileName과 동일하다.
+                mediaKeys.push(uploaded.objectKey);
+            }
+
             const sent = await sendChatMessageApi({
                 chatRoomId: roomId,
                 content: sentDraft,
+                mediaKeys,
             });
             setSubmitting(false);
 
@@ -665,7 +693,8 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                         translatedIds={translatedIds}
                         freezeMessage={freezeMessage}
                         notice={threadNotice}
-                        attachDisabled={useApi}
+                        attachDisabled={false}
+                        sending={submitting}
                         onDraftChange={setDraft}
                         onAttach={handleAttach}
                         onRemoveAttachment={(id) =>

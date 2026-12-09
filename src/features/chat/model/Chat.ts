@@ -27,6 +27,8 @@ export type ChatAttachment = {
     id: string;
     name: string;
     kind: "image" | "video";
+    // 로컬 선택 파일. 실채팅 전송 전 S3 업로드에 쓴다.
+    file?: File;
 };
 
 export type ChatMessage = {
@@ -70,6 +72,18 @@ export const CHAT_RATE_LIMIT_WINDOW_MS = 1_000;
 export const CHAT_RATE_LIMIT_FREEZE_MS = 10_000;
 
 export function isAllowedChatMedia(file: File): boolean {
+    const contentType = file.type.trim().toLowerCase();
+
+    if (
+        contentType === "image/png" ||
+        contentType === "image/jpeg" ||
+        contentType === "video/mp4" ||
+        contentType === "video/quicktime"
+    ) {
+        return true;
+    }
+
+    // contentType이 비어 있는 환경에서는 확장자로 허용한다.
     const name = file.name.toLowerCase();
     return (
         name.endsWith(".png") ||
