@@ -52,6 +52,8 @@ function revokePreviewUrl(src: string) {
 type SellPageProps = {
     // 값이 있으면 수정 모드로 열고, 등록해 둔 내용을 폼에 그대로 채운다.
     editing?: ProductDetail;
+    // 수정 페이지 서버에서 발급한 재사용 grant. 기존 사진 TEMP 복사 때 필요하다.
+    mediaReuseGrant?: string;
 };
 
 function buildEditingMediaItems(editing: ProductDetail): SellMediaItem[] {
@@ -101,7 +103,7 @@ function isMediaListUnchanged(editing: ProductDetail, items: SellMediaItem[]): b
     return readEditingMediaSignature(editing) === readCurrentMediaSignature(items);
 }
 
-export function SellPage({ editing }: SellPageProps) {
+export function SellPage({ editing, mediaReuseGrant }: SellPageProps) {
     const router = useRouter();
     const { member } = useMemberSession();
     const [media, setMedia] = useState<SellMediaItem[]>(() =>
@@ -556,12 +558,19 @@ export function SellPage({ editing }: SellPageProps) {
                 const mediaMetaByFileName = new Map(
                     editing.medias.map((item) => [item.fileName, item] as const),
                 );
+                if (confirmedItems.length > 0 && !mediaReuseGrant?.trim()) {
+                    setNotice(
+                        "미디어 재사용 권한이 없어요. 수정 페이지를 새로고침한 뒤 다시 저장해 주세요.",
+                    );
+                    return;
+                }
+
                 const reused =
                     confirmedItems.length === 0
                         ? { ok: true as const, items: [] }
                         : await reuseProductMediasAsTemp({
                               productUuid: editing.product.id,
-                              sellerUuid: editing.seller.id,
+                              mediaReuseGrant: mediaReuseGrant!.trim(),
                               sources: confirmedItems.map((item) => {
                                   const sourceFileName = item.confirmedSourceFileName!.trim();
                                   const known = mediaMetaByFileName.get(sourceFileName);

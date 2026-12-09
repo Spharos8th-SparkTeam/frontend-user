@@ -1,13 +1,21 @@
 "use server";
 
-import { CopyObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
+import { CopyObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { readAuthorizedMemberId } from "@/features/auth/api/AuthSessionCookie";
 import { createMediaUploadUrl } from "@/features/media/api/CreateMediaUploadUrl";
 import { createMediaS3Client } from "@/features/media/api/MediaS3Client";
+import { readMediaS3Config } from "@/features/media/api/MediaUploadConfig";
+import {
+    readMediaTempCompletion,
+    saveMediaTempCompletion,
+} from "@/features/media/api/MediaUploadGrantStore";
+import {
+    readProductMediaReuseGrant,
+    type ProductMediaReuseGrantMedia,
+} from "@/features/media/api/ProductMediaReuseGrant";
 import { saveProductMediaTemp } from "@/features/media/api/SaveProductMediaTemp";
 import { verifyUploadedMediaObject } from "@/features/media/api/VerifyUploadedMediaObject";
 import {
-    readProductMediaFileType,
     type ProductMediaFileType,
     type ProductMediaTempSavePayload,
 } from "@/features/media/model/MediaUpload";
@@ -18,7 +26,7 @@ export type ReuseProductMediaAsTempResult =
 
 export type ReuseProductMediaSource = {
     sourceFileName: string;
-    // 수정 화면 medias에서 받은 값. 있으면 S3 Head만으로도 TEMP를 만들 수 있다.
+    // 수정 화면 medias·reuse grant에서 받은 값. 있으면 S3 Head 없이 TEMP를 만들 수 있다.
     fileSize?: number;
     fileType?: ProductMediaFileType;
 };
@@ -26,6 +34,9 @@ export type ReuseProductMediaSource = {
 export type ReuseProductMediasAsTempResult =
     | { ok: true; items: ProductMediaTempSavePayload[] }
     | { ok: false; message: string; status?: number };
+
+const PRODUCT_MEDIA_REUSE_MIN_COUNT = 1;
+const PRODUCT_MEDIA_REUSE_MAX_COUNT = 10;
 
 function contentTypeForFileName(
     fileName: string,
@@ -58,8 +69,33 @@ function contentTypeForFileName(
     return undefined;
 }
 
-function normalizeContentType(value: string | undefined): string {
-    return (value ?? "").trim().toLowerCase().split(";")[0]?.trim() ?? "";
+function isDefiniteTempReject(status: number | undefined): boolean {
+    return status === 400 || status === 401 || status === 403 || status === 404;
+}
+
+function isTransientTempFailure(status: number | undefined): boolean {
+    return (
+        status === undefined ||
+        status === 408 ||
+        status === 502 ||
+        status === 503 ||
+        status === 504
+    );
+}
+
+async function deleteCopiedMediaObject(objectKey: string): Promise<void> {
+    try {
+        const { client, config } = createMediaS3Client();
+
+        await client.send(
+            new DeleteObjectCommand({
+                Bucket: config.bucketName,
+                Key: objectKey,
+            }),
+        );
+    } catch {
+        // 정리 실패는 TEMP 거절 결과와 분리한다.
+    }
 }
 
 function readKnownMediaMeta(
@@ -70,7 +106,7 @@ function readKnownMediaMeta(
     | { ok: false; message: string; status?: number }
     | undefined {
     const sourceFileName = source.sourceFileName.trim();
-    const expectedPrefix = `${process.env.S3_UPLOAD_PREFIX?.trim() || "uploads"}/${memberId}/`;
+    const expectedPrefix = `${readMediaS3Config().uploadPrefix}/${memberId}/`;
 
     if (!sourceFileName.startsWith(expectedPrefix)) {
         return {
@@ -103,71 +139,88 @@ function readKnownMediaMeta(
     };
 }
 
-async function readOwnedMediaMetaFromS3(
-    memberId: string,
-    sourceFileName: string,
-): Promise<
-    | { ok: true; fileName: string; fileSize: number; fileType: ProductMediaFileType }
-    | { ok: false; message: string; status?: number }
-> {
-    const { client, config } = createMediaS3Client();
-    const expectedPrefix = `${config.uploadPrefix}/${memberId}/`;
+async function registerCopiedMediaAsTemp(params: {
+    memberId: string;
+    objectKey: string;
+    fileType: ProductMediaFileType;
+    fileSize: number;
+    uploadGrant: string;
+    grantExpiresAtMs: number;
+}): Promise<ReuseProductMediaAsTempResult> {
+    const completed = await readMediaTempCompletion({
+        memberId: params.memberId,
+        objectKey: params.objectKey,
+    });
 
-    if (!sourceFileName.startsWith(expectedPrefix)) {
-        return {
-            ok: false,
-            status: 403,
-            message: "이 계정으로 올린 파일이 아니에요.",
-        };
+    if (completed) {
+        return { ok: true, data: completed };
     }
 
-    try {
-        const head = await client.send(
-            new HeadObjectCommand({
-                Bucket: config.bucketName,
-                Key: sourceFileName,
-            }),
+    const request = {
+        fileType: params.fileType,
+        fileName: params.objectKey,
+        fileSize: params.fileSize,
+        uploadGrant: params.uploadGrant,
+    };
+
+    const saveCompletion = async (data: ProductMediaTempSavePayload) => {
+        const remainingGrantSeconds = Math.max(
+            1,
+            Math.floor((params.grantExpiresAtMs - Date.now()) / 1000),
         );
 
-        const fileSize =
-            typeof head.ContentLength === "number" ? head.ContentLength : Number.NaN;
-        const contentType = normalizeContentType(head.ContentType);
-        const fileType = readProductMediaFileType(contentType);
+        await saveMediaTempCompletion({
+            memberId: params.memberId,
+            payload: data,
+            maxAgeSeconds: remainingGrantSeconds,
+        });
+    };
 
-        if (!Number.isFinite(fileSize) || !Number.isInteger(fileSize) || fileSize <= 0) {
-            return { ok: false, message: "S3 파일 크기를 확인하지 못했어요." };
-        }
+    const saved = await saveProductMediaTemp({
+        memberId: params.memberId,
+        request,
+    });
 
-        if (!fileType) {
-            return { ok: false, message: "지원하지 않는 미디어 형식이에요." };
-        }
-
-        return {
-            ok: true,
-            fileName: sourceFileName,
-            fileSize,
-            fileType,
-        };
-    } catch (error) {
-        const errorName = (error as { name?: string })?.name ?? "";
-        const statusCode = (error as { $metadata?: { httpStatusCode?: number } })?.$metadata
-            ?.httpStatusCode;
-
-        if (errorName === "NotFound" || errorName === "NoSuchKey" || statusCode === 404) {
-            return {
-                ok: false,
-                status: 404,
-                message:
-                    "상품 미디어가 바뀌었어요. 수정 페이지를 새로고침한 뒤 다시 저장해 주세요.",
-            };
-        }
-
-        return {
-            ok: false,
-            status: 502,
-            message: "S3 파일 확인에 실패했어요. 잠시 후 다시 시도해 주세요.",
-        };
+    if (saved.ok) {
+        await saveCompletion(saved.data);
+        return saved;
     }
+
+    if (isDefiniteTempReject(saved.status)) {
+        await deleteCopiedMediaObject(params.objectKey);
+        return saved;
+    }
+
+    // 타임아웃·일시 실패: 등록 여부(완료 쿠키)를 다시 보고, 없으면 같은 키로 한 번 더 저장한다.
+    if (isTransientTempFailure(saved.status)) {
+        const completedAfterTimeout = await readMediaTempCompletion({
+            memberId: params.memberId,
+            objectKey: params.objectKey,
+        });
+
+        if (completedAfterTimeout) {
+            return { ok: true, data: completedAfterTimeout };
+        }
+
+        const retried = await saveProductMediaTemp({
+            memberId: params.memberId,
+            request,
+        });
+
+        if (retried.ok) {
+            await saveCompletion(retried.data);
+            return retried;
+        }
+
+        if (isDefiniteTempReject(retried.status) || isTransientTempFailure(retried.status)) {
+            await deleteCopiedMediaObject(params.objectKey);
+        }
+
+        return retried;
+    }
+
+    await deleteCopiedMediaObject(params.objectKey);
+    return saved;
 }
 
 async function copyOwnedMediaAsTemp(
@@ -234,6 +287,7 @@ async function copyOwnedMediaAsTemp(
     });
 
     if (!verified.ok) {
+        await deleteCopiedMediaObject(upload.objectKey);
         return {
             ok: false,
             status: verified.status,
@@ -241,23 +295,76 @@ async function copyOwnedMediaAsTemp(
         };
     }
 
-    return saveProductMediaTemp({
+    return registerCopiedMediaAsTemp({
         memberId,
-        request: {
-            fileType: verified.data.fileType,
-            fileName: verified.data.objectKey,
-            fileSize: verified.data.fileSize,
-            uploadGrant: upload.uploadGrant,
-        },
+        objectKey: verified.data.objectKey,
+        fileType: verified.data.fileType,
+        fileSize: verified.data.fileSize,
+        uploadGrant: upload.uploadGrant,
+        grantExpiresAtMs: verified.data.grant.expiresAtMs,
     });
+}
+
+function resolveSourceAgainstProductMedias(
+    memberId: string,
+    source: ReuseProductMediaSource,
+    allowedByFileName: Map<string, ProductMediaReuseGrantMedia>,
+):
+    | { ok: true; fileName: string; fileSize: number; fileType: ProductMediaFileType }
+    | { ok: false; message: string; status?: number } {
+    const sourceFileName = source.sourceFileName.trim();
+
+    if (sourceFileName === "") {
+        return { ok: false, message: "미디어 정보가 올바르지 않아요." };
+    }
+
+    const expectedPrefix = `${readMediaS3Config().uploadPrefix}/${memberId}/`;
+
+    if (!sourceFileName.startsWith(expectedPrefix)) {
+        return {
+            ok: false,
+            status: 403,
+            message: "이 계정으로 올린 파일이 아니에요.",
+        };
+    }
+
+    const allowed = allowedByFileName.get(sourceFileName);
+
+    if (!allowed) {
+        return {
+            ok: false,
+            status: 403,
+            message: "이 상품에 등록된 미디어만 다시 쓸 수 있어요.",
+        };
+    }
+
+    // 메타는 서버 grant 값을 쓴다. 클라이언트 fileSize·fileType은 위조될 수 있다.
+    const known = readKnownMediaMeta(memberId, {
+        sourceFileName,
+        fileSize: allowed.fileSize,
+        fileType: allowed.fileType,
+    });
+
+    if (!known || !known.ok) {
+        return (
+            known ?? {
+                ok: false,
+                message: "미디어 정보가 올바르지 않아요.",
+            }
+        );
+    }
+
+    return known;
 }
 
 // 수정 시 기존 product_media S3 키를 새 object key로 복사한 뒤 TEMP를 만든다.
 // 같은 키를 재쓰면 soft delete 스케줄러가 살아 있는 파일을 지울 수 있어 복사한다.
-// 상세 GET은 조회수를 올리므로 쓰지 않는다. 판매자 UUID·S3 소유·수정 화면 medias로 한 번에 확인한다.
+// 상세 GET은 조회수를 올리므로 쓰지 않는다. 수정 페이지에서 발급한 reuse grant로 소유·키를 검증한다.
 export async function reuseProductMediasAsTemp(input: {
     productUuid: string;
-    sellerUuid: string;
+    // 호환용. 소유 검증에는 쓰지 않는다(클라이언트 입력이라 위조 가능).
+    sellerUuid?: string;
+    mediaReuseGrant: string;
     sources: ReuseProductMediaSource[];
 }): Promise<ReuseProductMediasAsTempResult> {
     const memberId = await readAuthorizedMemberId();
@@ -267,45 +374,74 @@ export async function reuseProductMediasAsTemp(input: {
     }
 
     const productUuid = input.productUuid.trim();
-    const sellerUuid = input.sellerUuid.trim();
 
-    if (productUuid.length !== 36 || sellerUuid === "") {
+    if (productUuid.length !== 36) {
         return { ok: false, message: "상품 정보가 올바르지 않아요." };
     }
 
-    // 판매자 본인만 수정 미디어를 다시 쓸 수 있다. 공개 상세 GET(조회수+) 대신 로그인·판매자 UUID로 소유권을 본다.
-    if (sellerUuid !== memberId) {
+    if (
+        input.sources.length < PRODUCT_MEDIA_REUSE_MIN_COUNT ||
+        input.sources.length > PRODUCT_MEDIA_REUSE_MAX_COUNT
+    ) {
         return {
             ok: false,
-            message: "내가 등록한 상품의 미디어만 다시 쓸 수 있어요.",
-            status: 403,
+            message: `미디어는 ${PRODUCT_MEDIA_REUSE_MIN_COUNT}~${PRODUCT_MEDIA_REUSE_MAX_COUNT}개까지 올릴 수 있어요.`,
         };
     }
 
-    if (input.sources.length === 0) {
-        return { ok: false, message: "다시 올릴 미디어가 없어요." };
+    let grant;
+
+    try {
+        grant = await readProductMediaReuseGrant(input.mediaReuseGrant, {
+            memberId,
+            productUuid,
+        });
+    } catch (error) {
+        return {
+            ok: false,
+            status: 503,
+            message:
+                error instanceof Error && error.message.trim() !== ""
+                    ? error.message.trim()
+                    : "미디어 재사용 권한을 확인하지 못했어요.",
+        };
+    }
+
+    if (!grant) {
+        return {
+            ok: false,
+            status: 403,
+            message: "미디어 재사용 권한이 없어요. 수정 페이지를 새로고침한 뒤 다시 저장해 주세요.",
+        };
+    }
+
+    const allowedByFileName = new Map(
+        grant.medias.map((item) => [item.fileName, item] as const),
+    );
+    const ownedSources: {
+        fileName: string;
+        fileSize: number;
+        fileType: ProductMediaFileType;
+    }[] = [];
+
+    // S3 복사 전에 배치 전체를 검증한다.
+    for (const source of input.sources) {
+        const resolved = resolveSourceAgainstProductMedias(
+            memberId,
+            source,
+            allowedByFileName,
+        );
+
+        if (!resolved.ok) {
+            return resolved;
+        }
+
+        ownedSources.push(resolved);
     }
 
     const items: ProductMediaTempSavePayload[] = [];
 
-    for (const source of input.sources) {
-        const sourceFileName = source.sourceFileName.trim();
-
-        if (sourceFileName === "") {
-            return { ok: false, message: "미디어 정보가 올바르지 않아요." };
-        }
-
-        const known = readKnownMediaMeta(memberId, {
-            sourceFileName,
-            fileSize: source.fileSize,
-            fileType: source.fileType,
-        });
-        const owned = known ?? (await readOwnedMediaMetaFromS3(memberId, sourceFileName));
-
-        if (!owned.ok) {
-            return owned;
-        }
-
+    for (const owned of ownedSources) {
         const copied = await copyOwnedMediaAsTemp(memberId, owned);
 
         if (!copied.ok) {
@@ -321,7 +457,8 @@ export async function reuseProductMediasAsTemp(input: {
 // 단건 호환. 배치 경로를 쓰는 화면은 reuseProductMediasAsTemp를 우선한다.
 export async function reuseProductMediaAsTemp(input: {
     productUuid: string;
-    sellerUuid: string;
+    sellerUuid?: string;
+    mediaReuseGrant: string;
     sourceFileName: string;
     fileSize?: number;
     fileType?: ProductMediaFileType;
@@ -329,6 +466,7 @@ export async function reuseProductMediaAsTemp(input: {
     const result = await reuseProductMediasAsTemp({
         productUuid: input.productUuid,
         sellerUuid: input.sellerUuid,
+        mediaReuseGrant: input.mediaReuseGrant,
         sources: [
             {
                 sourceFileName: input.sourceFileName,
