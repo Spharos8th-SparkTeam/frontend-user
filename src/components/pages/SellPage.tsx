@@ -244,6 +244,11 @@ export function SellPage({ editing }: SellPageProps) {
     }
 
     function removeMedia(itemId: string) {
+        // 수정 API 연동 전·등록 요청 중에는 삭제를 막는다.
+        if (editing || submittingRef.current) {
+            return;
+        }
+
         markDraft();
         setMedia((current) => {
             const target = current.find((item) => item.id === itemId);
@@ -447,7 +452,8 @@ export function SellPage({ editing }: SellPageProps) {
                 mediaAddDisabled: Boolean(editing),
                 onSelectFile: selectFile,
                 onRetryFile: retryFailedMedia,
-                onRemoveMedia: removeMedia,
+                // 수정 API 연동 전·등록 요청 중에는 ×를 숨긴다.
+                onRemoveMedia: editing || submitting ? undefined : removeMedia,
                 onMoveMedia: moveMedia,
                 aiTitle: "가격이 고민되시나요?",
                 aiDescription: "대표 이미지를 분석해 추천 판매가를 알려드립니다.",
@@ -537,12 +543,11 @@ export function SellPage({ editing }: SellPageProps) {
                     "사진은 최소 1개, 최대 10개까지 올릴 수 있어요.",
                     "첫 사진이 대표 이미지가 돼요.",
                     "동영상은 대표 이미지가 될 수 없어요.",
-                    "사진 오른쪽 위 ×로 원하는 장만 삭제할 수 있어요.",
+                    ...(editing
+                        ? ["수정 화면에서는 미디어를 추가·삭제·교체할 수 없어요."]
+                        : ["사진 오른쪽 위 ×로 원하는 장만 삭제할 수 있어요."]),
                     "판매 금지 품목은 등록할 수 없어요.",
                     "가격은 USD로 적어 주세요. 배송비는 현재 서버 정책상 별도로 저장돼요.",
-                    ...(editing
-                        ? ["수정 화면에서는 미디어를 추가·교체할 수 없어요."]
-                        : []),
                     ...(notice !== "" ? [notice] : []),
                 ],
                 guideHref: "/legal/prohibited",
