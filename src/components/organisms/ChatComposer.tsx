@@ -6,6 +6,8 @@ type ChatComposerProps = {
     value: string;
     attachments: ChatAttachment[];
     disabled: boolean;
+    // 실채팅 첨부 업로드 연동 전 등에서 첨부 UI를 숨긴다.
+    attachDisabled?: boolean;
     freezeMessage?: string;
     onChange: (value: string) => void;
     onAttach: (files: FileList | null) => void;
@@ -17,6 +19,7 @@ export function ChatComposer({
     value,
     attachments,
     disabled,
+    attachDisabled = false,
     freezeMessage,
     onChange,
     onAttach,
@@ -25,13 +28,14 @@ export function ChatComposer({
 }: ChatComposerProps) {
     const fileId = useId();
     const inputRef = useRef<HTMLTextAreaElement>(null);
+    const canAttach = !disabled && !attachDisabled;
 
     return (
         <div className="border-t border-clay-line bg-white px-4 py-3">
             {freezeMessage ? (
                 <p className="mb-2 text-xs text-[#8454E8]">{freezeMessage}</p>
             ) : null}
-            {attachments.length > 0 ? (
+            {attachments.length > 0 && !attachDisabled ? (
                 <ul className="mb-2 flex flex-wrap gap-2">
                     {attachments.map((file) => (
                         <li
@@ -53,24 +57,32 @@ export function ChatComposer({
                 </ul>
             ) : null}
             <div className="flex items-end gap-2">
-                <label
-                    htmlFor={fileId}
-                    className="mb-1 inline-flex cursor-pointer items-center justify-center rounded-full border border-clay-line bg-white/90 px-3 py-2 text-xs font-medium text-[#29264B] hover:bg-[#FFF8F2]"
-                >
-                    첨부
-                </label>
-                <input
-                    id={fileId}
-                    type="file"
-                    accept={CHAT_MEDIA_ACCEPT}
-                    multiple
-                    className="hidden"
-                    disabled={disabled}
-                    onChange={(event) => {
-                        onAttach(event.target.files);
-                        event.target.value = "";
-                    }}
-                />
+                {attachDisabled ? null : (
+                    <>
+                        <label
+                            htmlFor={fileId}
+                            className={`mb-1 inline-flex items-center justify-center rounded-full border border-clay-line bg-white/90 px-3 py-2 text-xs font-medium text-[#29264B] ${
+                                canAttach
+                                    ? "cursor-pointer hover:bg-[#FFF8F2]"
+                                    : "cursor-not-allowed opacity-50"
+                            }`}
+                        >
+                            첨부
+                        </label>
+                        <input
+                            id={fileId}
+                            type="file"
+                            accept={CHAT_MEDIA_ACCEPT}
+                            multiple
+                            className="hidden"
+                            disabled={!canAttach}
+                            onChange={(event) => {
+                                onAttach(event.target.files);
+                                event.target.value = "";
+                            }}
+                        />
+                    </>
+                )}
                 <textarea
                     ref={inputRef}
                     value={value}
@@ -94,7 +106,10 @@ export function ChatComposer({
                 />
                 <Button
                     variant="accent"
-                    disabled={disabled || (value.trim() === "" && attachments.length === 0)}
+                    disabled={
+                        disabled ||
+                        (value.trim() === "" && (attachDisabled || attachments.length === 0))
+                    }
                     onClick={onSend}
                     className="mb-1"
                 >
@@ -102,7 +117,9 @@ export function ChatComposer({
                 </Button>
             </div>
             <p className="mt-2 text-[11px] text-[#6B678A]">
-                사진·동영상은 최대 {CHAT_MEDIA_MAX}개 · png, jpg, jpeg, mp4, mov
+                {attachDisabled
+                    ? "첨부 업로드 연동 전에는 텍스트만 보낼 수 있어요."
+                    : `사진·동영상은 최대 ${CHAT_MEDIA_MAX}개 · png, jpg, jpeg, mp4, mov`}
             </p>
         </div>
     );
