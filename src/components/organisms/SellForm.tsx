@@ -23,7 +23,7 @@ export type SellFormProps = {
     mediaAddDisabled?: boolean;
     onSelectFile: (file: File) => void;
     onRetryFile?: (itemId: string, file: File) => void;
-    onRemoveMedia?: (itemId: string) => void;
+    onRemoveMedia?: (itemId: string) => void | Promise<void>;
     onMoveMedia: (fromIndex: number, toIndex: number) => void;
     aiTitle: string;
     aiDescription: string;

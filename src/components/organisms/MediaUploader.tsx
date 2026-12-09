@@ -14,6 +14,8 @@ export type SellMediaItem = {
     mediaUuid?: string;
     mediaUrl?: string;
     objectKey?: string;
+    // 수정 화면에서 불러온 확정(product_media) S3 키. 진입 시 TEMP로 재등록한다.
+    confirmedSourceFileName?: string;
     uploadStatus?: SellMediaUploadStatus;
     uploadError?: string;
 };
@@ -35,7 +37,7 @@ type MediaUploaderProps = {
     removeLabel?: string;
     onSelectFile: (file: File) => void;
     onRetryFile?: (itemId: string, file: File) => void;
-    onRemoveMedia?: (itemId: string) => void;
+    onRemoveMedia?: (itemId: string) => void | Promise<void>;
     onMoveMedia: (fromIndex: number, toIndex: number) => void;
 };
 
@@ -129,6 +131,25 @@ export function MediaUploader({
                             badge={index === representativeIndex ? representativeBadge : undefined}
                             actionLabel={actionLabel}
                         />
+                        {onRemoveMedia &&
+                        item.uploadStatus !== "uploading" &&
+                        item.uploadStatus !== "failed" ? (
+                            <button
+                                type="button"
+                                aria-label={`${removeLabel}: ${item.alt}`}
+                                className="absolute right-1.5 top-1.5 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-[#29264B]/80 text-sm font-medium leading-none text-white hover:bg-[#29264B]"
+                                onMouseDown={(event) => {
+                                    // 드래그 시작과 겹치지 않게 한다.
+                                    event.stopPropagation();
+                                }}
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    void onRemoveMedia(item.id);
+                                }}
+                            >
+                                ×
+                            </button>
+                        ) : null}
                         {item.uploadStatus === "uploading" ? (
                             <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-[#29264B]/55 px-2 text-center text-[11px] font-medium text-white">
                                 업로드 중
@@ -156,7 +177,9 @@ export function MediaUploader({
                                         <button
                                             type="button"
                                             className="flex-1 rounded-md bg-[#FF6B6B] px-1 py-1 text-[10px] font-medium text-white"
-                                            onClick={() => onRemoveMedia(item.id)}
+                                            onClick={() => {
+                                                void onRemoveMedia(item.id);
+                                            }}
                                         >
                                             {removeLabel}
                                         </button>
