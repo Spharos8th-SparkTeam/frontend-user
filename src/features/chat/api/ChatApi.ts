@@ -17,6 +17,7 @@ import {
     type ChatSystemCode,
 } from "@/features/chat/model/Chat";
 import { isChatRoomUuid } from "@/features/chat/model/ChatRoomId";
+import { resolveProductMediaUrl } from "@/features/product/api/GetProductApi";
 
 const CHAT_API_TIMEOUT_MS = 60_000;
 const CHAT_API_PATH = "/api/v1/chats";
@@ -393,11 +394,18 @@ function mapMessage(raw: unknown, memberId: string): ChatMessage | null {
         sender,
         content: readString(raw.content) ?? "",
         createdAt: readDateTime(raw.createdAt) ?? new Date().toISOString(),
-        attachments: mediaKeys.map((key, index) => ({
-            id: `${messageId}-media-${index}`,
-            name: key.split("/").pop() || key,
-            kind: /\.(mp4|mov)$/i.test(key) ? "video" : "image",
-        })),
+        attachments: mediaKeys.map((key, index) => {
+            const trimmed = key.trim();
+            const kind = /\.(mp4|mov)$/i.test(trimmed) ? ("video" as const) : ("image" as const);
+
+            return {
+                id: `${messageId}-media-${index}`,
+                name: trimmed.split("/").pop() || trimmed,
+                kind,
+                // 상품 미디어와 같은 버킷·베이스 URL로 표시용 절대 경로를 만든다.
+                url: resolveProductMediaUrl(trimmed),
+            };
+        }),
         systemCode,
         purchaseId: readUuid(raw.purchaseId),
         purchasePhase: undefined as ChatPurchasePhase | undefined,

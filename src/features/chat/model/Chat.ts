@@ -27,6 +27,8 @@ export type ChatAttachment = {
     id: string;
     name: string;
     kind: "image" | "video";
+    // S3 object key 또는 절대 URL을 표시용 URL로 만든 값.
+    url?: string;
     // 로컬 선택 파일. 실채팅 전송 전 S3 업로드에 쓴다.
     file?: File;
 };
