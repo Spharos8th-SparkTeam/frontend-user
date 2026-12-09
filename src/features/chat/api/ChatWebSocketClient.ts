@@ -47,7 +47,8 @@ class ChatWebSocketClient {
     private client: Client | null = null;
     private status: ChatWebSocketStatus = "idle";
     private wanted = false;
-    private intentionalClose = false;
+    // 의도적으로 닫는 클라이언트만 담는다. 교체된 새 연결의 재시도를 막지 않는다.
+    private intentionallyClosedClients = new WeakSet<Client>();
     private connectInFlight = false;
     private failureCount = 0;
     private pausedUntilMs = 0;
@@ -166,17 +167,15 @@ class ChatWebSocketClient {
             return;
         }
 
-        // deactivate가 비동기라, 이전 소켓 close가 새 연결 재시도를 예약하지 않게 유지한다.
-        this.intentionalClose = true;
+        // 이 클라이언트 close만 무시한다. 새 연결의 intentionalClose와 섞지 않는다.
+        this.intentionallyClosedClients.add(client);
 
         try {
             void Promise.resolve(client.deactivate()).finally(() => {
-                if (this.client === null) {
-                    this.intentionalClose = false;
-                }
+                this.intentionallyClosedClients.delete(client);
             });
         } catch {
-            this.intentionalClose = false;
+            this.intentionallyClosedClients.delete(client);
         }
     }
 
@@ -245,14 +244,14 @@ class ChatWebSocketClient {
                     this.scheduleExpiryReconnect(expiresAtMs);
                 },
                 onStompError: () => {
-                    if (this.client !== client) {
+                    if (this.client !== client || this.intentionallyClosedClients.has(client)) {
                         return;
                     }
 
                     this.handleUnexpectedClose();
                 },
                 onWebSocketClose: () => {
-                    if (this.client !== client) {
+                    if (this.client !== client || this.intentionallyClosedClients.has(client)) {
                         return;
                     }
 
@@ -268,11 +267,8 @@ class ChatWebSocketClient {
     }
 
     private handleUnexpectedClose() {
-        if (!this.wanted || this.intentionalClose) {
-            if (!this.wanted) {
-                this.setStatus("disconnected");
-            }
-
+        if (!this.wanted) {
+            this.setStatus("disconnected");
             return;
         }
 

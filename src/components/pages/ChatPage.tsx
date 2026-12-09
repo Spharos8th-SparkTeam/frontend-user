@@ -91,8 +91,10 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     const [approveSubmitting, setApproveSubmitting] = useState(false);
     const [clockTick, setClockTick] = useState(0);
     const [useApi, setUseApi] = useState(false);
+    // 첫 목록 조회가 끝나기 전에는 목업을 보여 주지 않는다.
+    const [chatListReady, setChatListReady] = useState(false);
     // fallbackMock=false(인증·권한 실패 등)일 때 목업 목록을 숨긴다.
-    const [allowMockFallback, setAllowMockFallback] = useState(true);
+    const [allowMockFallback, setAllowMockFallback] = useState(false);
     const [apiRooms, setApiRooms] = useState<ChatRoom[]>([]);
     const [apiActiveRoom, setApiActiveRoom] = useState<ChatRoom | null>(null);
     const [apiMessages, setApiMessages] = useState<ChatMessage[]>([]);
@@ -158,6 +160,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         let cancelled = false;
 
         void (async () => {
+            setChatListReady(false);
             const listed = await listChatRooms();
 
             if (cancelled) {
@@ -175,6 +178,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                     setNotice(listed.message);
                 }
 
+                setChatListReady(true);
                 return;
             }
 
@@ -183,6 +187,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                 setUseApi(false);
                 setAllowMockFallback(true);
                 setNotice("목업 채팅방입니다. 상품 상세에서 1:1 채팅으로 실제 방을 다시 만들어 주세요.");
+                setChatListReady(true);
                 return;
             }
 
@@ -206,7 +211,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                         lastMessageAt:
                             rooms.find((item) => item.id === roomId)?.lastMessageAt ||
                             detail.room.lastMessageAt,
-                        unreadCount: 0,
+                        unreadCount: detail.room.unreadCount,
                     };
 
                     setApiActiveRoom(merged);
@@ -225,11 +230,20 @@ function ChatPageSession({ roomId }: ChatPageProps) {
 
                 if (messageList.ok) {
                     setApiMessages(messageList.messages);
+
+                    // 조회에 성공한 뒤에만 읽음 처리해, 못 본 메시지의 미확인이 사라지지 않게 한다.
+                    const read = await markChatRoomReadApi(roomId);
+
+                    if (!cancelled && read.ok) {
+                        const markRead = (room: ChatRoom): ChatRoom =>
+                            room.id === roomId ? { ...room, unreadCount: 0 } : room;
+
+                        rooms = rooms.map(markRead);
+                        setApiActiveRoom((current) => (current ? markRead(current) : current));
+                    }
                 } else if (!messageList.fallbackMock) {
                     setNotice(messageList.message);
                 }
-
-                await markChatRoomReadApi(roomId);
             } else {
                 setApiActiveRoom(null);
                 setApiMessages([]);
@@ -237,6 +251,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
 
             if (!cancelled) {
                 setApiRooms(rooms);
+                setChatListReady(true);
             }
         })();
 
@@ -294,9 +309,29 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         return messageOverrides[roomId] ?? getChatMessages(roomId);
     }, [roomId, chatStoreSnapshot, messageOverrides]);
 
-    const rooms = useApi ? apiRooms : allowMockFallback ? mockRooms : [];
-    const activeRoom = useApi ? apiActiveRoom : allowMockFallback ? mockActiveRoom : null;
-    const messages = useApi ? apiMessages : allowMockFallback ? mockMessages : [];
+    const rooms = !chatListReady
+        ? []
+        : useApi
+          ? apiRooms
+          : allowMockFallback
+            ? mockRooms
+            : [];
+    const activeRoom = !chatListReady
+        ? null
+        : useApi
+          ? apiActiveRoom
+          : allowMockFallback
+            ? mockActiveRoom
+            : null;
+    const messages = !chatListReady
+        ? []
+        : useApi
+          ? apiMessages
+          : allowMockFallback
+            ? mockMessages
+            : [];
+    const listLoadingNotice = !chatListReady ? "채팅 목록을 불러오는 중이에요." : "";
+    const threadNotice = notice || listLoadingNotice;
 
     const freezeLeftMs = Math.max(0, freezeUntil - clockTick);
     const freezeMessage =
@@ -394,10 +429,11 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                 return;
             }
 
+            const sentDraft = content;
             setSubmitting(true);
             const sent = await sendChatMessageApi({
                 chatRoomId: roomId,
-                content,
+                content: sentDraft,
             });
             setSubmitting(false);
 
@@ -409,7 +445,8 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             // 실채팅은 REST 저장만 한다. 서버가 구독자에게 푸시하므로 STOMP SEND는 쓰지 않는다.
             setApiMessages((current) => [...current, sent.message]);
             setApiRefreshKey((value) => value + 1);
-            setDraft("");
+            // 대기 중 새로 입력한 초안은 지우지 않는다.
+            setDraft((current) => (current.trim() === sentDraft ? "" : current));
             setAttachments([]);
             return;
         }
@@ -627,7 +664,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                         attachments={attachments}
                         translatedIds={translatedIds}
                         freezeMessage={freezeMessage}
-                        notice={notice}
+                        notice={threadNotice}
                         attachDisabled={useApi}
                         onDraftChange={setDraft}
                         onAttach={handleAttach}

@@ -119,7 +119,7 @@ npm run dev
 
 소셜 로그인 목업에 쓰는 데모 계정은 `src/features/auth/model/TestAccount.ts`에 있습니다. 이메일 로그인은 회원 서비스에 가입된 실제 계정이 필요합니다. 비밀번호와 액세스 토큰은 README에 적지 않습니다.
 
-상품 서비스 주소는 `.env`의 `PRODUCT_API_URL`, 회원 서비스는 `USER_API_URL`, 구매/배송 서비스는 `TRADE_API_URL`, 채팅 서비스는 `CHAT_API_URL`입니다. 채팅 WebSocket은 `NEXT_PUBLIC_CHAT_WS_URL`입니다(로컬 `ws://localhost:8000/ws`, 운영 `wss://api.respark.shop/ws`). Gateway로 채팅 REST를 보낼 때는 `CHAT_API_VIA_GATEWAY=true`와 `GATEWAY_INTERNAL_TOKEN_SECRET`을 맞춥니다. 상품 이미지 상대 경로는 `PRODUCT_MEDIA_BASE_URL`과 합치고, 해당 호스트는 `next.config.ts`의 `images.remotePatterns`에도 반영됩니다. 미디어 S3 Presigned 업로드 URL은 Next `POST /api/media/upload-url`에서 발급하며 `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `S3_BUCKET_NAME`, `S3_UPLOAD_PREFIX`를 씁니다. S3 PUT는 발급 때 명시한 `Content-Length`(최대 20MiB)로 크기를 제한합니다. S3 PUT 성공 뒤 파일 메타는 Next `POST /api/media/temp`가 발급 grant·HeadObject로 소유·크기·형식을 확인한 다음 상품 서비스 `POST /api/v1/products/media/temp`로 저장하며, `GATEWAY_INTERNAL_TOKEN_SECRET`이 상품 서비스와 같아야 합니다. **배포 순서:** 판매 미디어 등록 FE보다 먼저, TEMP 저장(`POST /api/v1/products/media/temp`)과 상품 생성 시 `mediaUuids` 확정을 지원하는 `backend-product`를 배포해야 합니다. 구버전 상품 서비스만 있으면 S3 PUT 이후 등록이 막힙니다. 로그인 JWT 검증에는 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`를 씁니다. 알고리즘은 회원 서비스와 같은 HS256입니다. 미디어 uploadGrant·TEMP 완료 쿠키 서명에는 `AUTH_SECRET`(없으면 `JWT_SECRET_BASE64`)을 씁니다. 소셜 목업 데모 세션은 `ALLOW_DEMO_AUTH=true`일 때만 켜지며, `NODE_ENV=production`에서는 발급·사용하지 않습니다. 비밀번호 찾기 실 reset은 회원 서비스 재설정 증표 검증 연동과 `FORGOT_PASSWORD_RESET_ENABLED=true`가 모두 갖춰진 뒤에만 호출합니다. `.env.example`을 복사해 로컬 값을 넣습니다. 이 값들은 서버에서만 읽고, 브라우저 번들에 넣지 않습니다. 개인키와 실제 Secret은 README에 적지 않습니다.
+상품 서비스 주소는 `.env`의 `PRODUCT_API_URL`, 회원 서비스는 `USER_API_URL`, 구매/배송 서비스는 `TRADE_API_URL`, 채팅 서비스는 `CHAT_API_URL`입니다. 채팅 WebSocket은 `NEXT_PUBLIC_CHAT_WS_URL`입니다(로컬 `ws://localhost:8000/ws`, 운영 `wss://api.respark.shop/ws`). WS 단기 티켓은 `CHAT_WS_JWT_SECRET_BASE64`·`CHAT_WS_JWT_ISSUER`·`CHAT_WS_JWT_AUDIENCE`로 서명하며, 회원 Access Token(`JWT_*`)과 키·iss·aud를 분리합니다. Gateway WS 검증도 같은 WS 전용 값을 써야 합니다. Gateway로 채팅 REST를 보낼 때는 `CHAT_API_VIA_GATEWAY=true`와 `GATEWAY_INTERNAL_TOKEN_SECRET`을 맞춥니다. 상품 이미지 상대 경로는 `PRODUCT_MEDIA_BASE_URL`과 합치고, 해당 호스트는 `next.config.ts`의 `images.remotePatterns`에도 반영됩니다. 미디어 S3 Presigned 업로드 URL은 Next `POST /api/media/upload-url`에서 발급하며 `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `S3_BUCKET_NAME`, `S3_UPLOAD_PREFIX`를 씁니다. S3 PUT는 발급 때 명시한 `Content-Length`(최대 20MiB)로 크기를 제한합니다. S3 PUT 성공 뒤 파일 메타는 Next `POST /api/media/temp`가 발급 grant·HeadObject로 소유·크기·형식을 확인한 다음 상품 서비스 `POST /api/v1/products/media/temp`로 저장하며, `GATEWAY_INTERNAL_TOKEN_SECRET`이 상품 서비스와 같아야 합니다. **배포 순서:** 판매 미디어 등록 FE보다 먼저, TEMP 저장(`POST /api/v1/products/media/temp`)과 상품 생성 시 `mediaUuids` 확정을 지원하는 `backend-product`를 배포해야 합니다. 구버전 상품 서비스만 있으면 S3 PUT 이후 등록이 막힙니다. 로그인 JWT 검증에는 `JWT_SECRET_BASE64`, `JWT_ISSUER`, `JWT_AUDIENCE`를 씁니다. 알고리즘은 회원 서비스와 같은 HS256입니다. 미디어 uploadGrant·TEMP 완료 쿠키 서명에는 `AUTH_SECRET`(없으면 `JWT_SECRET_BASE64`)을 씁니다. 소셜 목업 데모 세션은 `ALLOW_DEMO_AUTH=true`일 때만 켜지며, `NODE_ENV=production`에서는 발급·사용하지 않습니다. 비밀번호 찾기 실 reset은 회원 서비스 재설정 증표 검증 연동과 `FORGOT_PASSWORD_RESET_ENABLED=true`가 모두 갖춰진 뒤에만 호출합니다. `.env.example`을 복사해 로컬 값을 넣습니다. 이 값들은 서버에서만 읽고, 브라우저 번들에 넣지 않습니다. 개인키와 실제 Secret은 README에 적지 않습니다.
 
 ```
 PRODUCT_API_URL=http://localhost:8080
@@ -128,6 +128,9 @@ TRADE_API_URL=http://localhost:8082
 CHAT_API_URL=http://localhost:8000
 CHAT_API_VIA_GATEWAY=true
 NEXT_PUBLIC_CHAT_WS_URL=ws://localhost:8000/ws
+CHAT_WS_JWT_SECRET_BASE64=
+CHAT_WS_JWT_ISSUER=http://frontend-user.local/chat-ws
+CHAT_WS_JWT_AUDIENCE=respark-chat-ws
 PRODUCT_MEDIA_BASE_URL=
 JWT_SECRET_BASE64=
 JWT_ISSUER=http://user-service.local
