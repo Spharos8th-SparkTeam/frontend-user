@@ -6,11 +6,11 @@
 
 구현된 화면은 메인, 상품 목록, 검색 목록, 상품 상세, 상품 등록, 상품 수정, 마이페이지, 회원정보 수정, 배송지 관리, 구매/판매 내역, 주문 상세, 1:1 채팅, 회원가입, 로그인입니다. 메인 인기상품, 신상품, 헤더·푸터의 물품 종류, 전체·카테고리·검색 상품 목록은 상품 서비스 API를 사용합니다. 회원가입(약관·이메일 인증·가입)과 이메일 로그인도 회원 서비스 API를 사용합니다. 상세, 등록, 채팅은 로컬 목업입니다. Google 소셜 가입·로그인은 NextAuth로 OAuth를 처리한 뒤 회원 서비스 소셜 API와 연동합니다.
 
-- 메인(`/`): 상품 검색 제안, 카테고리 이동, 인기상품, 신상품, 찜. 인기상품과 신상품은 `GET /api/v1/products/main/popular`, `GET /api/v1/products/main/new` 결과입니다. 상품 서비스가 판매완료를 제외한 후보 중 5개를 골라 주므로, 새로고침하면 같은 조건 안에서 구성이 바뀔 수 있습니다. 인기상품 전체보기는 `/c/all?sort=likes`, 신상품 전체보기는 `/c/all?sort=new`로 엽니다.
+- 메인(`/`): 상품 검색 제안, 카테고리 이동, 인기상품, 신상품, 찜. 인기상품과 신상품은 `GET /api/v1/products/main/popular`, `GET /api/v1/products/main/new` 결과입니다. 상품 카드 썸네일은 `mediaUrl`(없으면 `fileName`+`PRODUCT_MEDIA_BASE_URL`/S3)을 쓰고, `fileType`이 `VIDEO`면 이미지를 비웁니다. 상품 서비스가 판매완료를 제외한 후보 중 5개를 골라 주므로, 새로고침하면 같은 조건 안에서 구성이 바뀔 수 있습니다. 인기상품 전체보기는 `/c/all?sort=likes`, 신상품 전체보기는 `/c/all?sort=new`로 엽니다.
 - 헤더와 푸터의 물품 종류는 `GET /api/v1/products/categories`의 1차 카테고리입니다. 전체 상품은 프론트 경로 `/c/all`입니다.
-- 상품 목록(`/c/{slug}`): `GET /api/v1/products/categories/all`, `GET /api/v1/products/categories/{categoryUuid}`로 조회합니다. 국가·판매 상태·가격·정렬은 쿼리로 넘기고, 판매 상태 기본값은 전체입니다. 응답에 같은 상품이 여러 번 오면 unique한 뒤 25개 단위로 다시 나눕니다. 헤더의 전체 상품은 `/c/all`입니다.
-- 검색 목록(`/search?q=`): `GET /api/v1/products?keyword=`로 상품명을 검색합니다. 카테고리·국가·판매 상태·가격·정렬·페이지(25개)는 쿼리로 넘깁니다. 검색어는 공백 기준 OR 매칭이며, 헤더 검색 제안은 아직 목업입니다.
-- 상품 상세(`/products/{id}`): 사진, 가격, 설명, 조회수, 찜 수, 배송 정보, 판매자 프로필을 보여 줍니다. 찜, 신고, 채팅, 구매신청은 로그인한 회원만 진행합니다. 내가 등록한 상품이면 수정과 삭제를 보여 줍니다. 판매자 이름은 `/sellers/{id}` 프로필로 이어집니다.
+- 상품 목록(`/c/{slug}`): `GET /api/v1/products/categories/all`, `GET /api/v1/products/categories/{categoryUuid}`로 조회합니다. 국가·판매 상태·가격·정렬은 쿼리로 넘기고, 판매 상태 기본값은 전체입니다. 카드 썸네일 필드는 메인과 같습니다(`mediaUrl`·`fileName`·`fileSize`·`fileType`). 응답에 같은 상품이 여러 번 오면 unique한 뒤 25개 단위로 다시 나눕니다. 헤더의 전체 상품은 `/c/all`입니다.
+- 검색 목록(`/search?q=`): `GET /api/v1/products?keyword=`로 상품명을 검색합니다. 카테고리·국가·판매 상태·가격·정렬·페이지(25개)는 쿼리로 넘깁니다. 검색어는 공백 기준 OR 매칭이며, 헤더 검색 제안은 아직 목업입니다. 카드 썸네일 필드는 메인·목록과 같습니다.
+- 상품 상세(`/products/{id}`): `GET /api/v1/products/{productUuid}`로 상세를 불러옵니다. 갤러리는 `medias`의 `mediaUrl`(없으면 `fileName`+`PRODUCT_MEDIA_BASE_URL`/S3)을 `sortOrder` 순으로 쓰고, `fileType`이 `IMAGE`인 항목만 사진으로 표시합니다. 가격·설명·조회수·찜 수·배송 정보·판매자 프로필을 보여 주며, 찜·신고·채팅·구매신청은 로그인한 회원만 진행합니다. 내가 등록한 상품이면 수정과 삭제를 보여 줍니다. 판매자 이름은 `/sellers/{id}` 프로필로 이어집니다.
 - 상품 등록(`/sell`): 사진·동영상 첨부, 대표 이미지, 상품 정보 입력, 미리보기, 매물 등록
 - 상품 수정(`/sell/{id}`): 내가 등록한 상품의 기존 내용을 고칩니다. 다른 사람의 상품이면 수정할 수 없다는 안내를 보여 줍니다.
 - 마이페이지(`/mypage`): 찜·구매·판매 건수와 거래·설정 메뉴를 보여 줍니다. 비회원도 이 화면은 볼 수 있고, 로그인·회원가입 버튼이 나옵니다. 비회원의 내 상점은 로그인으로 이동하고, 로그인 뒤에 `/sellers/me`로 돌아옵니다. 구매·판매 내역은 `/orders`, 받은 리뷰는 `/mypage/reviews`, 1:1 채팅은 `/chat`으로 이어집니다. 닉네임 옆 연필과 설정 메뉴의 회원 정보는 `/mypage/profile`로 이동합니다.
@@ -20,7 +20,7 @@
 - 회원 탈퇴(`/mypage/withdraw`): 로그인한 회원만 접근할 수 있습니다. `POST /api/v1/email/verifications`에 purpose `WITHDRAW`로 인증번호를 받고, 확인 200의 `verificationToken`과 현재 비밀번호(`currentPassword`)로 `DELETE /api/v1/users/{userId}`를 호출합니다. 성공하면 세션을 지우고 홈으로 이동합니다. 확인 창에서 거래 기록이 있으면 이메일·계좌·주소 5년 보관 안내를 보여 줍니다.
 - 배송지 관리(`/mypage/addresses`): `GET/POST/PATCH/DELETE /api/v1/users/{userId}/address`로 목록 조회·등록·수정·삭제를 합니다. 최대 10개, 기본 배송지는 1개이며 기본 배송지 삭제·해제만은 서버가 거절합니다. 로그인한 회원만 접근할 수 있습니다.
 - 계좌 관리(`/mypage/accounts`): 정산 계좌를 최대 5개까지 등록·수정·삭제합니다. 예금주·은행·계좌번호·기본 계좌를 두고, API 연동 전에는 localStorage 목업으로 새로고침 후에도 유지합니다. 입력값 형식 검증은 하지 않으며, 로그인한 회원만 접근할 수 있습니다.
-- 1:1 채팅(`/chat`, `/chat/{roomId}`): 대화 목록과 메시지 화면을 나란히 보여 줍니다. 메시지 전송·첨부(png/jpg/jpeg/mp4/mov, 최대 10개)·번역하기·신고·나가기는 목업입니다. 구매 신청·판매 승인/거절·결제 요청 시스템 카드도 목업으로 동작합니다. 판매 승인 시 발송지(주소)와 정산 계좌를 선택하는 창이 뜨며, 확인 후 구매자에게 결제 요청이 전달됩니다. 상단 목업 역할 전환으로 구매자/판매자를 바꿔 승인 흐름을 확인할 수 있습니다. 메시지가 없는 방은 목록에 두지 않는 규칙을 따르며, 로그인한 회원만 볼 수 있습니다. 채팅 API 연동은 아직 없습니다.
+- 1:1 채팅(`/chat`, `/chat/{roomId}`): 대화 목록과 메시지 화면을 나란히 보여 줍니다. 메시지 전송·첨부(png/jpg/jpeg/mp4/mov, 최대 10개)·번역하기·신고·나가기는 목업입니다. 구매 신청·판매 승인/거절·결제 요청 시스템 카드도 목업으로 동작합니다. 판매 승인 시 발송지(주소)와 정산 계좌를 선택하는 창이 뜨며, 확인 후 구매자에게 결제 요청이 전달됩니다. 상단 목업 역할 전환으로 구매자/판매자를 바꿔 승인 흐름을 확인할 수 있습니다. 메시지가 없는 방은 목록에 두지 않는 규칙을 따르며, 로그인한 회원만 볼 수 있습니다. `CHAT_API_URL`이 있으면 채팅방 목록·생성·나가기·읽음·메시지 목록/전송을 채팅 서비스 REST(`/api/v1/chats`)로 호출하고, 없거나 연결 실패 시 목업으로 폴백합니다. 메시지 전송은 REST만 쓰고, Gateway WebSocket(`NEXT_PUBLIC_CHAT_WS_URL`)은 구독·수신에만 사용합니다. STOMP CONNECT는 회원 Access Token(`Authorization: Bearer`)을 쓰며, 구독은 `/user/queue/rooms/{chatRoomId}`입니다. REST 인증은 `X-Member-UUID`와 `X-Internal-Token`(`GATEWAY_INTERNAL_TOKEN_SECRET`)입니다. `/chat` 진입 시 WebSocket 연결을 시도하며, Gateway `/ws`가 없으면 소수 실패 후 재시도를 멈춥니다. 실채팅 경로의 구매 신청 완료 목업은 쓰지 않으며, 구매 API 연동 전에는 채팅방 이동·안내만 합니다. 구매 승인 등 거래 시스템 카드와 번역 미구현 API는 목업·안내를 유지합니다.
 - 구매/판매 내역(`/orders?tab=buy|sale`): `GET /api/v1/orders`, `GET /api/v1/orders/sell`로 구매/배송 서비스 목록을 불러옵니다. 요구사항 정의서 기준으로 구매는 진행 중·구매확정·거래 취소, 판매는 진행중·거래완료·거래취소 필터를 둡니다. 카드는 5열 그리드이고 25개씩 더 보기로 이어집니다. 구매 진행 중일 때만 목록에서 구매 확정·거래 취소가 보이며, 판매자 운송장 등록은 두지 않습니다. 로그인한 회원만 볼 수 있고 내역은 삭제할 수 없습니다.
 - 주문 상세(`/orders/{id}`): `GET /api/v1/orders/{tradeId}`로 거래 상세를 불러옵니다. 구매 상세는 배송지·결제와 배송 조회·채팅하기를 두고, 구매확정 전에는 거래 취소, 확정 후에는 리뷰 남기기를 보여 줍니다. 판매 상세는 진행중·정산 완료·거래 취소 상태별로 거래·정산 정보를 나눕니다. 배송 조회·확정·취소 API는 아직 stub이거나 모달 목업입니다.
 - 회원가입(`/signup`): 피그마 시안에 맞춰 이메일 인증 → 인증번호 확인 → 비밀번호 → 약관 동의 → 완료의 단계 UI로 보여 줍니다. `GET /api/v1/terms`의 시행 중인 약관에 동의하고, 각 약관의 `contentUrl` 본문을 동의 영역에 보여 줍니다. `POST /api/v1/email/verifications`로 인증번호를 받은 뒤 `POST /api/v1/auth/signup`으로 가입합니다. 인증번호는 이메일로 오고, 닉네임은 서버가 만듭니다. 가입 `201`은 계정만 만들므로, 이어서 `POST /api/v1/auth/login`으로 액세스 토큰을 받습니다. 자동 로그인이 성공하면 완료 뒤 마켓으로 이동하고 헤더는 회원 메뉴로 바뀝니다. 자동 로그인이 실패하면 토큰 없는 세션을 만들지 않고 로그인 안내와 `/login` 이동만 제공합니다. Google 소셜 가입은 약관 동의 후 NextAuth Google OAuth로 이동하고, 콜백 Server Action에서 `POST /api/v1/auth/social/signup` 뒤 `POST /api/v1/auth/social/login`으로 연동합니다. 요청에 Google `idToken`을 함께 보내며, `idToken`은 Auth.js 암호화 JWT에만 두고 `/api/auth/session`에는 넣지 않습니다. 닉네임은 백엔드 자동 생성 반영 전까지 임시로 이메일 로컬파트를 넣습니다. 회원 서비스의 Google 증표 검증·계정 저장·JWT 발급이 준비되기 전에는 `GOOGLE_SOCIAL_AUTH_READY=false`로 실인증을 막아 둡니다. 가입만 성공하고 자동 로그인이 실패하면 `/login`에서 Google 로그인을 안내합니다.
@@ -41,6 +41,7 @@
 - NextAuth (Auth.js) 5 — Google OAuth
 - Tailwind CSS 4
 - lucide-react
+- @stomp/stompjs
 - ESLint
 - Prettier
 
@@ -124,6 +125,9 @@ npm run dev
 PRODUCT_API_URL=http://localhost:8080
 USER_API_URL=http://localhost:8081
 TRADE_API_URL=http://localhost:8082
+CHAT_API_URL=http://localhost:8000
+CHAT_API_VIA_GATEWAY=true
+NEXT_PUBLIC_CHAT_WS_URL=ws://localhost:8000/ws
 PRODUCT_MEDIA_BASE_URL=
 JWT_SECRET_BASE64=
 JWT_ISSUER=http://user-service.local
@@ -134,7 +138,7 @@ AWS_REGION=
 AWS_ACCESS_KEY_ID=
 AWS_SECRET_ACCESS_KEY=
 S3_BUCKET_NAME=
-S3_UPLOAD_PREFIX=uploads
+S3_UPLOAD_PREFIX=product
 GATEWAY_INTERNAL_TOKEN_SECRET=
 ```
 
