@@ -16,6 +16,9 @@ const STATIC_IMAGE_REMOTE_PATTERNS: ImageRemotePattern[] = [
     { protocol: "https", hostname: "images.brickset.com", pathname: "/**" },
     { protocol: "https", hostname: "images.ygoprodeck.com", pathname: "/**" },
     { protocol: "https", hostname: "upload.wikimedia.org", pathname: "/**" },
+    // 상세 medias.mediaUrl이 S3 절대경로로 올 때 (virtual-hosted / 리전 버킷)
+    { protocol: "https", hostname: "*.s3.*.amazonaws.com", pathname: "/**" },
+    { protocol: "https", hostname: "*.s3.amazonaws.com", pathname: "/**" },
 ];
 
 function toImageRemotePattern(base: string): ImageRemotePattern | undefined {
