@@ -1,6 +1,12 @@
-// 회원 서비스가 Google 증표 검증·계정 저장·JWT 발급을 연 뒤에만 true로 켠다.
-// 현재 develop 스텁은 Bearer 필수·미저장·Authorization 미발급이라 켜면 401이 난다.
-export const GOOGLE_SOCIAL_AUTH_READY = false;
+// 회원 서비스 Google 증표 검증·계정 저장·JWT 발급(backend-user #32)과 맞춘다.
+// AUTH_GOOGLE_*가 배포에 있어도 이 플래그가 true인 순간 소셜 API를 호출한다.
+// 선행 배포 후에만 true로 켠다:
+// 1) backend-user #32 (소셜 로그인·가입)
+// 2) member-social-account SQL
+// 3) GOOGLE_CLIENT_ID === 프론트 AUTH_GOOGLE_ID
+// 4) Gateway가 POST /api/v1/auth/social/login · /social/signup 공개
+// 그 전에 열면 Google 버튼이 401로 실패한다.
+export const GOOGLE_SOCIAL_AUTH_READY = true;
 
 export const GOOGLE_SOCIAL_AUTH_UNAVAILABLE_MESSAGE =
     "Google 가입·로그인은 회원 서비스 소셜 인증이 연동된 뒤 이용할 수 있어요.";
