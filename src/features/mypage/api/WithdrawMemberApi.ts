@@ -10,7 +10,6 @@ import {
     clearMemberEmailChallengeCookies,
     consumeMemberEmailProof,
 } from "@/features/mypage/api/MemberEmailVerification";
-import { getMemberProfile } from "@/features/mypage/api/GetMemberProfile";
 import { MEMBER_PROFILE_MISMATCH_MESSAGE } from "@/features/mypage/api/MemberProfileResult";
 import { requireUserAuth } from "@/features/mypage/api/RequireUserAuth";
 import {
@@ -27,20 +26,28 @@ export type WithdrawMemberResult =
           reason?: MemberAccountActionFailureReason;
       };
 
-// DELETE /api/v1/users/{userId}. 명세에 없는 본문은 보내지 않는다.
-// 비밀번호는 로그인 API로만 확인하고, 이메일 증표는 서버에서 소모한다.
+// DELETE /api/v1/users/{userId}. 본문은 currentPassword + WITHDRAW verificationToken.
 export async function withdrawMember(input: {
     expectedMemberId: string;
     password: string;
     verificationToken: string;
 }): Promise<WithdrawMemberResult> {
-    // stub 204는 계정을 지우지 않으므로 세션을 정리하거나 성공으로 보지 않는다.
     if (!MEMBER_ACCOUNT_ACTIONS_READY) {
         return { ok: false, message: MEMBER_ACCOUNT_ACTIONS_UNAVAILABLE_MESSAGE };
     }
 
     if (input.password === "") {
         return { ok: false, message: "현재 비밀번호를 입력해 주세요." };
+    }
+
+    const token = input.verificationToken.trim();
+
+    if (token === "") {
+        return {
+            ok: false,
+            reason: "requires_reauth",
+            message: "이메일 인증을 완료해 주세요.",
+        };
     }
 
     try {
@@ -55,38 +62,10 @@ export async function withdrawMember(input: {
             };
         }
 
-        const profileResult = await getMemberProfile(memberId);
-
-        if (!profileResult.ok) {
-            return {
-                ok: false,
-                reason: profileResult.reason,
-                message: profileResult.message,
-            };
-        }
-
-        // 명세에 탈퇴 비밀번호 필드가 없어, 로그인으로 현재 비밀번호만 검증한다.
-        const loginResponse = await requestUserApiResponse("/api/v1/auth/login", {
-            method: "POST",
-            body: JSON.stringify({
-                email: profileResult.profile.email,
-                password: input.password,
-            }),
-        });
-
-        if (!loginResponse.ok) {
-            const detail = await readUserApiErrorMessage(loginResponse);
-
-            return {
-                ok: false,
-                message: detail ?? "현재 비밀번호가 올바르지 않아요.",
-            };
-        }
-
         const proof = await consumeMemberEmailProof({
             expectedMemberId: memberId,
             purpose: "WITHDRAWAL",
-            verificationToken: input.verificationToken,
+            verificationToken: token,
         });
 
         if (!proof.ok) {
@@ -97,22 +76,23 @@ export async function withdrawMember(input: {
             };
         }
 
-        // verificationToken은 이메일 확인 응답 값을 그대로 넘겨 서버에서 1회 소비한다.
+        // 현재 비밀번호 검증은 회원 서비스 DELETE가 수행한다. 별도 login 호출은 하지 않는다.
         const response = await requestUserApiResponse(`/api/v1/users/${memberId}`, {
             method: "DELETE",
             headers: {
                 Authorization: authorization,
-                "Content-Type": "application/json",
             },
             body: JSON.stringify({
-                verificationToken: input.verificationToken.trim(),
+                currentPassword: input.password,
+                verificationToken: token,
             }),
         });
 
         if (!response.ok) {
             const detail = await readUserApiErrorMessage(response);
 
-            // 증표는 이미 소모됐으므로 화면에서 재인증하도록 알린다.
+            // FE 증표는 이미 소모됐으므로 화면에서 재인증하도록 알린다.
+            // 틀린 비밀번호(401/4100)면 서버 증표는 남을 수 있어 재인증을 유도한다.
             return {
                 ok: false,
                 reason: "requires_reauth",

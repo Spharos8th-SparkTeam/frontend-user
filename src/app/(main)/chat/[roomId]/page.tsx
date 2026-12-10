@@ -6,6 +6,9 @@ type ChatRoomRouteProps = {
     params: Promise<{ roomId: string }>;
 };
 
+// 동적 roomId 때문에 usePathname 등이 prerender에서 막히지 않게 한다.
+export const instant = false;
+
 export async function generateMetadata({ params }: ChatRoomRouteProps): Promise<Metadata> {
     const { roomId } = await params;
 

@@ -13,7 +13,7 @@ export function readMediaS3Config(): MediaS3Config {
     const accessKeyId = process.env.AWS_ACCESS_KEY_ID?.trim() ?? "";
     const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY?.trim() ?? "";
     const bucketName = process.env.S3_BUCKET_NAME?.trim() ?? "";
-    const uploadPrefix = (process.env.S3_UPLOAD_PREFIX?.trim() || "uploads").replace(
+    const uploadPrefix = (process.env.S3_UPLOAD_PREFIX?.trim() || "product").replace(
         /^\/+|\/+$/g,
         "",
     );

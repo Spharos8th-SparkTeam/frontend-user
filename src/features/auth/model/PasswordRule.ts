@@ -1,11 +1,7 @@
 export const PASSWORD_HINT = "10~20자, 숫자·대문자·소문자·특수기호(! ~ - * ^) 중 3종류 이상";
 export const CODE_HINT = "인증번호는 6자리입니다.";
 export const CODE_TTL_MS = 10 * 60 * 1000;
-// 와이어프레임 프로토타입 테스트 번호. 이메일 purpose 연동 전 스텁에서만 사용한다.
-export const FORGOT_PROTOTYPE_CODE = "5825";
-export const FORGOT_CODE_HINT = `프로토타입 테스트 번호는 ${FORGOT_PROTOTYPE_CODE}예요.`;
-export const FORGOT_CONFIRM_ATTEMPT_LIMIT = 5;
-export const FORGOT_RESET_ATTEMPT_LIMIT = 5;
+export const FORGOT_CODE_HINT = CODE_HINT;
 
 export function validatePasswordInput(password: string): string | undefined {
     if (password.length < 10 || password.length > 20) {
@@ -25,18 +21,13 @@ export function validatePasswordInput(password: string): string | undefined {
     return undefined;
 }
 
-// 화면에서는 형식만 확인하고, 코드 판정·시도 횟수는 서버에 맡긴다.
+// 화면에서는 형식만 확인하고, 코드 판정·시도 횟수는 회원 서비스에 맡긴다.
 export function validateForgotCodeFormat(code: string): string | undefined {
-    if (!/^\d{4}$/.test(code.trim())) {
-        return "인증번호는 4자리 숫자예요.";
+    if (!/^\d{6}$/.test(code.trim())) {
+        return "인증번호는 6자리 숫자로 입력해 주세요.";
     }
 
     return undefined;
-}
-
-// 스텁 서버 판정: 프로토타입 테스트 번호만 허용한다. purpose 연동 후 실제 발송 코드 검증으로 교체한다.
-export function isForgotPrototypeCode(code: string): boolean {
-    return code.trim() === FORGOT_PROTOTYPE_CODE;
 }
 
 export function validateEmailInput(email: string): string | undefined {

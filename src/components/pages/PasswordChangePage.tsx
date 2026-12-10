@@ -13,7 +13,7 @@ import {
 } from "@/features/mypage/api/MemberEmailVerification";
 import {
     MEMBER_ACCOUNT_ACTIONS_MOCK_NOTICE,
-    MEMBER_ACCOUNT_ACTIONS_READY,
+    MEMBER_PASSWORD_CHANGE_READY,
     type MemberAccountActionFailureReason,
 } from "@/features/mypage/model/MemberAccountActions";
 import {
@@ -118,7 +118,7 @@ export function PasswordChangePage() {
     }
 
     async function sendCode() {
-        if (!MEMBER_ACCOUNT_ACTIONS_READY) {
+        if (!MEMBER_PASSWORD_CHANGE_READY) {
             return;
         }
 
@@ -166,7 +166,7 @@ export function PasswordChangePage() {
     }
 
     async function confirmCode() {
-        if (!MEMBER_ACCOUNT_ACTIONS_READY) {
+        if (!MEMBER_PASSWORD_CHANGE_READY) {
             return;
         }
 
@@ -236,7 +236,7 @@ export function PasswordChangePage() {
     }
 
     async function submitChange() {
-        if (!MEMBER_ACCOUNT_ACTIONS_READY) {
+        if (!MEMBER_PASSWORD_CHANGE_READY) {
             return;
         }
 
@@ -344,9 +344,9 @@ export function PasswordChangePage() {
                 error={error}
                 success={success}
                 pending={pending}
-                actionsEnabled={MEMBER_ACCOUNT_ACTIONS_READY}
+                actionsEnabled={MEMBER_PASSWORD_CHANGE_READY}
                 mockNotice={
-                    MEMBER_ACCOUNT_ACTIONS_READY ? undefined : MEMBER_ACCOUNT_ACTIONS_MOCK_NOTICE
+                    MEMBER_PASSWORD_CHANGE_READY ? undefined : MEMBER_ACCOUNT_ACTIONS_MOCK_NOTICE
                 }
                 onCurrentPasswordChange={(value) => {
                     setCurrentPassword(value);
