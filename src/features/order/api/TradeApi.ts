@@ -304,6 +304,12 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
     const buyerNickname = readString(value.buyerNickname) ?? "구매자";
     const paidAtRaw = readString(value.paidAt);
     const paidAt = formatDateTime(paidAtRaw ?? null);
+    // 계약: 거래 상세는 해당 주문의 결제 UUID를 paymentUuid(또는 paymentId)로 내려준다.
+    // 선행 backend-purchase-delivery#34. develop에 없으면 결제 상세 보강이 건너뛰어질 수 있다.
+    const paymentUuid =
+        readString(value.paymentUuid)?.trim() ||
+        readString(value.paymentId)?.trim() ||
+        undefined;
     const paymentMethod = readString(value.paymentMethod);
     const paymentStatus = toPaymentStatusLabel(readString(value.paymentStatus));
     const settlementAmount = readNumber(value.settlementAmount);
@@ -344,6 +350,13 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
         productDescription: "",
         quantity: 1,
         price,
+        paymentUuid:
+            paymentUuid &&
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+                paymentUuid,
+            )
+                ? paymentUuid
+                : undefined,
         paymentMethod,
         paymentStatus,
         paidAt,

@@ -9,8 +9,8 @@ import { consumeMemberEmailProof } from "@/features/mypage/api/MemberEmailVerifi
 import { MEMBER_PROFILE_MISMATCH_MESSAGE } from "@/features/mypage/api/MemberProfileResult";
 import { requireUserAuth } from "@/features/mypage/api/RequireUserAuth";
 import {
-    MEMBER_ACCOUNT_ACTIONS_READY,
-    MEMBER_ACCOUNT_ACTIONS_UNAVAILABLE_MESSAGE,
+    MEMBER_PASSWORD_CHANGE_READY,
+    MEMBER_PASSWORD_CHANGE_UNAVAILABLE_MESSAGE,
     type MemberAccountActionFailureReason,
 } from "@/features/mypage/model/MemberAccountActions";
 import { validatePasswordInput } from "@/features/mypage/model/PasswordForm";
@@ -30,9 +30,8 @@ export async function changeMemberPassword(input: {
     password: string;
     verificationToken: string;
 }): Promise<ChangePasswordResult> {
-    // stub 204는 비밀번호를 저장하지 않으므로 성공으로 처리하지 않는다.
-    if (!MEMBER_ACCOUNT_ACTIONS_READY) {
-        return { ok: false, message: MEMBER_ACCOUNT_ACTIONS_UNAVAILABLE_MESSAGE };
+    if (!MEMBER_PASSWORD_CHANGE_READY) {
+        return { ok: false, message: MEMBER_PASSWORD_CHANGE_UNAVAILABLE_MESSAGE };
     }
 
     if (input.currentPassword === "") {

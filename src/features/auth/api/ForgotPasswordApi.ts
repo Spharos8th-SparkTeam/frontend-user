@@ -1,96 +1,94 @@
 "use server";
 
-import { randomUUID } from "crypto";
-import { cookies } from "next/headers";
 import {
-    readUserApiErrorMessage,
+    isRecord,
+    requestUserApi,
     requestUserApiResponse,
 } from "@/features/auth/api/UserApiClient";
-import { canCallForgotPasswordResetApi } from "@/features/auth/model/ForgotPasswordGate";
 import {
-    CODE_TTL_MS,
-    FORGOT_CODE_HINT,
-    FORGOT_CONFIRM_ATTEMPT_LIMIT,
-    FORGOT_RESET_ATTEMPT_LIMIT,
-    isForgotPrototypeCode,
     validateEmailInput,
     validateForgotCodeFormat,
     validatePasswordInput,
 } from "@/features/auth/model/PasswordRule";
 
-// TODO(#76): 회원 서비스 email purpose(비밀번호 찾기) 확정 후
-// POST /api/v1/email/verifications 연동. 명세는 현재 SIGNUP만 확인되어 발명하지 않는다.
-// 실 reset 호출은 재설정 전용 서버 증표 검증이 연결된 뒤에만 연다.
+const PASSWORD_RESET_PURPOSE = "PASSWORD_RESET";
+
+// 회원 서비스 ErrorCode: 다른 탭 재발송으로 무효(4004)·만료(4005)·기소진(4006).
+// 화면에서 기존 증표를 지우고 재인증을 유도한다.
+const EMAIL_NOT_VERIFIED_CODE = 4004;
+const EMAIL_VERIFICATION_EXPIRED_CODE = 4005;
+const EMAIL_VERIFICATION_ALREADY_USED_CODE = 4006;
 
 export type ForgotPasswordActionResult =
-    | { ok: true; verificationToken?: string; stubbed?: boolean }
+    | { ok: true; verificationToken?: string }
     | { ok: false; message: string; requiresVerification?: boolean };
-
-type PendingChallenge = {
-    email: string;
-    sentAt: number;
-    confirmAttempts: number;
-};
-
-type ResetProof = {
-    email: string;
-    exp: number;
-    resetAttempts: number;
-    consumed: boolean;
-};
-
-// 쿠키에는 opaque id만 두고, 시도 횟수·소진 여부는 서버 메모리에 보관한다.
-// 프로세스 재시작 시 무효가 되며, 회원 서비스 증표 API 연동 후 이 저장소를 교체한다.
-const pendingStore = new Map<string, PendingChallenge>();
-const proofStore = new Map<string, ResetProof>();
-
-const PENDING_COOKIE = "respark-forgot-pending";
-const PROOF_COOKIE = "respark-forgot-proof";
-
-const CHALLENGE_COOKIE_OPTIONS = {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax" as const,
-    path: "/",
-    maxAge: Math.floor(CODE_TTL_MS / 1000),
-};
-
-function normalizeEmail(email: string): string {
-    return email.trim().toLowerCase();
-}
-
-function readOpaqueId(raw: string | undefined): string | undefined {
-    if (!raw) {
-        return undefined;
-    }
-
-    const trimmed = raw.trim();
-
-    return trimmed === "" ? undefined : trimmed;
-}
-
-async function clearForgotChallengeCookies(): Promise<void> {
-    const jar = await cookies();
-    const pendingId = readOpaqueId(jar.get(PENDING_COOKIE)?.value);
-    const proofId = readOpaqueId(jar.get(PROOF_COOKIE)?.value);
-
-    if (pendingId) {
-        pendingStore.delete(pendingId);
-    }
-
-    if (proofId) {
-        proofStore.delete(proofId);
-    }
-
-    jar.delete(PENDING_COOKIE);
-    jar.delete(PROOF_COOKIE);
-}
 
 function requireVerification(message: string): ForgotPasswordActionResult {
     return { ok: false, message, requiresVerification: true };
 }
 
-// 이메일 인증 발송 준비. purpose 확정 전이라 외부 발송 API는 호출하지 않는다.
+async function runForgotAction(
+    action: () => Promise<ForgotPasswordActionResult>,
+): Promise<ForgotPasswordActionResult> {
+    try {
+        return await action();
+    } catch (error) {
+        return {
+            ok: false,
+            message:
+                error instanceof Error ? error.message : "회원 서비스 요청에 실패했습니다.",
+        };
+    }
+}
+
+async function readPasswordResetFailure(
+    response: Response,
+): Promise<{ message: string; code?: number }> {
+    try {
+        const body: unknown = await response.json();
+
+        if (isRecord(body)) {
+            const code = typeof body.code === "number" ? body.code : undefined;
+            let detail: string | undefined;
+
+            if (typeof body.message === "string" && body.message.trim() !== "") {
+                detail = body.message.trim();
+            } else if (typeof body.detail === "string" && body.detail.trim() !== "") {
+                detail = body.detail.trim();
+            } else if (typeof body.error === "string" && body.error.trim() !== "") {
+                detail = body.error.trim();
+            }
+
+            return {
+                code,
+                message:
+                    detail ??
+                    `회원 서비스 응답 ${response.status}. /api/v1/auth/password/reset`,
+            };
+        }
+    } catch {
+        // 본문 파싱 실패 시 status만으로 안내한다.
+    }
+
+    return {
+        message: `회원 서비스 응답 ${response.status}. /api/v1/auth/password/reset`,
+    };
+}
+
+function isExpiredOrConsumedProof(code: number | undefined, message: string): boolean {
+    if (
+        code === EMAIL_NOT_VERIFIED_CODE ||
+        code === EMAIL_VERIFICATION_EXPIRED_CODE ||
+        code === EMAIL_VERIFICATION_ALREADY_USED_CODE
+    ) {
+        return true;
+    }
+
+    // 게이트웨이·구버전 응답에 code가 없을 때 메시지 기준으로 재인증을 유도한다.
+    return /만료|이미 사용|기소진|인증을 완료/.test(message);
+}
+
+// POST /api/v1/email/verifications (purpose=PASSWORD_RESET, 발송 201)
 export async function sendForgotPasswordCode(email: string): Promise<ForgotPasswordActionResult> {
     const emailError = validateEmailInput(email);
 
@@ -98,31 +96,21 @@ export async function sendForgotPasswordCode(email: string): Promise<ForgotPassw
         return { ok: false, message: emailError };
     }
 
-    const jar = await cookies();
-    const previousPendingId = readOpaqueId(jar.get(PENDING_COOKIE)?.value);
-    const previousProofId = readOpaqueId(jar.get(PROOF_COOKIE)?.value);
+    return runForgotAction(async () => {
+        // verificationCode 필드를 넣지 않아야 발송(201)이다.
+        await requestUserApi("/api/v1/email/verifications", {
+            method: "POST",
+            body: JSON.stringify({
+                email: email.trim(),
+                purpose: PASSWORD_RESET_PURPOSE,
+            }),
+        });
 
-    if (previousPendingId) {
-        pendingStore.delete(previousPendingId);
-    }
-
-    if (previousProofId) {
-        proofStore.delete(previousProofId);
-    }
-
-    const challengeId = randomUUID();
-    pendingStore.set(challengeId, {
-        email: normalizeEmail(email),
-        sentAt: Date.now(),
-        confirmAttempts: 0,
+        return { ok: true };
     });
-
-    jar.set(PENDING_COOKIE, challengeId, CHALLENGE_COOKIE_OPTIONS);
-    jar.delete(PROOF_COOKIE);
-
-    return { ok: true };
 }
 
+// POST /api/v1/email/verifications (purpose=PASSWORD_RESET + verificationCode, 확인 200)
 export async function confirmForgotPasswordCode(
     email: string,
     verificationCode: string,
@@ -139,66 +127,29 @@ export async function confirmForgotPasswordCode(
         return { ok: false, message: formatError };
     }
 
-    const jar = await cookies();
-    const challengeId = readOpaqueId(jar.get(PENDING_COOKIE)?.value);
-    const pending = challengeId ? pendingStore.get(challengeId) : undefined;
-    const normalized = normalizeEmail(email);
-
-    if (!challengeId || !pending || pending.email !== normalized) {
-        return requireVerification("인증번호를 먼저 발송해 주세요.");
-    }
-
-    if (Date.now() - pending.sentAt > CODE_TTL_MS) {
-        pendingStore.delete(challengeId);
-        jar.delete(PENDING_COOKIE);
-        return requireVerification("인증번호가 만료되었습니다. 다시 발송해 주세요.");
-    }
-
-    // 5회 초과 뒤에는 재발송 전까지 올바른 번호도 거절한다.
-    if (pending.confirmAttempts >= FORGOT_CONFIRM_ATTEMPT_LIMIT) {
-        return requireVerification(
-            "인증 시도 횟수를 초과했습니다. 인증번호를 다시 발송해 주세요.",
-        );
-    }
-
-    if (!isForgotPrototypeCode(verificationCode)) {
-        const nextAttempts = pending.confirmAttempts + 1;
-        pendingStore.set(challengeId, {
-            ...pending,
-            confirmAttempts: nextAttempts,
+    return runForgotAction(async () => {
+        const body = await requestUserApi("/api/v1/email/verifications", {
+            method: "POST",
+            body: JSON.stringify({
+                email: email.trim(),
+                purpose: PASSWORD_RESET_PURPOSE,
+                verificationCode: verificationCode.trim(),
+            }),
         });
 
-        if (nextAttempts >= FORGOT_CONFIRM_ATTEMPT_LIMIT) {
-            return {
-                ok: false,
-                message: "인증 시도 횟수를 초과했습니다. 인증번호를 다시 발송해 주세요.",
-                requiresVerification: true,
-            };
+        if (
+            !isRecord(body) ||
+            typeof body.verificationToken !== "string" ||
+            body.verificationToken.trim() === ""
+        ) {
+            return { ok: false, message: "이메일 인증 응답에 증표가 없습니다." };
         }
 
-        return {
-            ok: false,
-            message: `인증번호가 올바르지 않아요. ${FORGOT_CODE_HINT}`,
-        };
-    }
-
-    const token = randomUUID();
-    proofStore.set(token, {
-        email: normalized,
-        exp: Date.now() + CODE_TTL_MS,
-        resetAttempts: 0,
-        consumed: false,
+        return { ok: true, verificationToken: body.verificationToken.trim() };
     });
-    pendingStore.delete(challengeId);
-
-    jar.set(PROOF_COOKIE, token, CHALLENGE_COOKIE_OPTIONS);
-    jar.delete(PENDING_COOKIE);
-
-    return { ok: true, verificationToken: token };
 }
 
-// 스텁 경로는 항상 모의 결과로 끝낸다.
-// 실호출은 회원 서비스가 재설정 전용 증표를 검증·소진할 수 있을 때만 연다.
+// POST /api/v1/auth/password/reset. 로그인 없이 PASSWORD_RESET 증표로 비밀번호를 바꾼다.
 export async function resetForgotPassword(input: {
     email: string;
     password: string;
@@ -222,95 +173,26 @@ export async function resetForgotPassword(input: {
         return requireVerification("이메일 인증을 완료해 주세요.");
     }
 
-    const jar = await cookies();
-    const cookieToken = readOpaqueId(jar.get(PROOF_COOKIE)?.value);
-    const proof = cookieToken ? proofStore.get(cookieToken) : undefined;
-    const normalized = normalizeEmail(input.email);
-
-    if (!cookieToken || cookieToken !== token || !proof || proof.email !== normalized) {
-        return requireVerification("이메일 인증을 완료해 주세요.");
-    }
-
-    if (proof.consumed) {
-        proofStore.delete(cookieToken);
-        jar.delete(PROOF_COOKIE);
-        return requireVerification("이메일 인증을 다시 완료해 주세요.");
-    }
-
-    if (Date.now() > proof.exp) {
-        proofStore.delete(cookieToken);
-        jar.delete(PROOF_COOKIE);
-        return requireVerification("이메일 인증이 만료되었습니다. 다시 인증해 주세요.");
-    }
-
-    if (proof.resetAttempts >= FORGOT_RESET_ATTEMPT_LIMIT) {
-        await clearForgotChallengeCookies();
-        return requireVerification(
-            "비밀번호 변경 시도 횟수를 초과했습니다. 처음부터 다시 시도해 주세요.",
-        );
-    }
-
-    // 스텁 인증·로컬 증표만으로는 실제 비밀번호를 바꾸지 않는다.
-    if (!canCallForgotPasswordResetApi()) {
-        proofStore.set(cookieToken, { ...proof, consumed: true });
-        await clearForgotChallengeCookies();
-
-        return { ok: true, stubbed: true };
-    }
-
-    // TODO(#76): 회원 서비스 재설정 증표를 검증·원자적 소진한 뒤 verificationToken을 본문에 포함한다.
-    try {
+    return runForgotAction(async () => {
         const response = await requestUserApiResponse("/api/v1/auth/password/reset", {
             method: "POST",
             body: JSON.stringify({
-                email: normalized,
+                email: input.email.trim(),
                 password: input.password,
                 verificationToken: token,
             }),
         });
 
         if (!response.ok) {
-            const nextAttempts = proof.resetAttempts + 1;
-            const detail = await readUserApiErrorMessage(response);
+            const failure = await readPasswordResetFailure(response);
 
-            if (nextAttempts >= FORGOT_RESET_ATTEMPT_LIMIT) {
-                await clearForgotChallengeCookies();
-                return requireVerification(
-                    detail ??
-                        "비밀번호 변경 시도 횟수를 초과했습니다. 처음부터 다시 시도해 주세요.",
-                );
+            if (isExpiredOrConsumedProof(failure.code, failure.message)) {
+                return requireVerification(failure.message);
             }
 
-            proofStore.set(cookieToken, { ...proof, resetAttempts: nextAttempts });
-
-            return {
-                ok: false,
-                message:
-                    detail ?? `회원 서비스 응답 ${response.status}. /api/v1/auth/password/reset`,
-                requiresVerification: false,
-            };
+            return { ok: false, message: failure.message };
         }
-
-        proofStore.set(cookieToken, { ...proof, consumed: true });
-        await clearForgotChallengeCookies();
 
         return { ok: true };
-    } catch (error) {
-        const nextAttempts = proof.resetAttempts + 1;
-
-        if (nextAttempts >= FORGOT_RESET_ATTEMPT_LIMIT) {
-            await clearForgotChallengeCookies();
-            return requireVerification(
-                "비밀번호 변경 시도 횟수를 초과했습니다. 처음부터 다시 시도해 주세요.",
-            );
-        }
-
-        proofStore.set(cookieToken, { ...proof, resetAttempts: nextAttempts });
-
-        return {
-            ok: false,
-            message:
-                error instanceof Error ? error.message : "비밀번호를 변경하지 못했습니다.",
-        };
-    }
+    });
 }

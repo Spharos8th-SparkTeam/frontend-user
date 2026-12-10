@@ -21,6 +21,7 @@ export type SellFormProps = {
     media: SellMediaItem[];
     mediaLimit?: number;
     mediaAddDisabled?: boolean;
+    mediaEditDisabled?: boolean;
     onSelectFile: (file: File) => void;
     onRetryFile?: (itemId: string, file: File) => void;
     onRemoveMedia?: (itemId: string) => void;
@@ -64,6 +65,7 @@ export type SellFormProps = {
     onShippingChange: (value: string) => void;
     submitLabel: string;
     submitDisabled?: boolean;
+    submitError?: string;
     onSubmit: () => void;
 };
 
@@ -79,6 +81,7 @@ export function SellForm({
     media,
     mediaLimit,
     mediaAddDisabled,
+    mediaEditDisabled,
     onSelectFile,
     onRetryFile,
     onRemoveMedia,
@@ -122,6 +125,7 @@ export function SellForm({
     onShippingChange,
     submitLabel,
     submitDisabled = false,
+    submitError = "",
     onSubmit,
 }: SellFormProps) {
     const nameId = `${idPrefix}-name`;
@@ -156,6 +160,7 @@ export function SellForm({
                 media={media}
                 mediaLimit={mediaLimit}
                 mediaAddDisabled={mediaAddDisabled}
+                mediaEditDisabled={mediaEditDisabled}
                 onSelectFile={onSelectFile}
                 onRetryFile={onRetryFile}
                 onRemoveMedia={onRemoveMedia}
@@ -241,7 +246,10 @@ export function SellForm({
                     onChange={onShippingChange}
                 />
             </FormField>
-            <div className="flex justify-end">
+            <div className="flex flex-col items-end gap-2">
+                {submitError.trim() !== "" ? (
+                    <p className="w-full text-right text-sm text-[#D14343]">{submitError}</p>
+                ) : null}
                 <Button type="submit" variant="accent" disabled={submitDisabled}>
                     {submitLabel}
                     <Icon name="arrow" className="h-4 w-4" />

@@ -14,6 +14,7 @@ type ChatThreadProps = {
     translatedIds: Set<string>;
     freezeMessage?: string;
     notice?: string;
+    attachDisabled?: boolean;
     onDraftChange: (value: string) => void;
     onAttach: (files: FileList | null) => void;
     onRemoveAttachment: (id: string) => void;
@@ -34,6 +35,7 @@ export function ChatThread({
     translatedIds,
     freezeMessage,
     notice,
+    attachDisabled = false,
     onDraftChange,
     onAttach,
     onRemoveAttachment,
@@ -114,6 +116,7 @@ export function ChatThread({
                     value={draft}
                     attachments={attachments}
                     disabled={Boolean(freezeMessage)}
+                    attachDisabled={attachDisabled}
                     freezeMessage={freezeMessage}
                     onChange={onDraftChange}
                     onAttach={onAttach}
