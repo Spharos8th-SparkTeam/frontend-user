@@ -74,6 +74,16 @@ function BuySections({ order }: { order: Order }) {
             </Section>
             <Section title="결제 정보">
                 <InfoRow label="상품 금액" value={formatUsd(order.price)} />
+                {order.paymentAmount !== undefined ? (
+                    <InfoRow
+                        label="결제 금액"
+                        value={
+                            order.paymentCurrencyCode && order.paymentCurrencyCode !== "USD"
+                                ? `${order.paymentAmount} ${order.paymentCurrencyCode}`
+                                : formatUsd(order.paymentAmount)
+                        }
+                    />
+                ) : null}
                 {order.paymentMethod ? (
                     <InfoRow label="결제 수단" value={order.paymentMethod} />
                 ) : null}
@@ -81,6 +91,9 @@ function BuySections({ order }: { order: Order }) {
                     <InfoRow label="결제 상태" value={order.paymentStatus} />
                 ) : null}
                 {order.paidAt ? <InfoRow label="결제 일시" value={order.paidAt} /> : null}
+                {order.paymentRefundedAt ? (
+                    <InfoRow label="환불 일시" value={order.paymentRefundedAt} />
+                ) : null}
             </Section>
             {order.status === TRADE_STATUS.CANCELLED ? (
                 <Section title="거래 취소 정보">

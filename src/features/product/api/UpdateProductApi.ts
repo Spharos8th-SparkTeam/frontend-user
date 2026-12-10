@@ -47,10 +47,8 @@ function readErrorMessage(body: unknown, fallback: string): string {
     return fallback;
 }
 
-// 상품 수정. mediaUuids를 넘기면 TEMP → CONFIRMED(temp.confirm) + product_media 교체.
-// backend-product develop은 mediaUuids를 무시하므로, 확정은 feature/45-productUpdateMediaConfirm
-// 또는 feature/47-productMediaTempDelete 이상에서만 동작한다.
-// 판매완료(SOLD) 유지(상태만 변경)일 때만 mediaUuids를 생략한다.
+// 상품 수정. mediaUuids가 있으면 기존 product_media를 soft delete 후 TEMP를 확정한다.
+// 판매완료(SOLD)를 유지하면 mediaUuids 없이 상태만 바꿀 수 있다.
 export async function updateProduct(input: UpdateProductRequest): Promise<UpdateProductResult> {
     const memberId = await readAuthorizedMemberId();
 
@@ -152,9 +150,7 @@ export async function updateProduct(input: UpdateProductRequest): Promise<Update
             response.status === 401 || response.status === 403
                 ? "상품 수정 권한이 없어요. 로그인을 확인해 주세요."
                 : response.status === 404
-                  ? mediaUuids.length > 0
-                      ? "확정할 임시 미디어를 찾지 못했어요. 수정 화면을 새로고침한 뒤 다시 저장해 주세요."
-                      : "수정할 상품을 찾지 못했어요."
+                  ? "수정할 상품을 찾지 못했어요."
                   : `상품 수정에 실패했어요. (${response.status})`;
 
         return {

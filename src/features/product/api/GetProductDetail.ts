@@ -181,6 +181,10 @@ function sortProductMedias(value: unknown): Record<string, unknown>[] {
         });
 }
 
+// 수정 TEMP 재등록에 fileType·fileSize·fileName이 필요하다.
+// backend-product develop의 상세 미디어 DTO는 fileName·sortOrder만 있어 여기서 모두 걸러진다.
+// 선행 배포: feature/45-productUpdateMediaConfirm 또는 feature/47-productMediaTempDelete 이상
+// (상세 medias 메타 + PUT mediaUuids 교체). 구버전이면 갤러리 이미지만 보이고 수정 저장은 막힌다.
 function readProductDetailMedias(value: unknown): ProductDetailMedia[] {
     const medias: ProductDetailMedia[] = [];
 

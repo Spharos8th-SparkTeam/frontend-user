@@ -12,7 +12,6 @@ import {
 
 function buildObjectKey(params: {
     uploadPrefix: string;
-    memberId: string;
     contentType: string;
 }): string {
     const extension = readMediaExtensionForContentType(params.contentType);
@@ -22,7 +21,8 @@ function buildObjectKey(params: {
     }
 
     // 클라이언트 fileName은 object key로 쓰지 않는다. 경로 조작·충돌을 막기 위함이다.
-    return `${params.uploadPrefix}/${params.memberId}/${randomUUID()}.${extension}`;
+    // 회원 구분은 grant 토큰으로 하고, S3 경로는 uploads/{uuid}.ext 만 쓴다.
+    return `${params.uploadPrefix}/${randomUUID()}.${extension}`;
 }
 
 export async function createMediaUploadUrl(params: {
@@ -33,7 +33,6 @@ export async function createMediaUploadUrl(params: {
     const contentType = params.request.contentType.trim().toLowerCase();
     const objectKey = buildObjectKey({
         uploadPrefix: config.uploadPrefix,
-        memberId: params.memberId,
         contentType,
     });
 
