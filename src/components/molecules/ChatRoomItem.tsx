@@ -1,7 +1,11 @@
+"use client";
+
 import NextImage from "next/image";
 import Link from "next/link";
+import { useState } from "react";
 import type { ChatRoom } from "@/features/chat/model/Chat";
 import { getChatHref } from "@/features/chat/model/Chat";
+import { formatUsd } from "@/features/product/model/Product";
 
 type ChatRoomItemProps = {
     room: ChatRoom;
@@ -9,6 +13,10 @@ type ChatRoomItemProps = {
 };
 
 export function ChatRoomItem({ room, active }: ChatRoomItemProps) {
+    const [imageFailed, setImageFailed] = useState(false);
+    const title = room.productTitle.trim() || "상품";
+    const showImage = Boolean(room.productImageUrl.trim()) && !imageFailed;
+
     return (
         <Link
             href={getChatHref(room.id)}
@@ -19,13 +27,15 @@ export function ChatRoomItem({ room, active }: ChatRoomItemProps) {
             }`}
         >
             <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-[16px] bg-[#FFF0E8]">
-                {room.productImageUrl ? (
+                {showImage ? (
                     <NextImage
                         src={room.productImageUrl}
-                        alt={room.productTitle}
+                        alt={title}
                         fill
                         sizes="56px"
                         className="object-cover"
+                        unoptimized
+                        onError={() => setImageFailed(true)}
                     />
                 ) : null}
             </div>
@@ -34,7 +44,10 @@ export function ChatRoomItem({ room, active }: ChatRoomItemProps) {
                     <p className="truncate text-sm font-semibold text-[#29264B]">{room.peerName}</p>
                     <span className="shrink-0 text-[11px] text-[#6B678A]">{room.lastMessageAt}</span>
                 </div>
-                <p className="mt-0.5 truncate text-xs text-[#6B678A]">{room.productTitle}</p>
+                <p className="mt-0.5 truncate text-xs text-[#6B678A]">
+                    {title}
+                    {room.productPrice > 0 ? ` · ${formatUsd(room.productPrice)}` : ""}
+                </p>
                 <p className="mt-1 line-clamp-1 text-sm text-[#6B678A]">{room.lastMessage}</p>
             </div>
             {room.unreadCount > 0 ? (

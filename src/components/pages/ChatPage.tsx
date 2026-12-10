@@ -21,6 +21,7 @@ import {
     sendChatMessageApi,
     translateChatMessageApi,
 } from "@/features/chat/api/ChatApi";
+import { pickMergedProductPrice } from "@/features/chat/model/ChatProductCard";
 import {
     getChatMessages,
     getChatRoomById,
@@ -203,14 +204,33 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                 }
 
                 if (detail.ok) {
+                    const listed = rooms.find((item) => item.id === roomId);
+                    // 단건에 스냅샷이 비면 목록에서 채운 상품 카드를 유지한다.
+                    const detailTitle = detail.room.productTitle.trim();
+                    const listedTitle = listed?.productTitle.trim() ?? "";
                     const merged = {
                         ...detail.room,
-                        lastMessage:
-                            rooms.find((item) => item.id === roomId)?.lastMessage ||
-                            detail.room.lastMessage,
-                        lastMessageAt:
-                            rooms.find((item) => item.id === roomId)?.lastMessageAt ||
-                            detail.room.lastMessageAt,
+                        productTitle:
+                            detailTitle && detailTitle !== "상품"
+                                ? detailTitle
+                                : listedTitle && listedTitle !== "상품"
+                                  ? listedTitle
+                                  : detailTitle || listedTitle || "상품",
+                        productImageUrl:
+                            detail.room.productImageUrl.trim() ||
+                            listed?.productImageUrl.trim() ||
+                            "",
+                        productPrice: pickMergedProductPrice(
+                            detail.room.productPrice,
+                            listed?.productPrice,
+                            detail.room.productTitle,
+                        ),
+                        productStatus:
+                            detail.room.productStatus.trim() ||
+                            listed?.productStatus.trim() ||
+                            "",
+                        lastMessage: listed?.lastMessage || detail.room.lastMessage,
+                        lastMessageAt: listed?.lastMessageAt || detail.room.lastMessageAt,
                         unreadCount: detail.room.unreadCount,
                     };
 

@@ -1,44 +1,86 @@
+"use client";
+
 import NextImage from "next/image";
 import Link from "next/link";
+import { useState } from "react";
+import { Badge, type SaleBadgeStatus } from "@/components/atoms/Badge";
 import { Button } from "@/components/atoms/Button";
 import { CHAT_ROLE, type ChatRoom } from "@/features/chat/model/Chat";
-import { formatUsd } from "@/features/product/model/Product";
+import { SALE_STATUS, formatUsd } from "@/features/product/model/Product";
 
 type ChatProductBarProps = {
     room: ChatRoom;
     onPurchaseRequest?: () => void;
 };
 
+const STATUS_BADGE: Record<string, SaleBadgeStatus> = {
+    [SALE_STATUS.ON_SALE]: "onSale",
+    [SALE_STATUS.RESERVED]: "reserved",
+    [SALE_STATUS.SOLD]: "sold",
+};
+
+function readStatusBadge(status: string): SaleBadgeStatus {
+    return STATUS_BADGE[status] ?? "onSale";
+}
+
+function readStatusLabel(status: string): string {
+    if (
+        status === SALE_STATUS.ON_SALE ||
+        status === SALE_STATUS.RESERVED ||
+        status === SALE_STATUS.SOLD
+    ) {
+        return status;
+    }
+
+    return SALE_STATUS.ON_SALE;
+}
+
 export function ChatProductBar({ room, onPurchaseRequest }: ChatProductBarProps) {
+    const [imageFailed, setImageFailed] = useState(false);
+    const title = room.productTitle.trim() || "상품";
+    const statusLabel = readStatusLabel(room.productStatus.trim());
     const canPurchase =
         room.myRole === CHAT_ROLE.BUYER &&
-        room.productStatus !== "판매완료" &&
+        statusLabel !== SALE_STATUS.SOLD &&
         Boolean(onPurchaseRequest);
+    const productHref = room.productId.trim() ? `/products/${room.productId}` : "/";
+    const showImage = Boolean(room.productImageUrl.trim()) && !imageFailed;
 
     return (
-        <div className="flex items-center gap-3 rounded-2xl border border-clay-line bg-white/90 shadow-clay-sm px-3 py-3">
+        <div className="flex items-center gap-3 rounded-2xl border border-clay-line bg-white/90 px-3 py-3 shadow-clay-sm">
             <Link
-                href={`/products/${room.productId}`}
+                href={productHref}
                 className="flex min-w-0 flex-1 items-center gap-3"
             >
-                <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-[10px] bg-[#FFF0E8]">
-                    {room.productImageUrl ? (
+                <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-[12px] bg-[#FFF0E8]">
+                    {showImage ? (
                         <NextImage
                             src={room.productImageUrl}
-                            alt={room.productTitle}
+                            alt={title}
                             fill
-                            sizes="48px"
+                            sizes="56px"
                             className="object-cover"
+                            unoptimized
+                            onError={() => setImageFailed(true)}
                         />
-                    ) : null}
+                    ) : (
+                        <span className="flex h-full w-full items-center justify-center text-[10px] text-[#6B678A]">
+                            이미지 없음
+                        </span>
+                    )}
                 </div>
                 <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-[#29264B]">
-                        {room.productTitle}
-                    </p>
-                    <p className="mt-0.5 text-xs text-[#6B678A]">
-                        {formatUsd(room.productPrice)} · {room.productStatus}
-                    </p>
+                    <p className="truncate text-sm font-semibold text-[#29264B]">{title}</p>
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-medium text-[#29264B]">
+                            {formatUsd(room.productPrice)}
+                        </p>
+                        <Badge
+                            kind="status"
+                            status={readStatusBadge(statusLabel)}
+                            label={statusLabel}
+                        />
+                    </div>
                 </div>
             </Link>
             {canPurchase ? (
