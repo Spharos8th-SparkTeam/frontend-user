@@ -184,10 +184,15 @@ export async function completeGoogleAuth(
             !loginResult.emailInputRequired;
 
         if (canSignupNow) {
-            // emailInputRequired가 아니면 Google/서버가 준 이메일만 보낸다.
+            // emailInputRequired가 아니면 화면 입력이 아니라 Google 이메일만 보낸다.
+            const signupEmail = loginResult.emailInputRequired
+                ? loginResult.email
+                : email !== ""
+                  ? email
+                  : loginResult.email;
             const signupResult = await signupWithGoogle({
                 idToken,
-                email: loginResult.email ?? (email !== "" ? email : null),
+                email: signupEmail,
                 agreements,
             });
 
@@ -219,9 +224,14 @@ export async function completeGoogleAuth(
             };
         }
 
-        // pending 쿠키에는 분기·이메일만 두고, idToken은 Auth.js JWT에 유지한다(쿠키 4KB 한도).
+        // pending 쿠키에는 분기·이메일만 둔다. idToken은 Auth.js JWT에 유지한다(쿠키 ~4KB 한도).
+        const pendingEmail = loginResult.emailInputRequired
+            ? loginResult.email
+            : email !== ""
+              ? email
+              : loginResult.email;
         await saveGoogleSocialPending({
-            email: loginResult.email,
+            email: pendingEmail,
             emailInputRequired: loginResult.emailInputRequired,
             emailVerificationRequired: loginResult.emailVerificationRequired,
             next: savedNext,

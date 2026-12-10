@@ -64,7 +64,8 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
             }
 
             setEmail(state.email ?? "");
-            setEmailReadOnly(!state.emailInputRequired && Boolean(state.email));
+            // emailInputRequired가 아니면 화면에서 이메일을 바꿀 수 없다.
+            setEmailReadOnly(!state.emailInputRequired);
             setEmailVerificationRequired(state.emailVerificationRequired);
             setHasSavedAgreements(state.hasAgreements);
             setLoading(false);
@@ -100,7 +101,7 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
         setNotice(undefined);
 
         try {
-            const result = await sendGoogleSocialSignupCode(email);
+            const result = await sendGoogleSocialSignupCode(emailReadOnly ? "" : email);
 
             if (!result.ok) {
                 setNotice(result.message);
@@ -128,7 +129,7 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
 
         try {
             const result = await confirmGoogleSocialSignupCode({
-                email,
+                email: emailReadOnly ? "" : email,
                 verificationCode: code.trim(),
             });
 
@@ -170,8 +171,9 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
         setNotice(undefined);
 
         try {
+            // emailReadOnly면 Google 이메일을 서버가 쿠키에서 고른다. 화면 값을 보내지 않는다.
             const result = await finishGoogleSocialSignup({
-                email,
+                email: emailReadOnly ? undefined : email,
                 verificationToken: emailVerificationRequired ? verificationToken : undefined,
                 agreements: hasSavedAgreements
                     ? []

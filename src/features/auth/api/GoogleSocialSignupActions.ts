@@ -31,14 +31,21 @@ async function readPendingGoogleIdToken(): Promise<string | undefined> {
     return idToken !== "" ? idToken : undefined;
 }
 
-function resolveSignupEmail(input: {
+async function resolveSignupEmail(input: {
     emailInputRequired: boolean;
     pendingEmail: string | null;
     formEmail?: string;
-}): string | null {
-    // 이메일을 바꿀 수 없는 계정이면 화면 입력보다 쿠키(Google) 이메일을 우선한다.
+}): Promise<string | null> {
+    // emailInputRequired가 아니면 화면 입력을 쓰지 않는다. 쿠키·Auth.js의 Google 이메일만 보낸다.
     if (!input.emailInputRequired) {
-        return input.pendingEmail?.trim() ? input.pendingEmail.trim() : null;
+        if (input.pendingEmail?.trim()) {
+            return input.pendingEmail.trim();
+        }
+
+        const google = await readGoogleAuthJwtClaims();
+        const fromJwt = google?.email?.trim() ?? "";
+
+        return fromJwt !== "" ? fromJwt : null;
     }
 
     const formEmail = input.formEmail?.trim() ?? "";
@@ -91,10 +98,10 @@ export async function sendGoogleSocialSignupCode(email: string) {
         };
     }
 
-    const target = resolveSignupEmail({
+    const target = await resolveSignupEmail({
         emailInputRequired: pending.emailInputRequired,
         pendingEmail: pending.email,
-        formEmail: email,
+        formEmail: pending.emailInputRequired ? email : undefined,
     });
 
     if (!target) {
@@ -124,10 +131,10 @@ export async function confirmGoogleSocialSignupCode(input: {
         };
     }
 
-    const target = resolveSignupEmail({
+    const target = await resolveSignupEmail({
         emailInputRequired: pending.emailInputRequired,
         pendingEmail: pending.email,
-        formEmail: input.email,
+        formEmail: pending.emailInputRequired ? input.email : undefined,
     });
 
     if (!target) {
@@ -172,10 +179,11 @@ export async function finishGoogleSocialSignup(input: {
         return { ok: false, message: "필수 약관에 동의해 주세요." };
     }
 
-    const email = resolveSignupEmail({
+    // emailInputRequired가 아니면 화면 email을 무시하고 쿠키(Google) 이메일만 쓴다.
+    const email = await resolveSignupEmail({
         emailInputRequired: pending.emailInputRequired,
         pendingEmail: pending.email,
-        formEmail: input.email,
+        formEmail: pending.emailInputRequired ? input.email : undefined,
     });
     const verificationToken = input.verificationToken?.trim() || null;
 

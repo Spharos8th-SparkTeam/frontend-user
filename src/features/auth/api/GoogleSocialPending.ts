@@ -67,6 +67,7 @@ function parsePending(raw: string | undefined): GoogleSocialPendingPayload | und
             return undefined;
         }
 
+        // 예전 쿠키에 idToken이 있어도 무시한다. 길면 쿠키 한도(~4KB)를 넘긴다.
         const email =
             typeof parsed.email === "string" && parsed.email.trim() !== ""
                 ? parsed.email.trim()
