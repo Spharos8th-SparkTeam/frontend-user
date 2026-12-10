@@ -53,16 +53,20 @@ export async function verifyUploadedMediaObject(params: {
     const memberId = params.memberId.trim();
     const objectKey = params.objectKey.trim();
     const { config } = createMediaS3Client();
-    const ownedPrefixes = [
-        `${config.productUploadPrefix}/${memberId}/`,
-        `${config.chatUploadPrefix}/${memberId}/`,
+    // 소유 검증은 grant(memberId+objectKey)로 한다. 경로에는 회원 UUID를 두지 않는다.
+    const allowedPrefixes = [
+        `${config.productUploadPrefix}/`,
+        `${config.chatUploadPrefix}/`,
     ];
+    const matchedPrefix = allowedPrefixes.find((prefix) => objectKey.startsWith(prefix));
+    const relativeKey = matchedPrefix ? objectKey.slice(matchedPrefix.length) : "";
 
-    if (!ownedPrefixes.some((prefix) => objectKey.startsWith(prefix))) {
+    // {product|chat}/{uuid}.ext 형태만 허용한다.
+    if (relativeKey === "" || relativeKey.includes("/")) {
         return {
             ok: false,
             status: 403,
-            message: "이 계정으로 올린 파일이 아니에요.",
+            message: "업로드 경로가 올바르지 않아요.",
         };
     }
 

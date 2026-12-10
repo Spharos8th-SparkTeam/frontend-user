@@ -106,7 +106,7 @@ function readKnownMediaMeta(
     | { ok: false; message: string; status?: number }
     | undefined {
     const sourceFileName = source.sourceFileName.trim();
-    const expectedPrefix = `${readMediaS3Config().uploadPrefix}/${memberId}/`;
+    const expectedPrefix = `${readMediaS3Config().productUploadPrefix}/${memberId}/`;
 
     if (!sourceFileName.startsWith(expectedPrefix)) {
         return {
@@ -318,7 +318,7 @@ function resolveSourceAgainstProductMedias(
         return { ok: false, message: "미디어 정보가 올바르지 않아요." };
     }
 
-    const expectedPrefix = `${readMediaS3Config().uploadPrefix}/${memberId}/`;
+    const expectedPrefix = `${readMediaS3Config().productUploadPrefix}/${memberId}/`;
 
     if (!sourceFileName.startsWith(expectedPrefix)) {
         return {
