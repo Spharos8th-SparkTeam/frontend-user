@@ -1,6 +1,6 @@
 import { SignJWT } from "jose";
 
-// backend-payment / backend-product LoginMember 로컬 기본값과 같다.
+// backend-chat / backend-payment / backend-product LoginMember 로컬 기본값과 같다.
 const LOCAL_INTERNAL_SECRET_BASE64 = "ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA=";
 const INTERNAL_TOKEN_TTL_SECONDS = 60;
 const INTERNAL_TOKEN_MIN_BYTES = 32;

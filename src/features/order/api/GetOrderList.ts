@@ -39,10 +39,10 @@ export async function getOrderPage(
     };
 }
 
-// 구매자 주문이고 paymentUuid가 있으면 결제 상세로 수단·상태·일시를 보강한다.
+// 구매자 주문이고 paymentUuid가 있으면 결제 상세로 수단·금액·상태·일시를 보강한다.
 // 판매자 조회·API 미설정·실패 시 거래 서비스 값을 유지한다.
-// 선행: backend-purchase-delivery 거래 상세가 paymentUuid(또는 paymentId)를 내려줘야 한다.
-// develop TradeDetailResponse에는 아직 없어 구매 완료 주문도 여기서 그대로 반환된다.
+// 선행: backend-purchase-delivery#34 — TradeDetailResponse에 paymentUuid(또는 paymentId).
+// develop에 필드가 없으면 UUID 없이 반환되어 결제 보강을 건너뛴다.
 async function withPaymentDetail(order: Order): Promise<Order> {
     if (order.tab !== ORDER_TAB.BUY || !order.paymentUuid) {
         return order;

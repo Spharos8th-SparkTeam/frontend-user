@@ -1,6 +1,7 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { listChatRooms } from "@/features/chat/api/ChatApi";
 import chatMessagesJson from "@/features/chat/mocks/chatMessages.json";
 import chatRoomsJson from "@/features/chat/mocks/chatRooms.json";
 import {
@@ -305,8 +306,32 @@ export function useChatStoreSnapshot(): string {
 
 export function useUnreadChatCount(): number {
     const snapshot = useChatStoreSnapshot();
+    const [apiCount, setApiCount] = useState<number | null>(null);
 
-    void snapshot;
+    useEffect(() => {
+        let cancelled = false;
+
+        void listChatRooms().then((result) => {
+            if (cancelled) {
+                return;
+            }
+
+            if (result.ok) {
+                setApiCount(result.rooms.reduce((sum, room) => sum + room.unreadCount, 0));
+                return;
+            }
+
+            setApiCount(null);
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [snapshot]);
+
+    if (apiCount !== null) {
+        return apiCount;
+    }
 
     return getUnreadChatCount();
 }

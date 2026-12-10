@@ -5,9 +5,11 @@ import { useRouter } from "next/navigation";
 import type { SellMediaItem } from "@/components/organisms/MediaUploader";
 import { SellTemplate } from "@/components/templates/SellTemplate";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
+import { reuseProductMediasAsTemp } from "@/features/media/api/ReuseProductMediaAsTemp";
 import { uploadSellMediaFile } from "@/features/media/api/UploadSellMediaFile";
 import { createProduct, type ProductCreateStatus } from "@/features/product/api/CreateProductApi";
 import type { ProductDetail } from "@/features/product/api/GetProductDetail";
+import { updateProduct } from "@/features/product/api/UpdateProductApi";
 import { resolveSellCountryCategoryUuid } from "@/features/product/model/SellCountryCategory";
 import { CATEGORY_LIST, SALE_STATUS, formatUsd } from "@/features/product/model/Product";
 
@@ -50,20 +52,62 @@ function revokePreviewUrl(src: string) {
 type SellPageProps = {
     // 값이 있으면 수정 모드로 열고, 등록해 둔 내용을 폼에 그대로 채운다.
     editing?: ProductDetail;
+    // 수정 페이지 서버에서 발급한 재사용 grant. 기존 사진 TEMP 복사 때 필요하다.
+    mediaReuseGrant?: string;
 };
 
-export function SellPage({ editing }: SellPageProps) {
+function buildEditingMediaItems(editing: ProductDetail): SellMediaItem[] {
+    const sourceMedias =
+        editing.medias.length > 0
+            ? editing.medias
+            : editing.images.map((src) => ({
+                  src,
+                  fileName: "",
+                  fileSize: 0,
+                  fileType: "IMAGE" as const,
+              }));
+
+    return sourceMedias.map((item, index) => ({
+        id: `${editing.product.id}-media-${index}`,
+        src: item.src,
+        alt: editing.product.title,
+        video: item.fileType === "VIDEO",
+        objectKey: item.fileName !== "" ? item.fileName : undefined,
+        // 확정 미디어는 저장 때 S3 복사 + TEMP 재호출이 필요하다.
+        confirmedSourceFileName: item.fileName !== "" ? item.fileName : undefined,
+        uploadStatus: "uploaded" as const,
+    }));
+}
+
+function readEditingMediaSignature(editing: ProductDetail): string {
+    if (editing.medias.length > 0) {
+        return editing.medias.map((item) => item.fileName).join("|");
+    }
+
+    return editing.images.join("|");
+}
+
+function readCurrentMediaSignature(items: SellMediaItem[]): string {
+    return items
+        .map(
+            (item) =>
+                item.confirmedSourceFileName?.trim() ||
+                item.objectKey?.trim() ||
+                item.mediaUuid?.trim() ||
+                item.src,
+        )
+        .join("|");
+}
+
+function isMediaListUnchanged(editing: ProductDetail, items: SellMediaItem[]): boolean {
+    return readEditingMediaSignature(editing) === readCurrentMediaSignature(items);
+}
+
+export function SellPage({ editing, mediaReuseGrant }: SellPageProps) {
     const router = useRouter();
     const { member } = useMemberSession();
     const [media, setMedia] = useState<SellMediaItem[]>(() =>
-        editing
-            ? editing.images.map((src, index) => ({
-                  id: `${editing.product.id}-image-${index}`,
-                  src,
-                  alt: editing.product.title,
-                  uploadStatus: "uploaded" as const,
-              }))
-            : [],
+        editing ? buildEditingMediaItems(editing) : [],
     );
     const [name, setName] = useState(editing?.product.title ?? "");
     const [category, setCategory] = useState(editing?.product.category ?? "");
@@ -80,6 +124,8 @@ export function SellPage({ editing }: SellPageProps) {
     const [, setRegistered] = useState(false);
     const mediaRef = useRef(media);
     const submittingRef = useRef(false);
+    const editingMediaSignature = editing ? readEditingMediaSignature(editing) : "";
+    const syncedEditingSignatureRef = useRef(editingMediaSignature);
 
     useEffect(() => {
         mediaRef.current = media;
@@ -91,6 +137,29 @@ export function SellPage({ editing }: SellPageProps) {
         },
         [],
     );
+
+    // 수정 저장 후 같은 /sell/[id]로 돌아오면 클라이언트 state가 옛 S3 키를 들고 있을 수 있다.
+    useEffect(() => {
+        if (!editing) {
+            syncedEditingSignatureRef.current = "";
+            return;
+        }
+
+        if (syncedEditingSignatureRef.current === editingMediaSignature) {
+            return;
+        }
+
+        syncedEditingSignatureRef.current = editingMediaSignature;
+        mediaRef.current.forEach((item) => revokePreviewUrl(item.src));
+        setMedia(buildEditingMediaItems(editing));
+        setName(editing.product.title);
+        setCategory(editing.product.category);
+        setCountry(editing.product.country);
+        setStatus(editing.product.saleStatus);
+        setPrice(String(editing.product.price));
+        setDescription(editing.product.description);
+        setNotice("");
+    }, [editing, editingMediaSignature]);
 
     const representative = media.find((item) => !item.video);
     const amount = Number(price);
@@ -126,6 +195,7 @@ export function SellPage({ editing }: SellPageProps) {
                         mediaUuid: undefined,
                         mediaUrl: undefined,
                         objectKey: undefined,
+                        confirmedSourceFileName: undefined,
                     };
                 });
             }
@@ -179,10 +249,15 @@ export function SellPage({ editing }: SellPageProps) {
         );
     }
 
+    // 판매완료를 유지하는 동안·제출 중에는 미디어 조작을 막는다.
+    const soldMediaLocked =
+        Boolean(editing) &&
+        editing?.product.saleStatus === SALE_STATUS.SOLD &&
+        status !== SALE_STATUS.ON_SALE;
+    const mediaEditLocked = submitting || soldMediaLocked;
+
     async function selectFile(file: File) {
-        if (editing) {
-            // 수정 API·미디어 교체가 열리기 전에는 S3/TEMP에 고아 파일을 만들지 않는다.
-            setNotice("상품 수정에서는 아직 미디어를 추가할 수 없어요.");
+        if (submittingRef.current || mediaEditLocked) {
             return;
         }
 
@@ -212,8 +287,7 @@ export function SellPage({ editing }: SellPageProps) {
     }
 
     async function retryFailedMedia(itemId: string, file: File) {
-        if (editing) {
-            setNotice("상품 수정에서는 아직 미디어를 추가할 수 없어요.");
+        if (submittingRef.current || mediaEditLocked) {
             return;
         }
 
@@ -244,6 +318,11 @@ export function SellPage({ editing }: SellPageProps) {
     }
 
     function removeMedia(itemId: string) {
+        // 저장 중이거나 판매완료 잠금이면 삭제를 막는다.
+        if (submittingRef.current || mediaEditLocked) {
+            return;
+        }
+
         markDraft();
         setMedia((current) => {
             const target = current.find((item) => item.id === itemId);
@@ -258,7 +337,7 @@ export function SellPage({ editing }: SellPageProps) {
     }
 
     function moveMedia(fromIndex: number, toIndex: number) {
-        if (fromIndex === toIndex) {
+        if (submittingRef.current || mediaEditLocked || fromIndex === toIndex) {
             return;
         }
 
@@ -322,15 +401,89 @@ export function SellPage({ editing }: SellPageProps) {
             return;
         }
 
-        if (editing) {
-            // TODO: 상품 수정 API가 열리면 PUT /api/v1/products/{productUuid} 호출로 교체
-            setRegistered(true);
-            router.push(`/products/${editing.product.id}`);
+        if (!member) {
+            setNotice(
+                editing
+                    ? "상품을 수정하려면 로그인해 주세요."
+                    : "상품을 등록하려면 로그인해 주세요.",
+            );
             return;
         }
 
-        if (!member) {
-            setNotice("상품을 등록하려면 로그인해 주세요.");
+        if (!country) {
+            setNotice("국가를 선택해 주세요.");
+            return;
+        }
+
+        const categoryUuid = resolveSellCountryCategoryUuid(category, country);
+
+        if (!categoryUuid) {
+            setNotice("카테고리·국가 조합을 확인해 주세요.");
+            return;
+        }
+
+        const apiStatus = SALE_STATUS_TO_API[status] ?? "ON_SALE";
+        // BE: 판매완료 유지(ON_SALE 복귀 제외)면 mediaUuids 없이 상태만 변경 가능.
+        const soldStatusOnlyUpdate =
+            Boolean(editing) &&
+            editing?.product.saleStatus === SALE_STATUS.SOLD &&
+            status !== SALE_STATUS.ON_SALE;
+
+        if (soldStatusOnlyUpdate && editing) {
+            const titleUnchanged = name.trim() === editing.product.title.trim();
+            const descriptionUnchanged =
+                description.trim() === editing.product.description.trim();
+            const priceUnchanged = Number(price) === editing.product.price;
+            const categoryUnchanged =
+                category === editing.product.category && country === editing.product.country;
+            // mediaUuid가 없는 확정 사진도 개수·순서·원본 키 변경을 감지한다.
+            const mediaUnchanged = isMediaListUnchanged(editing, media);
+
+            if (
+                !titleUnchanged ||
+                !descriptionUnchanged ||
+                !priceUnchanged ||
+                !categoryUnchanged ||
+                !mediaUnchanged
+            ) {
+                setNotice(
+                    "판매완료 상품은 상태를 바꿀 때만 수정할 수 있어요. 내용을 바꾸려면 판매중으로 되돌린 뒤 미디어를 다시 올려 주세요.",
+                );
+                return;
+            }
+
+            submittingRef.current = true;
+            setSubmitting(true);
+            setNotice("");
+
+            try {
+                const updated = await updateProduct({
+                    productUuid: editing.product.id,
+                    title: name.trim(),
+                    description: description.trim(),
+                    price: Number(price),
+                    categoryUuid,
+                    status: apiStatus,
+                });
+
+                if (!updated.ok) {
+                    setNotice(updated.message);
+                    return;
+                }
+
+                setRegistered(true);
+                router.push(`/products/${updated.productUuid}`);
+            } catch (error) {
+                setNotice(
+                    error instanceof Error && error.message.trim() !== ""
+                        ? error.message.trim()
+                        : "상품 수정에 실패했어요. 잠시 후 다시 시도해 주세요.",
+                );
+            } finally {
+                submittingRef.current = false;
+                setSubmitting(false);
+            }
+
             return;
         }
 
@@ -349,43 +502,16 @@ export function SellPage({ editing }: SellPageProps) {
             return;
         }
 
-        if (media.some((item) => item.uploadStatus === "failed" || !item.mediaUuid)) {
+        if (media.some((item) => item.uploadStatus === "failed")) {
             setNotice("업로드에 실패한 미디어가 있어요. 다시 올리거나 삭제해 주세요.");
             return;
         }
 
-        if (!country) {
-            setNotice("국가를 선택해 주세요.");
-            return;
-        }
-
-        const categoryUuid = resolveSellCountryCategoryUuid(category, country);
-
-        if (!categoryUuid) {
-            setNotice("카테고리·국가 조합을 확인해 주세요.");
-            return;
-        }
-
-        // BE: mediaUuids[0]이 대표(thumbnailed). 동영상만 앞에 있으면 사진을 맨 앞으로 올린다.
-        const orderedMedia = [...media];
-        const firstImageIndex = orderedMedia.findIndex((item) => !item.video && item.mediaUuid);
-
-        if (firstImageIndex < 0) {
-            setNotice("사진은 최소 1개 올려 주세요.");
-            return;
-        }
-
-        if (firstImageIndex > 0) {
-            const [imageItem] = orderedMedia.splice(firstImageIndex, 1);
-            orderedMedia.unshift(imageItem);
-        }
-
-        const mediaUuids = orderedMedia
-            .map((item) => item.mediaUuid?.trim() ?? "")
-            .filter((item) => item !== "");
-
-        if (mediaUuids.length === 0) {
-            setNotice("등록할 미디어가 없어요.");
+        if (
+            !editing &&
+            media.some((item) => !item.mediaUuid)
+        ) {
+            setNotice("업로드에 실패한 미디어가 있어요. 다시 올리거나 삭제해 주세요.");
             return;
         }
 
@@ -394,12 +520,158 @@ export function SellPage({ editing }: SellPageProps) {
         setNotice("");
 
         try {
+            let workingMedia = [...media];
+
+            // 수정: 남은 확정 사진(일부 삭제 후 유지분)은 S3 복사 → POST /media/temp → 새 TEMP UUID.
+            // 이미 mediaUuid가 있어도 직전 제출에서 CONFIRMED가 된 UUID일 수 있어, confirmedSource는 항상 재TEMP한다.
+            // 상세 GET은 조회수를 올리므로, 판매자 UUID·수정 화면 medias·S3 소유로 한 번에 확인한다.
+            if (editing) {
+                if (editing.medias.length === 0) {
+                    setNotice(
+                        "상품 미디어 메타(fileType·fileSize)가 없어요. 상세 medias와 PUT mediaUuids 교체를 지원하는 backend-product(feature/45-productUpdateMediaConfirm 또는 feature/47-productMediaTempDelete 이상)를 배포한 뒤 다시 열어 주세요.",
+                    );
+                    return;
+                }
+
+                setNotice("기존 사진을 TEMP로 준비하는 중이에요...");
+
+                const confirmedItems = workingMedia.filter(
+                    (item) => (item.confirmedSourceFileName?.trim() ?? "") !== "",
+                );
+                const freshTempItems = workingMedia.filter(
+                    (item) =>
+                        (item.confirmedSourceFileName?.trim() ?? "") === "" &&
+                        Boolean(item.mediaUuid?.trim()),
+                );
+                const incomplete = workingMedia.some(
+                    (item) =>
+                        (item.confirmedSourceFileName?.trim() ?? "") === "" &&
+                        !item.mediaUuid?.trim(),
+                );
+
+                if (incomplete) {
+                    setNotice(
+                        "미디어 정보가 부족해요. 사진을 지우고 사진첩에서 다시 올려 주세요.",
+                    );
+                    return;
+                }
+
+                const mediaMetaByFileName = new Map(
+                    editing.medias.map((item) => [item.fileName, item] as const),
+                );
+                if (confirmedItems.length > 0 && !mediaReuseGrant?.trim()) {
+                    setNotice(
+                        "미디어 재사용 권한이 없어요. 수정 페이지를 새로고침한 뒤 다시 저장해 주세요.",
+                    );
+                    return;
+                }
+
+                const reused =
+                    confirmedItems.length === 0
+                        ? { ok: true as const, items: [] }
+                        : await reuseProductMediasAsTemp({
+                              productUuid: editing.product.id,
+                              mediaReuseGrant: mediaReuseGrant!.trim(),
+                              sources: confirmedItems.map((item) => {
+                                  const sourceFileName = item.confirmedSourceFileName!.trim();
+                                  const known = mediaMetaByFileName.get(sourceFileName);
+
+                                  return {
+                                      sourceFileName,
+                                      fileSize: known?.fileSize,
+                                      fileType: known?.fileType,
+                                  };
+                              }),
+                          });
+
+                if (!reused.ok) {
+                    setNotice(reused.message);
+                    return;
+                }
+
+                if (reused.items.length !== confirmedItems.length) {
+                    setNotice("기존 사진을 TEMP로 준비하지 못했어요. 다시 시도해 주세요.");
+                    return;
+                }
+
+                const ensured: SellMediaItem[] = [
+                    ...confirmedItems.map((item, index) => {
+                        const temp = reused.items[index]!;
+                        const sourceFileName = item.confirmedSourceFileName!.trim();
+
+                        return {
+                            ...item,
+                            mediaUuid: temp.mediaUuid,
+                            mediaUrl: temp.mediaUrl,
+                            objectKey: temp.fileName,
+                            // TEMP 재등록이 끝났어도 원본 확정 키는 유지해, 재시도 때도 다시 TEMP를 만든다.
+                            confirmedSourceFileName: sourceFileName,
+                            uploadStatus: "uploaded" as const,
+                            uploadError: undefined,
+                        };
+                    }),
+                    ...freshTempItems,
+                ];
+
+                // 제출 시작 시점 목록 순서를 유지한다(삭제·추가 혼합).
+                const ensuredById = new Map(ensured.map((item) => [item.id, item] as const));
+                workingMedia = workingMedia.map((item) => ensuredById.get(item.id) ?? item);
+                setMedia(workingMedia);
+                setNotice("");
+            }
+
+            // BE: mediaUuids[0]이 대표(thumbnailed). 동영상만 앞에 있으면 사진을 맨 앞으로 올린다.
+            const orderedMedia = [...workingMedia];
+            const firstImageIndex = orderedMedia.findIndex(
+                (item) => !item.video && item.mediaUuid,
+            );
+
+            if (firstImageIndex < 0) {
+                setNotice("사진은 최소 1개 올려 주세요.");
+                return;
+            }
+
+            if (firstImageIndex > 0) {
+                const [imageItem] = orderedMedia.splice(firstImageIndex, 1);
+                orderedMedia.unshift(imageItem);
+            }
+
+            const mediaUuids = orderedMedia
+                .map((item) => item.mediaUuid?.trim() ?? "")
+                .filter((item) => item !== "");
+
+            if (mediaUuids.length === 0) {
+                setNotice(editing ? "수정할 미디어가 없어요." : "등록할 미디어가 없어요.");
+                return;
+            }
+
+            if (editing) {
+                const updated = await updateProduct({
+                    productUuid: editing.product.id,
+                    title: name.trim(),
+                    description: description.trim(),
+                    price: Number(price),
+                    categoryUuid,
+                    status: apiStatus,
+                    mediaUuids,
+                });
+
+                if (!updated.ok) {
+                    setNotice(updated.message);
+                    return;
+                }
+
+                setRegistered(true);
+                router.push(`/products/${updated.productUuid}`);
+                return;
+            }
+
             const created = await createProduct({
                 title: name.trim(),
                 description: description.trim(),
                 price: Number(price),
                 categoryUuid,
-                status: SALE_STATUS_TO_API[status] ?? "ON_SALE",
+                status: apiStatus,
                 mediaUuids,
             });
 
@@ -414,7 +686,9 @@ export function SellPage({ editing }: SellPageProps) {
             setNotice(
                 error instanceof Error && error.message.trim() !== ""
                     ? error.message.trim()
-                    : "상품 등록에 실패했어요. 잠시 후 다시 시도해 주세요.",
+                    : editing
+                      ? "상품 수정에 실패했어요. 잠시 후 다시 시도해 주세요."
+                      : "상품 등록에 실패했어요. 잠시 후 다시 시도해 주세요.",
             );
         } finally {
             submittingRef.current = false;
@@ -433,21 +707,27 @@ export function SellPage({ editing }: SellPageProps) {
             form={{
                 mediaLabel: "사진 / 동영상",
                 mediaHint: editing
-                    ? "수정 화면에서는 미디어 추가가 비활성화되어 있어요. 수정 API 연동 후 열립니다."
-                    : "사진첩에서만 선택 · 최소 1개, 최대 10개 · 사진(png, jpg, jpeg), 동영상(mp4, mov) · 실패 항목은 다시 선택하거나 삭제",
+                    ? soldMediaLocked
+                        ? "판매완료 유지 중에는 사진을 바꿀 수 없어요. 판매중으로 바꾼 뒤 수정해 주세요."
+                        : "일부만 ×로 지우고 나머지를 유지할 수 있어요. 저장 시 남은 확정 사진은 S3 복사 후 TEMP로 다시 올려 확정합니다. 새 사진은 사진첩에서 추가하세요."
+                    : "사진첩에서만 선택 · 최소 1개, 최대 10개 · 사진(png, jpg, jpeg), 동영상(mp4, mov) · 슬롯 오른쪽 위 ×로 개별 삭제 · 실패 항목은 다시 선택하거나 삭제",
                 mediaNote: editing
-                    ? "등록된 미디어는 수정 API가 준비되면 바꿀 수 있어요."
-                    : "사진을 드래그 해서 대표 이미지로 변경해보세요.",
+                    ? soldMediaLocked
+                        ? "판매중으로 전환하기 전에는 상태만 저장할 수 있어요."
+                        : "수정 완료 시 유지한 사진은 TEMP 재호출 → 재확정돼요. 삭제한 장은 빠집니다."
+                    : "사진을 드래그 해서 대표 이미지로 변경하세요. 원하지 않는 장은 ×로 지울 수 있어요.",
                 mediaActionLabel: "사진첩에서 선택",
                 representativeBadge: "대표",
                 prohibitedHref: "/legal/prohibited",
                 prohibitedLabel: "판매 금지 품목",
                 media,
                 mediaLimit: MEDIA_LIMIT,
-                mediaAddDisabled: Boolean(editing),
+                mediaAddDisabled: mediaEditLocked,
+                mediaEditDisabled: mediaEditLocked,
                 onSelectFile: selectFile,
                 onRetryFile: retryFailedMedia,
-                onRemoveMedia: removeMedia,
+                // 수정 API 연동 전·등록 요청 중에는 ×를 숨긴다.
+                onRemoveMedia: editing || submitting ? undefined : removeMedia,
                 onMoveMedia: moveMedia,
                 aiTitle: "가격이 고민되시나요?",
                 aiDescription: "대표 이미지를 분석해 추천 판매가를 알려드립니다.",
@@ -515,8 +795,15 @@ export function SellPage({ editing }: SellPageProps) {
                         setShipping(value);
                     }
                 },
-                submitLabel: submitting ? "등록 중..." : editing ? "수정 완료" : "매물 등록",
+                submitLabel: submitting
+                    ? editing
+                        ? "수정 중..."
+                        : "등록 중..."
+                    : editing
+                      ? "수정 완료"
+                      : "매물 등록",
                 submitDisabled: submitting,
+                submitError: notice,
                 onSubmit: () => {
                     void registerListing();
                 },
@@ -537,10 +824,14 @@ export function SellPage({ editing }: SellPageProps) {
                     "사진은 최소 1개, 최대 10개까지 올릴 수 있어요.",
                     "첫 사진이 대표 이미지가 돼요.",
                     "동영상은 대표 이미지가 될 수 없어요.",
+                    "사진 오른쪽 위 ×로 원하는 장만 삭제할 수 있어요.",
                     "판매 금지 품목은 등록할 수 없어요.",
                     "가격은 USD로 적어 주세요. 배송비는 현재 서버 정책상 별도로 저장돼요.",
                     ...(editing
-                        ? ["수정 화면에서는 미디어를 추가·교체할 수 없어요."]
+                        ? [
+                              "일부 사진만 지워도 돼요. 남은 확정 사진은 저장 때 TEMP로 다시 올린 뒤 확정해요.",
+                              "판매완료 상품은 판매중으로 돌리기 전에는 상태만 바꿀 수 있어요.",
+                          ]
                         : []),
                     ...(notice !== "" ? [notice] : []),
                 ],
