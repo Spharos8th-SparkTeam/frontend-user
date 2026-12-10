@@ -162,7 +162,25 @@ function ChatPageSession({ roomId }: ChatPageProps) {
 
         void (async () => {
             setChatListReady(false);
-            const listed = await listChatRooms();
+
+            let listed: Awaited<ReturnType<typeof listChatRooms>>;
+
+            try {
+                listed = await listChatRooms();
+            } catch {
+                if (cancelled) {
+                    return;
+                }
+
+                setUseApi(false);
+                setAllowMockFallback(true);
+                setApiRooms([]);
+                setApiActiveRoom(null);
+                setApiMessages([]);
+                setNotice("채팅 목록을 불러오지 못했어요. 목업 목록을 보여 줄게요.");
+                setChatListReady(true);
+                return;
+            }
 
             if (cancelled) {
                 return;

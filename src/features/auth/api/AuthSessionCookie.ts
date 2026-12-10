@@ -150,13 +150,14 @@ export type AuthMemberSession =
 export async function readAuthMemberSession(): Promise<AuthMemberSession> {
     const jar = await cookies();
     const authorization = jar.get(ACCESS_TOKEN_COOKIE)?.value?.trim();
-    const memberId = jar.get(MEMBER_ID_COOKIE)?.value?.trim();
+    const memberIdCookie = jar.get(MEMBER_ID_COOKIE)?.value?.trim();
 
-    if (!authorization || !memberId) {
+    // access token만 있어도 JWT sub로 회원 식별이 가능하다. member-id 쿠키는 보조다.
+    if (!authorization) {
         return { ok: false, reason: "missing" };
     }
 
-    if (!isUuid(memberId)) {
+    if (memberIdCookie && !isUuid(memberIdCookie)) {
         return { ok: false, reason: "invalid" };
     }
 
@@ -166,13 +167,25 @@ export async function readAuthMemberSession(): Promise<AuthMemberSession> {
         return { ok: false, reason: "invalid" };
     }
 
-    const claims = readAccessTokenClaims(token, memberId);
+    const claims = readAccessTokenClaims(
+        token,
+        memberIdCookie && isUuid(memberIdCookie) ? memberIdCookie : undefined,
+    );
 
     if (!claims.ok) {
         return { ok: false, reason: claims.reason };
     }
 
-    return { ok: true, memberId };
+    // 구 로그인 세션처럼 member-id 쿠키가 비어 있으면 JWT sub로 채운다.
+    if (!memberIdCookie) {
+        try {
+            jar.set(MEMBER_ID_COOKIE, claims.memberId, AUTH_COOKIE_OPTIONS);
+        } catch {
+            // 렌더 경로 등에서 set이 막히면 읽기 결과만 반환한다.
+        }
+    }
+
+    return { ok: true, memberId: claims.memberId };
 }
 
 export async function readVerifiedAuthMemberId(): Promise<string | undefined> {

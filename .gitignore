@@ -44,4 +44,5 @@ next-env.d.ts
 # 판매자 공개 프로필 로컬 영속 파일 (서버 재시작 후에도 유지)
 /data/*.json
 /data/seller-public-profiles/
+/data/chat-peer-nicknames/
 !/data/.gitkeep

@@ -4,6 +4,7 @@ import {
     clearAuthSession,
     readAuthAccessToken,
     readAuthMemberSession,
+    readAuthorizedMemberId,
 } from "@/features/auth/api/AuthSessionCookie";
 import { issueGatewayInternalToken } from "@/features/auth/api/GatewayInternalToken";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
@@ -20,6 +21,12 @@ import {
     isChatProductPlaceholderTitle,
     pickMergedProductPrice,
 } from "@/features/chat/model/ChatProductCard";
+import { rememberChatPeerNickname } from "@/features/chat/api/FetchMemberNickname";
+import {
+    buildFallbackChatPeerName,
+    enrichChatRoomPeerName,
+    enrichChatRoomPeerNameAsync,
+} from "@/features/chat/model/ChatPeerName";
 import { isChatRoomUuid } from "@/features/chat/model/ChatRoomId";
 import { fetchProductDetailBody } from "@/features/product/api/GetProductApi";
 import { SALE_STATUS } from "@/features/product/model/Product";
@@ -193,6 +200,22 @@ async function readAuthorizedChatMemberId(): Promise<
     if (session.reason === "expired") {
         await clearAuthSession();
         return { ok: false, message: AUTH_SESSION_EXPIRED_MESSAGE, fallbackMock: false };
+    }
+
+    // Gateway JWT가 없고 데모 세션만 있을 때: 직접 호출이면 Internal Token으로 목록을 연다.
+    const authorizedMemberId = await readAuthorizedMemberId();
+
+    if (authorizedMemberId && !isChatApiViaGateway()) {
+        return { ok: true, memberId: authorizedMemberId };
+    }
+
+    if (authorizedMemberId && isChatApiViaGateway()) {
+        // Gateway 채팅은 Access Token이 필요해서, 데모 세션만으로는 목업 목록으로 넘긴다.
+        return {
+            ok: false,
+            message: "Gateway 채팅은 이메일 로그인이 필요해요. 목업 목록을 보여 줄게요.",
+            fallbackMock: true,
+        };
     }
 
     return {
@@ -453,6 +476,16 @@ async function enrichChatRoomProductCard(
     }
 }
 
+async function enrichChatRoomDisplay(
+    room: ChatRoom,
+    options?: { requireStatus?: boolean },
+): Promise<ChatRoom> {
+    const withProduct = await enrichChatRoomProductCard(room, options);
+
+    // counterpartMemberId로 회원 nickname을 조회해 상품 카드 위 이름을 채운다.
+    return enrichChatRoomPeerNameAsync(withProduct);
+}
+
 function mapSummaryRoom(raw: unknown, _memberId: string): ChatRoom | null {
     if (!isRecord(raw)) {
         return null;
@@ -478,7 +511,7 @@ function mapSummaryRoom(raw: unknown, _memberId: string): ChatRoom | null {
         productPrice: snapshot.productPrice ?? 0,
         productStatus: "",
         sellerId: counterpartMemberId,
-        peerName: counterpartMemberId ? `회원 ${counterpartMemberId.slice(0, 8)}` : "상대",
+        peerName: buildFallbackChatPeerName(counterpartMemberId),
         peerHandle: counterpartMemberId,
         // 목록 응답만으로는 역할을 확정할 수 없어, 상세 조회 전 기본은 buyer로 둔다.
         myRole: CHAT_ROLE.BUYER,
@@ -528,7 +561,7 @@ function mapCreateRoom(
         productPrice: snapshot.productPrice ?? productMeta?.productPrice ?? 0,
         productStatus: productMeta?.productStatus?.trim() || "",
         sellerId,
-        peerName: productMeta?.peerName?.trim() || (peerId ? `회원 ${peerId.slice(0, 8)}` : "상대"),
+        peerName: productMeta?.peerName?.trim() || buildFallbackChatPeerName(peerId),
         peerHandle: productMeta?.peerHandle?.trim() || peerId,
         myRole,
         lastMessage: "",
@@ -612,7 +645,7 @@ export async function listChatRooms(): Promise<ListChatRoomsResult> {
     const mapped = list
         .map((item) => mapSummaryRoom(item, auth.memberId))
         .filter((item): item is ChatRoom => item !== null);
-    const rooms = await Promise.all(mapped.map((room) => enrichChatRoomProductCard(room)));
+    const rooms = await Promise.all(mapped.map((room) => enrichChatRoomDisplay(room)));
 
     return { ok: true, rooms, memberId: auth.memberId };
 }
@@ -662,7 +695,7 @@ export async function getChatRoom(chatRoomId: string): Promise<GetChatRoomResult
     }
 
     // 단건은 상품 카드 배지용 상태가 필요해서, 스냅샷에 없을 때만 상세로 보강한다.
-    const room = await enrichChatRoomProductCard(mapped, { requireStatus: true });
+    const room = await enrichChatRoomDisplay(mapped, { requireStatus: true });
 
     return { ok: true, room, memberId: auth.memberId };
 }
@@ -758,9 +791,16 @@ export async function createChatRoom(input: {
     const existing = await findChatRoomByProductId(productId);
 
     if (existing.ok) {
+        const peerHandle = input.peerHandle?.trim() || existing.room.peerHandle;
+        const peerName = input.peerName?.trim() || existing.room.peerName;
+
+        if (peerHandle && peerName) {
+            rememberChatPeerNickname(peerHandle, peerName);
+        }
+
         return {
             ok: true,
-            room: {
+            room: enrichChatRoomPeerName({
                 ...existing.room,
                 productTitle:
                     existing.room.productTitle !== "상품"
@@ -774,9 +814,9 @@ export async function createChatRoom(input: {
                     existing.room.productTitle,
                 ),
                 productStatus: input.productStatus?.trim() || existing.room.productStatus,
-                peerName: input.peerName?.trim() || existing.room.peerName,
-                peerHandle: input.peerHandle?.trim() || existing.room.peerHandle,
-            },
+                peerName,
+                peerHandle,
+            }),
             memberId: existing.memberId,
         };
     }
@@ -816,7 +856,11 @@ export async function createChatRoom(input: {
         return { ok: false, message: "채팅방 생성 응답 형식이 올바르지 않아요.", fallbackMock: false };
     }
 
-    const room = await enrichChatRoomProductCard(mapped, { requireStatus: true });
+    if (mapped.peerHandle && input.peerName?.trim()) {
+        rememberChatPeerNickname(mapped.peerHandle, input.peerName);
+    }
+
+    const room = await enrichChatRoomDisplay(mapped, { requireStatus: true });
 
     return { ok: true, room, memberId: auth.memberId };
 }
