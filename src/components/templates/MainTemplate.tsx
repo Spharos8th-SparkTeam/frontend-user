@@ -25,7 +25,13 @@ import { searchProductSuggestionList } from "@/features/product/api/GetHomeProdu
 import type { ProductCategoryLink } from "@/features/product/api/GetProductApi";
 import { CATEGORY_ALL_SLUG, formatUsd } from "@/features/product/model/Product";
 import { useSellerPublicProfile } from "@/features/product/model/SellerPublicProfile";
-import { LOCALE_LIST, translate, type LocaleId } from "@/shared/config/Locale";
+import {
+    applyDocumentLang,
+    LOCALE_LIST,
+    translate,
+    translateCategoryLabel,
+    type LocaleId,
+} from "@/shared/config/Locale";
 
 const PageLocaleContext = createContext<LocaleId>("ko");
 
@@ -92,10 +98,12 @@ function CategoryLinks({
     label,
     pathname,
     categories,
+    locale,
 }: {
     label: string;
     pathname?: string;
     categories: ProductCategoryLink[];
+    locale: LocaleId;
 }) {
     return (
         <CategoryNav
@@ -103,12 +111,12 @@ function CategoryLinks({
             categories={[
                 {
                     href: `/c/${CATEGORY_ALL_SLUG}`,
-                    label: "전체 상품",
+                    label: translate(locale, "categoryAllProducts"),
                     current: pathname === `/c/${CATEGORY_ALL_SLUG}`,
                 },
                 ...categories.map((category) => ({
                     href: category.href,
-                    label: category.label,
+                    label: translateCategoryLabel(locale, category.slug || category.label),
                     current: pathname === category.href,
                 })),
             ]}
@@ -119,13 +127,22 @@ function CategoryLinks({
 function CurrentCategoryLinks({
     label,
     categories,
+    locale,
 }: {
     label: string;
     categories: ProductCategoryLink[];
+    locale: LocaleId;
 }) {
     const pathname = usePathname();
 
-    return <CategoryLinks label={label} pathname={pathname} categories={categories} />;
+    return (
+        <CategoryLinks
+            label={label}
+            pathname={pathname}
+            categories={categories}
+            locale={locale}
+        />
+    );
 }
 
 export function MainTemplate({ children, categories, categoryMessage }: MainTemplateProps) {
@@ -136,6 +153,12 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
     const [locale, setLocale] = useState<LocaleId>("ko");
     const [query, setQuery] = useState("");
     const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+
+    // 헤더 언어와 <html lang>을 맞춰 브라우저가 문서 언어를 정확히 감지하게 한다.
+    useEffect(() => {
+        applyDocumentLang(locale);
+    }, [locale]);
+
     const suggestions = useMemo(
         () =>
             searchProductSuggestionList(query).map((product) => ({
@@ -233,12 +256,14 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
                                     <CategoryLinks
                                         label={translate(locale, "categoryNav")}
                                         categories={categories}
+                                        locale={locale}
                                     />
                                 }
                             >
                                 <CurrentCategoryLinks
                                     label={translate(locale, "categoryNav")}
                                     categories={categories}
+                                    locale={locale}
                                 />
                             </Suspense>
                         </>
@@ -256,7 +281,10 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
                             title: translate(locale, "categoryNav"),
                             links: categories.map((category) => ({
                                 href: category.href,
-                                label: category.label,
+                                label: translateCategoryLabel(
+                                    locale,
+                                    category.slug || category.label,
+                                ),
                             })),
                         },
                         {
@@ -272,18 +300,24 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
                     ]}
                     supportTitle={translate(locale, "help")}
                     supportLinks={[
-                        { href: "/support", label: "고객센터" },
-                        { href: "/support/faqs", label: "FAQ" },
-                        { href: "/support/notices", label: "공지사항" },
-                        { href: "/support/inquiries", label: "문의하기" },
-                        { href: "/support/events", label: "이벤트" },
+                        { href: "/support", label: translate(locale, "help") },
+                        { href: "/support/faqs", label: translate(locale, "supportFaq") },
+                        {
+                            href: "/support/notices",
+                            label: translate(locale, "supportNotices"),
+                        },
+                        {
+                            href: "/support/inquiries",
+                            label: translate(locale, "supportInquiries"),
+                        },
+                        { href: "/support/events", label: translate(locale, "supportEvents") },
                     ]}
-                    hours="평일 10:00–18:00"
+                    hours={translate(locale, "footerHours")}
                     email="help@spark.market"
                     companyLines={[
-                        "주식회사 스파크랩 · 대표 여도원 · 부산 동구 초량중로 29 한국방송통신전파진흥원 부산본부 3층",
-                        "사업자등록번호 123-45-67890 · 통신판매업 2026-부산동구-0123",
-                        "© 2026 ReSpark. 수집의 설렘을 환하게.",
+                        translate(locale, "footerCompanyLine1"),
+                        translate(locale, "footerCompanyLine2"),
+                        translate(locale, "footerCompanyLine3"),
                     ]}
                 />
             </div>

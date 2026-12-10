@@ -12,6 +12,7 @@ type ChatThreadProps = {
     draft: string;
     attachments: ChatAttachment[];
     translatedIds: Set<string>;
+    translatingMessageId?: string;
     freezeMessage?: string;
     notice?: string;
     attachDisabled?: boolean;
@@ -33,6 +34,7 @@ export function ChatThread({
     draft,
     attachments,
     translatedIds,
+    translatingMessageId,
     freezeMessage,
     notice,
     attachDisabled = false,
@@ -106,6 +108,7 @@ export function ChatThread({
                             key={message.id}
                             message={message}
                             showOriginal={!translatedIds.has(message.id)}
+                            translating={translatingMessageId === message.id}
                             onToggleTranslate={() => onToggleTranslate(message.id)}
                         />
                     ),

@@ -11,6 +11,7 @@ import {
     type SellerPurchaseApproveConfirm,
 } from "@/components/organisms/SellerPurchaseApproveDialog";
 import { ChatTemplate } from "@/components/templates/ChatTemplate";
+import { usePageLocale } from "@/components/templates/MainTemplate";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 import {
     getChatRoom,
@@ -76,6 +77,7 @@ function readMemberScope(member: { memberId?: string; email: string } | null): s
 
 function ChatPageSession({ roomId }: ChatPageProps) {
     const router = useRouter();
+    const locale = usePageLocale();
     const { member } = useMemberSession();
     const memberScope = readMemberScope(member);
     const memberId = member?.memberId?.trim() ?? "";
@@ -83,6 +85,11 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     const [draft, setDraft] = useState("");
     const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
     const [translatedIds, setTranslatedIds] = useState<Set<string>>(new Set());
+    // 메시지별 마지막 번역 언어. 같은 언어면 API를 다시 치지 않는다.
+    const [translatedLanguageById, setTranslatedLanguageById] = useState<Record<string, string>>(
+        {},
+    );
+    const [translatingMessageId, setTranslatingMessageId] = useState<string>();
     const [messageOverrides, setMessageOverrides] = useState<Record<string, ChatMessage[]>>({});
     const [notice, setNotice] = useState("");
     const [freezeUntil, setFreezeUntil] = useState(0);
@@ -332,6 +339,11 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             : [];
     const listLoadingNotice = !chatListReady ? "채팅 목록을 불러오는 중이에요." : "";
     const threadNotice = notice || listLoadingNotice;
+    const roomListEmptyMessage = !chatListReady
+        ? "채팅 목록을 불러오는 중이에요."
+        : !useApi && !allowMockFallback && notice.trim() !== ""
+          ? notice
+          : undefined;
 
     const freezeLeftMs = Math.max(0, freezeUntil - clockTick);
     const freezeMessage =
@@ -462,28 +474,79 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     }
 
     async function handleToggleTranslate(messageId: string) {
-        if (!roomId) {
+        if (!roomId || translatingMessageId) {
             return;
         }
 
-        if (useApi) {
-            const translated = await translateChatMessageApi({
-                messageId,
-                targetLanguage: "ko",
-            });
+        const targetLanguage = locale.trim().toLowerCase() || "ko";
+        const currentMessages = useApi
+            ? apiMessages
+            : (messageOverrides[roomId] ?? getChatMessages(roomId));
+        const target = currentMessages.find((message) => message.id === messageId);
 
-            if (!translated.ok) {
-                setNotice(translated.message);
-                return;
+        if (!target || target.sender !== "peer") {
+            return;
+        }
+
+        if (target.content.trim() === "") {
+            setNotice("번역할 본문이 없어요. 미디어만 있는 메시지는 번역할 수 없어요.");
+            return;
+        }
+
+        // 이미 번역 문장을 보고 있으면 원문으로만 되돌린다. API는 다시 호출하지 않는다.
+        if (translatedIds.has(messageId)) {
+            setTranslatedIds((prev) => {
+                const next = new Set(prev);
+                next.delete(messageId);
+                return next;
+            });
+            return;
+        }
+
+        const cachedLanguage = translatedLanguageById[messageId];
+        const hasCachedTranslation =
+            Boolean(target.translatedContent) && cachedLanguage === targetLanguage;
+
+        if (useApi && !hasCachedTranslation) {
+            setTranslatingMessageId(messageId);
+            setNotice("");
+
+            try {
+                // backend-chat Google Cloud Translation. targetLanguage는 화면 언어(LocaleId).
+                const translated = await translateChatMessageApi({
+                    messageId,
+                    targetLanguage,
+                });
+
+                if (!translated.ok) {
+                    setNotice(translated.message);
+                    return;
+                }
+
+                setApiMessages((current) =>
+                    current.map((message) =>
+                        message.id === messageId
+                            ? { ...message, translatedContent: translated.translatedContent }
+                            : message,
+                    ),
+                );
+                setTranslatedLanguageById((prev) => ({
+                    ...prev,
+                    [messageId]: translated.targetLanguage,
+                }));
+                setTranslatedIds((prev) => {
+                    const next = new Set(prev);
+                    next.add(messageId);
+                    return next;
+                });
+            } finally {
+                setTranslatingMessageId(undefined);
             }
 
-            setApiMessages((current) =>
-                current.map((message) =>
-                    message.id === messageId
-                        ? { ...message, translatedContent: translated.translatedContent }
-                        : message,
-                ),
-            );
+            return;
+        }
+
+        if (useApi && hasCachedTranslation) {
             setTranslatedIds((prev) => {
                 const next = new Set(prev);
                 next.add(messageId);
@@ -492,13 +555,12 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             return;
         }
 
-        const base = messageOverrides[roomId] ?? getChatMessages(roomId);
-        const nextMessages = base.map((message) => {
+        const nextMessages = currentMessages.map((message) => {
             if (message.id !== messageId) {
                 return message;
             }
 
-            if (message.translatedContent) {
+            if (message.translatedContent && cachedLanguage === targetLanguage) {
                 return message;
             }
 
@@ -509,15 +571,10 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         });
 
         setMessageOverrides((prev) => ({ ...prev, [roomId]: nextMessages }));
+        setTranslatedLanguageById((prev) => ({ ...prev, [messageId]: targetLanguage }));
         setTranslatedIds((prev) => {
             const next = new Set(prev);
-
-            if (next.has(messageId)) {
-                next.delete(messageId);
-            } else {
-                next.add(messageId);
-            }
-
+            next.add(messageId);
             return next;
         });
     }
@@ -655,7 +712,13 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                         }}
                     />
                 }
-                roomList={<ChatRoomList rooms={rooms} activeRoomId={roomId} />}
+                roomList={
+                    <ChatRoomList
+                        rooms={rooms}
+                        activeRoomId={roomId}
+                        emptyMessage={roomListEmptyMessage}
+                    />
+                }
                 thread={
                     <ChatThread
                         room={activeRoom}
@@ -663,6 +726,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                         draft={draft}
                         attachments={attachments}
                         translatedIds={translatedIds}
+                        translatingMessageId={translatingMessageId}
                         freezeMessage={freezeMessage}
                         notice={threadNotice}
                         attachDisabled={useApi}
