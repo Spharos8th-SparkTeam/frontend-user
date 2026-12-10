@@ -121,16 +121,6 @@ export async function clearGoogleSocialPending(): Promise<void> {
     jar.delete(GOOGLE_SOCIAL_PENDING_COOKIE);
 }
 
-// 화면이 연 요청과 현재 쿠키 요청이 같은지 검사한다.
-export function matchesGoogleSocialPendingRequest(
-    pending: GoogleSocialPendingPayload | undefined,
-    signupRequestId: string | null | undefined,
-): pending is GoogleSocialPendingPayload {
-    const expected = signupRequestId?.trim() ?? "";
-
-    return Boolean(pending && expected !== "" && pending.requestId === expected);
-}
-
 // 클라이언트에 idToken을 노출하지 않고 화면 분기만 넘긴다.
 export async function readGoogleSocialPendingView(): Promise<
     | {

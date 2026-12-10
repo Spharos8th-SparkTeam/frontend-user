@@ -4,9 +4,9 @@ import { clearNextAuthSession } from "@/features/auth/api/GoogleAuth";
 import { readGoogleAuthJwtClaims } from "@/features/auth/api/GoogleAuthJwt";
 import {
     clearGoogleSocialPending,
-    matchesGoogleSocialPendingRequest,
     readGoogleSocialPending,
     readGoogleSocialPendingView,
+    type GoogleSocialPendingPayload,
 } from "@/features/auth/api/GoogleSocialPending";
 import {
     GOOGLE_SOCIAL_AUTH_UNAVAILABLE_MESSAGE,
@@ -61,10 +61,19 @@ async function resolveSignupEmail(input: {
     return input.pendingEmail?.trim() ? input.pendingEmail.trim() : null;
 }
 
+function matchesPendingRequest(
+    pending: GoogleSocialPendingPayload | undefined,
+    signupRequestId: string | null | undefined,
+): pending is GoogleSocialPendingPayload {
+    const expected = signupRequestId?.trim() ?? "";
+
+    return Boolean(pending && expected !== "" && pending.requestId === expected);
+}
+
 async function readMatchedPending(signupRequestId: string | null | undefined) {
     const pending = await readGoogleSocialPending();
 
-    if (!matchesGoogleSocialPendingRequest(pending, signupRequestId)) {
+    if (!matchesPendingRequest(pending, signupRequestId)) {
         return undefined;
     }
 
