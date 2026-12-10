@@ -28,6 +28,8 @@ import {
     getSimulatedChatTradeRole,
     leaveChatRoom,
     markChatRoomAsRead,
+    mergeChatMessagesWithTradeOverlay,
+    rememberChatRoomForTrade,
     sendChatMessage,
     sendPurchaseRequestMessage,
     setSimulatedChatTradeRole,
@@ -87,6 +89,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     const [notice, setNotice] = useState("");
     const [freezeUntil, setFreezeUntil] = useState(0);
     const [leaveOpen, setLeaveOpen] = useState(false);
+    const [rejectTarget, setRejectTarget] = useState<ChatMessage | null>(null);
     const [approveTarget, setApproveTarget] = useState<ChatMessage | null>(null);
     const [approveSubmitting, setApproveSubmitting] = useState(false);
     const [clockTick, setClockTick] = useState(0);
@@ -316,22 +319,56 @@ function ChatPageSession({ roomId }: ChatPageProps) {
           : allowMockFallback
             ? mockRooms
             : [];
-    const activeRoom = !chatListReady
+    const baseActiveRoom = !chatListReady
         ? null
         : useApi
           ? apiActiveRoom
           : allowMockFallback
             ? mockActiveRoom
             : null;
-    const messages = !chatListReady
-        ? []
-        : useApi
-          ? apiMessages
-          : allowMockFallback
-            ? mockMessages
-            : [];
+    // 프로토타입: 헤더 역할 전환으로 승인·결제 버튼을 같은 브라우저에서 확인한다.
+    const activeRoom = useMemo(() => {
+        if (!baseActiveRoom) {
+            return null;
+        }
+
+        if (!simulatedTradeRole || baseActiveRoom.myRole === simulatedTradeRole) {
+            return baseActiveRoom;
+        }
+
+        return { ...baseActiveRoom, myRole: simulatedTradeRole };
+    }, [baseActiveRoom, simulatedTradeRole]);
+    const messages = useMemo(() => {
+        void chatStoreSnapshot;
+
+        if (!chatListReady) {
+            return [];
+        }
+
+        if (useApi && roomId) {
+            return mergeChatMessagesWithTradeOverlay(apiMessages, roomId);
+        }
+
+        if (allowMockFallback) {
+            return mockMessages;
+        }
+
+        return [];
+    }, [
+        allowMockFallback,
+        apiMessages,
+        chatListReady,
+        chatStoreSnapshot,
+        mockMessages,
+        roomId,
+        useApi,
+    ]);
     const listLoadingNotice = !chatListReady ? "채팅 목록을 불러오는 중이에요." : "";
-    const threadNotice = notice || listLoadingNotice;
+    const tradePrototypeNotice =
+        useApi && roomId
+            ? "구매·승인·결제는 프로토타입입니다. 같은 브라우저에서 역할 전환으로 확인하세요."
+            : "";
+    const threadNotice = notice || tradePrototypeNotice || listLoadingNotice;
 
     const freezeLeftMs = Math.max(0, freezeUntil - clockTick);
     const freezeMessage =
@@ -537,11 +574,12 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     }
 
     function handleApproveConfirm(selection: SellerPurchaseApproveConfirm) {
-        if (!roomId || !approveTarget?.purchaseId) {
+        if (!roomId || !approveTarget?.purchaseId || !activeRoom) {
             return;
         }
 
         setApproveSubmitting(true);
+        rememberChatRoomForTrade(activeRoom);
 
         // 상태 전환이 성공한 뒤에만 발송지·계좌를 저장해 다른 탭의 실패 승인이 덮어쓰지 않게 한다.
         const next = updatePurchasePhase(
@@ -568,7 +606,10 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             payoutAmount: selection.payout.payoutAmount,
         });
 
-        setMessageOverrides((prev) => ({ ...prev, [roomId]: next }));
+        if (!useApi) {
+            setMessageOverrides((prev) => ({ ...prev, [roomId]: next }));
+        }
+
         setApproveTarget(null);
         setNotice("판매를 승인했어요. 구매자에게 결제 요청을 보냈습니다.");
     }
@@ -578,38 +619,67 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             return;
         }
 
-        const next = updatePurchasePhase(
-            roomId,
-            message.purchaseId,
-            CHAT_PURCHASE_PHASE.REJECTED,
-        );
+        setRejectTarget(message);
+    }
 
-        if (!next) {
+    function confirmReject() {
+        if (!roomId || !rejectTarget?.purchaseId) {
             return;
         }
 
-        setMessageOverrides((prev) => ({ ...prev, [roomId]: next }));
+        if (activeRoom) {
+            rememberChatRoomForTrade(activeRoom);
+        }
+
+        const next = updatePurchasePhase(
+            roomId,
+            rejectTarget.purchaseId,
+            CHAT_PURCHASE_PHASE.REJECTED,
+        );
+
+        setRejectTarget(null);
+
+        if (!next) {
+            setNotice("거절할 구매 신청을 찾지 못했어요.");
+            return;
+        }
+
+        if (!useApi) {
+            setMessageOverrides((prev) => ({ ...prev, [roomId]: next }));
+        }
+
         setNotice("구매 신청을 거절했어요. 상품은 판매중으로 유지됩니다.");
     }
 
     function handlePurchaseRequest() {
-        // 실채팅은 구매 API 연동 전이라 목업 구매신청을 보내지 않는다.
-        if (!roomId || !activeRoom || useApi || isChatRoomUuid(roomId)) {
+        if (!roomId || !activeRoom) {
             return;
         }
 
-        sendPurchaseRequestMessage(roomId, {
-            productId: activeRoom.productId,
-            productTitle: activeRoom.productTitle,
-            productImageUrl: activeRoom.productImageUrl,
-            productPrice: activeRoom.productPrice,
-        });
-        setMessageOverrides((prev) => {
-            const next = { ...prev };
-            delete next[roomId];
-            return next;
-        });
-        setNotice("구매신청을 채팅으로 전달했습니다.");
+        sendPurchaseRequestMessage(
+            roomId,
+            {
+                productId: activeRoom.productId,
+                productTitle: activeRoom.productTitle,
+                productImageUrl: activeRoom.productImageUrl,
+                productPrice: activeRoom.productPrice,
+            },
+            activeRoom,
+        );
+
+        if (!useApi) {
+            setMessageOverrides((prev) => {
+                const next = { ...prev };
+                delete next[roomId];
+                return next;
+            });
+        }
+
+        setNotice(
+            useApi
+                ? "구매신청을 전달했어요. (프로토타입: 역할 전환으로 판매 승인을 확인할 수 있어요.)"
+                : "구매신청을 채팅으로 전달했습니다.",
+        );
     }
 
     async function confirmLeave() {
@@ -679,11 +749,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                         }}
                         onApprove={handleApprove}
                         onReject={handleReject}
-                        onPurchaseRequest={
-                            useApi || (roomId !== undefined && isChatRoomUuid(roomId))
-                                ? undefined
-                                : handlePurchaseRequest
-                        }
+                        onPurchaseRequest={handlePurchaseRequest}
                         onReport={() => setNotice("신고를 접수했어요. 목업 안내입니다.")}
                         onLeave={() => setLeaveOpen(true)}
                     />
@@ -700,12 +766,27 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                     }}
                 />
             ) : null}
+            {rejectTarget ? (
+                <ConfirmDialog
+                    message="구매 신청을 거절할까요? 상품은 판매중으로 유지돼요."
+                    cancelLabel="닫기"
+                    confirmLabel="거절하기"
+                    onCancel={() => setRejectTarget(null)}
+                    onConfirm={confirmReject}
+                />
+            ) : null}
             {approveTarget && activeRoom && memberId ? (
                 <SellerPurchaseApproveDialog
                     memberScope={memberScope}
                     memberId={memberId}
-                    productTitle={activeRoom.productTitle}
-                    productPrice={activeRoom.productPrice}
+                    productTitle={
+                        approveTarget.purchaseProductTitle?.trim() || activeRoom.productTitle
+                    }
+                    productPrice={
+                        typeof approveTarget.purchaseProductPrice === "number"
+                            ? approveTarget.purchaseProductPrice
+                            : activeRoom.productPrice
+                    }
                     submitting={approveSubmitting}
                     onClose={() => setApproveTarget(null)}
                     onConfirm={handleApproveConfirm}
