@@ -6,7 +6,7 @@
 // 3) GOOGLE_CLIENT_ID === 프론트 AUTH_GOOGLE_ID
 // 4) Gateway가 POST /api/v1/auth/social/login · /social/signup 공개
 // 그 전에 열면 Google 버튼이 401로 실패한다.
-export const GOOGLE_SOCIAL_AUTH_READY = false;
+export const GOOGLE_SOCIAL_AUTH_READY = true;
 
 export const GOOGLE_SOCIAL_AUTH_UNAVAILABLE_MESSAGE =
     "Google 가입·로그인은 회원 서비스 소셜 인증이 연동된 뒤 이용할 수 있어요.";
