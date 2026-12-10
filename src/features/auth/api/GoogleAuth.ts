@@ -224,13 +224,13 @@ export async function completeGoogleAuth(
             };
         }
 
-        // pending 쿠키에는 분기·이메일만 둔다. idToken은 Auth.js JWT에 유지한다(쿠키 ~4KB 한도).
+        // pending 쿠키에는 분기·이메일·requestId만 둔다. idToken은 Auth.js JWT에 유지한다.
         const pendingEmail = loginResult.emailInputRequired
             ? loginResult.email
             : email !== ""
               ? email
               : loginResult.email;
-        await saveGoogleSocialPending({
+        const signupRequestId = await saveGoogleSocialPending({
             email: pendingEmail,
             emailInputRequired: loginResult.emailInputRequired,
             emailVerificationRequired: loginResult.emailVerificationRequired,
@@ -243,7 +243,9 @@ export async function completeGoogleAuth(
             ok: false,
             needsSocialSignup: true,
             message: loginResult.message,
-            next: "/auth/social/signup",
+            next: withSearchParams("/auth/social/signup", {
+                signupRequestId,
+            }),
             intent: intentPayload.intent,
         };
     } finally {

@@ -4,6 +4,7 @@ import { clearNextAuthSession } from "@/features/auth/api/GoogleAuth";
 import { readGoogleAuthJwtClaims } from "@/features/auth/api/GoogleAuthJwt";
 import {
     clearGoogleSocialPending,
+    matchesGoogleSocialPendingRequest,
     readGoogleSocialPending,
     readGoogleSocialPendingView,
 } from "@/features/auth/api/GoogleSocialPending";
@@ -23,6 +24,9 @@ import {
 export type FinishGoogleSocialSignupResult =
     | { ok: true; member: LoginMember; next: string }
     | { ok: false; message: string; signupCompleted?: boolean };
+
+const STALE_SIGNUP_REQUEST_MESSAGE =
+    "Google 가입 정보가 다른 계정 시도와 섞였어요. 로그인 또는 회원가입에서 다시 시도해 주세요.";
 
 async function readPendingGoogleIdToken(): Promise<string | undefined> {
     const google = await readGoogleAuthJwtClaims();
@@ -57,6 +61,16 @@ async function resolveSignupEmail(input: {
     return input.pendingEmail?.trim() ? input.pendingEmail.trim() : null;
 }
 
+async function readMatchedPending(signupRequestId: string | null | undefined) {
+    const pending = await readGoogleSocialPending();
+
+    if (!matchesGoogleSocialPendingRequest(pending, signupRequestId)) {
+        return undefined;
+    }
+
+    return pending;
+}
+
 export async function getGoogleSocialSignupState() {
     if (!isGoogleSocialAuthEnabled()) {
         return {
@@ -81,13 +95,16 @@ export async function getGoogleSocialSignupState() {
     };
 }
 
-export async function sendGoogleSocialSignupCode(email: string) {
-    const pending = await readGoogleSocialPending();
+export async function sendGoogleSocialSignupCode(input: {
+    signupRequestId: string;
+    email: string;
+}) {
+    const pending = await readMatchedPending(input.signupRequestId);
 
     if (!pending) {
         return {
             ok: false as const,
-            message: "Google 가입 정보가 만료됐어요. 다시 시도해 주세요.",
+            message: STALE_SIGNUP_REQUEST_MESSAGE,
         };
     }
 
@@ -101,7 +118,7 @@ export async function sendGoogleSocialSignupCode(email: string) {
     const target = await resolveSignupEmail({
         emailInputRequired: pending.emailInputRequired,
         pendingEmail: pending.email,
-        formEmail: pending.emailInputRequired ? email : undefined,
+        formEmail: pending.emailInputRequired ? input.email : undefined,
     });
 
     if (!target) {
@@ -119,15 +136,16 @@ export async function sendGoogleSocialSignupCode(email: string) {
 }
 
 export async function confirmGoogleSocialSignupCode(input: {
+    signupRequestId: string;
     email: string;
     verificationCode: string;
 }) {
-    const pending = await readGoogleSocialPending();
+    const pending = await readMatchedPending(input.signupRequestId);
 
     if (!pending) {
         return {
             ok: false as const,
-            message: "Google 가입 정보가 만료됐어요. 다시 시도해 주세요.",
+            message: STALE_SIGNUP_REQUEST_MESSAGE,
         };
     }
 
@@ -152,6 +170,7 @@ export async function confirmGoogleSocialSignupCode(input: {
 }
 
 export async function finishGoogleSocialSignup(input: {
+    signupRequestId: string;
     email?: string;
     verificationToken?: string;
     agreements: GoogleAuthAgreement[];
@@ -160,13 +179,13 @@ export async function finishGoogleSocialSignup(input: {
         return { ok: false, message: GOOGLE_SOCIAL_AUTH_UNAVAILABLE_MESSAGE };
     }
 
-    const pending = await readGoogleSocialPending();
+    const pending = await readMatchedPending(input.signupRequestId);
     const idToken = await readPendingGoogleIdToken();
 
     if (!pending || !idToken) {
         return {
             ok: false,
-            message: "Google 가입 정보가 만료됐어요. 로그인 또는 회원가입에서 다시 시도해 주세요.",
+            message: STALE_SIGNUP_REQUEST_MESSAGE,
         };
     }
 

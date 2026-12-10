@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/atoms/Button";
 import { Input } from "@/components/atoms/Input";
 import { FormField } from "@/components/molecules/FormField";
@@ -31,17 +31,31 @@ function formatRemain(ms: number): string {
     return `남은 시간 ${minutes}:${seconds}`;
 }
 
+function termBody(term: SignupTerm): string {
+    if (term.content.trim() !== "") {
+        return term.content;
+    }
+
+    const message = term.contentMessage?.trim() ?? "약관 본문이 없습니다.";
+    const url = term.contentUrl.trim();
+
+    return url !== "" ? `${message} ${url}` : message;
+}
+
 export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSignupPageProps) {
     const router = useRouter();
+    const searchParams = useSearchParams();
     const { loginWithProfile } = useMemberSession();
     const pending = useRef(false);
     const [loading, setLoading] = useState(true);
     const [notice, setNotice] = useState<string>();
+    const [signupRequestId, setSignupRequestId] = useState("");
     const [email, setEmail] = useState("");
     const [emailReadOnly, setEmailReadOnly] = useState(false);
     const [emailVerificationRequired, setEmailVerificationRequired] = useState(false);
     const [hasSavedAgreements, setHasSavedAgreements] = useState(false);
     const [agreed, setAgreed] = useState<Record<string, boolean>>({});
+    const [previewId, setPreviewId] = useState<string>();
     const [code, setCode] = useState("");
     const [verificationToken, setVerificationToken] = useState("");
     const [sentAt, setSentAt] = useState<number>();
@@ -63,6 +77,24 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
                 return;
             }
 
+            const expectedRequestId = searchParams.get("signupRequestId")?.trim() ?? "";
+
+            // URL에 식별자가 있으면 현재 쿠키와 같은지 먼저 맞춘다.
+            if (expectedRequestId !== "" && expectedRequestId !== state.signupRequestId) {
+                setNotice(
+                    "Google 가입 정보가 다른 계정 시도와 섞였어요. 로그인 또는 회원가입에서 다시 시도해 주세요.",
+                );
+                setLoading(false);
+                router.replace(
+                    withSearchParams("/signup", {
+                        socialError:
+                            "Google 가입 정보가 다른 계정 시도와 섞였어요. 다시 시도해 주세요.",
+                    }),
+                );
+                return;
+            }
+
+            setSignupRequestId(state.signupRequestId);
             setEmail(state.email ?? "");
             // emailInputRequired가 아니면 화면에서 이메일을 바꿀 수 없다.
             setEmailReadOnly(!state.emailInputRequired);
@@ -70,7 +102,7 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
             setHasSavedAgreements(state.hasAgreements);
             setLoading(false);
         })();
-    }, [router]);
+    }, [router, searchParams]);
 
     useEffect(() => {
         if (sentAt === undefined) {
@@ -91,9 +123,10 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
         () => terms.filter((term) => term.required),
         [terms],
     );
+    const previewTerm = terms.find((term) => term.termsId === previewId);
 
     async function sendCode() {
-        if (pending.current) {
+        if (pending.current || signupRequestId === "") {
             return;
         }
 
@@ -101,7 +134,10 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
         setNotice(undefined);
 
         try {
-            const result = await sendGoogleSocialSignupCode(emailReadOnly ? "" : email);
+            const result = await sendGoogleSocialSignupCode({
+                signupRequestId,
+                email: emailReadOnly ? "" : email,
+            });
 
             if (!result.ok) {
                 setNotice(result.message);
@@ -120,7 +156,7 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
     }
 
     async function confirmCode() {
-        if (pending.current) {
+        if (pending.current || signupRequestId === "") {
             return;
         }
 
@@ -129,6 +165,7 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
 
         try {
             const result = await confirmGoogleSocialSignupCode({
+                signupRequestId,
                 email: emailReadOnly ? "" : email,
                 verificationCode: code.trim(),
             });
@@ -148,7 +185,8 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
     }
 
     async function submit() {
-        if (termsMessage || terms.length === 0) {
+        // 저장된 동의가 있으면 약관 재조회 실패로 가입을 막지 않는다.
+        if (!hasSavedAgreements && (termsMessage || terms.length === 0)) {
             setNotice(termsMessage || "약관을 불러오지 못했어요.");
             return;
         }
@@ -163,7 +201,7 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
             return;
         }
 
-        if (pending.current) {
+        if (pending.current || signupRequestId === "") {
             return;
         }
 
@@ -173,6 +211,7 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
         try {
             // emailReadOnly면 Google 이메일을 서버가 쿠키에서 고른다. 화면 값을 보내지 않는다.
             const result = await finishGoogleSocialSignup({
+                signupRequestId,
                 email: emailReadOnly ? undefined : email,
                 verificationToken: emailVerificationRequired ? verificationToken : undefined,
                 agreements: hasSavedAgreements
@@ -214,6 +253,22 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
             <div className="mx-auto flex w-full max-w-xl flex-col gap-3 pt-16 text-center">
                 <p className="text-lg font-semibold text-[#2F2A44]">Google 회원가입</p>
                 <p className="text-sm text-[#6B678A]">가입 정보를 확인하는 중이에요.</p>
+            </div>
+        );
+    }
+
+    if (previewTerm) {
+        return (
+            <div className="mx-auto flex w-full max-w-xl flex-col gap-6 pt-10">
+                <div className="flex flex-col gap-2">
+                    <p className="text-2xl font-semibold text-[#2F2A44]">{previewTerm.title}</p>
+                    <p className="whitespace-pre-wrap text-sm leading-6 text-[#2F2A44]">
+                        {termBody(previewTerm)}
+                    </p>
+                </div>
+                <Button type="button" onClick={() => setPreviewId(undefined)}>
+                    확인
+                </Button>
             </div>
         );
     }
@@ -289,26 +344,35 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
                         <p className="text-sm text-[#D14343]">{termsMessage}</p>
                     ) : (
                         terms.map((term) => (
-                            <label
+                            <div
                                 key={term.termsId}
-                                className="flex items-start gap-2 text-sm text-[#2F2A44]"
+                                className="flex items-start justify-between gap-3 text-sm text-[#2F2A44]"
                             >
-                                <input
-                                    type="checkbox"
-                                    className="mt-1"
-                                    checked={agreed[term.termsId] === true}
-                                    onChange={(event) =>
-                                        setAgreed((current) => ({
-                                            ...current,
-                                            [term.termsId]: event.target.checked,
-                                        }))
-                                    }
-                                />
-                                <span>
-                                    {term.required ? "[필수] " : "[선택] "}
-                                    {term.title}
-                                </span>
-                            </label>
+                                <label className="flex items-start gap-2">
+                                    <input
+                                        type="checkbox"
+                                        className="mt-1"
+                                        checked={agreed[term.termsId] === true}
+                                        onChange={(event) =>
+                                            setAgreed((current) => ({
+                                                ...current,
+                                                [term.termsId]: event.target.checked,
+                                            }))
+                                        }
+                                    />
+                                    <span>
+                                        {term.required ? "[필수] " : "[선택] "}
+                                        {term.title}
+                                    </span>
+                                </label>
+                                <button
+                                    type="button"
+                                    className="shrink-0 text-xs text-[#6B678A] underline"
+                                    onClick={() => setPreviewId(term.termsId)}
+                                >
+                                    보기
+                                </button>
+                            </div>
                         ))
                     )}
                 </div>

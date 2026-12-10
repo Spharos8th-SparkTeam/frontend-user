@@ -1,5 +1,6 @@
 "use server";
 
+import { randomUUID } from "crypto";
 import { cookies } from "next/headers";
 import { readNextPath } from "@/features/auth/model/MemberPath";
 
@@ -7,6 +8,8 @@ const GOOGLE_SOCIAL_PENDING_COOKIE = "respark-google-social-pending";
 const PENDING_MAX_AGE_SECONDS = 10 * 60;
 
 export type GoogleSocialPendingPayload = {
+    // 탭이 바뀌어도 같은 OAuth 요청인지 확인한다.
+    requestId: string;
     // idToken은 쿠키에 넣지 않는다. Auth.js 암호화 JWT에 두고 가입 완료 시 읽는다.
     email: string | null;
     emailInputRequired: boolean;
@@ -61,6 +64,8 @@ function parsePending(raw: string | undefined): GoogleSocialPendingPayload | und
 
         if (
             !isRecord(parsed) ||
+            typeof parsed.requestId !== "string" ||
+            parsed.requestId.trim() === "" ||
             typeof parsed.emailInputRequired !== "boolean" ||
             typeof parsed.emailVerificationRequired !== "boolean"
         ) {
@@ -74,6 +79,7 @@ function parsePending(raw: string | undefined): GoogleSocialPendingPayload | und
                 : null;
 
         return {
+            requestId: parsed.requestId.trim(),
             email,
             emailInputRequired: parsed.emailInputRequired,
             emailVerificationRequired: parsed.emailVerificationRequired,
@@ -86,10 +92,12 @@ function parsePending(raw: string | undefined): GoogleSocialPendingPayload | und
 }
 
 export async function saveGoogleSocialPending(
-    input: GoogleSocialPendingPayload,
-): Promise<void> {
+    input: Omit<GoogleSocialPendingPayload, "requestId"> & { requestId?: string },
+): Promise<string> {
     const jar = await cookies();
+    const requestId = input.requestId?.trim() || randomUUID();
     const payload: GoogleSocialPendingPayload = {
+        requestId,
         email: input.email?.trim() ? input.email.trim() : null,
         emailInputRequired: input.emailInputRequired,
         emailVerificationRequired: input.emailVerificationRequired,
@@ -98,6 +106,8 @@ export async function saveGoogleSocialPending(
     };
 
     jar.set(GOOGLE_SOCIAL_PENDING_COOKIE, JSON.stringify(payload), PENDING_COOKIE_OPTIONS);
+
+    return requestId;
 }
 
 export async function readGoogleSocialPending(): Promise<GoogleSocialPendingPayload | undefined> {
@@ -111,9 +121,20 @@ export async function clearGoogleSocialPending(): Promise<void> {
     jar.delete(GOOGLE_SOCIAL_PENDING_COOKIE);
 }
 
+// 화면이 연 요청과 현재 쿠키 요청이 같은지 검사한다.
+export function matchesGoogleSocialPendingRequest(
+    pending: GoogleSocialPendingPayload | undefined,
+    signupRequestId: string | null | undefined,
+): pending is GoogleSocialPendingPayload {
+    const expected = signupRequestId?.trim() ?? "";
+
+    return Boolean(pending && expected !== "" && pending.requestId === expected);
+}
+
 // 클라이언트에 idToken을 노출하지 않고 화면 분기만 넘긴다.
 export async function readGoogleSocialPendingView(): Promise<
     | {
+          signupRequestId: string;
           email: string | null;
           emailInputRequired: boolean;
           emailVerificationRequired: boolean;
@@ -129,6 +150,7 @@ export async function readGoogleSocialPendingView(): Promise<
     }
 
     return {
+        signupRequestId: pending.requestId,
         email: pending.email,
         emailInputRequired: pending.emailInputRequired,
         emailVerificationRequired: pending.emailVerificationRequired,
