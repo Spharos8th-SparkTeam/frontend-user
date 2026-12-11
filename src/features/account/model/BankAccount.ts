@@ -1,38 +1,71 @@
 export const BANK_ACCOUNT_LIMIT = 5;
 
+export type PayoutVerificationStatus = "PENDING" | "VERIFIED" | "FAILED";
+
+export type PayoutRegistrationStatus = "UNREGISTERED" | "INCOMPLETE" | "COMPLETE";
+
+export type PayoutOnboardingPurpose = "ONBOARD" | "UPDATE";
+
 export type BankAccount = {
     id: string;
-    accountHolderName: string;
+    holderName: string;
     bankName: string;
-    accountNumber: string;
+    bankCode?: string;
+    last4: string;
+    verificationStatus: PayoutVerificationStatus;
     defaultAccount: boolean;
+    stripeAccountId?: string;
+    externalAccountId?: string;
 };
 
 export type BankAccountDraft = {
     accountHolderName: string;
-    bankName: string;
+    routingNumber: string;
     accountNumber: string;
-    defaultAccount: boolean;
+    accountHolderType: "individual" | "company";
 };
 
-export function createEmptyBankAccountDraft(defaultAccount = false): BankAccountDraft {
+export function createEmptyBankAccountDraft(): BankAccountDraft {
     return {
         accountHolderName: "",
-        bankName: "",
+        routingNumber: "",
         accountNumber: "",
-        defaultAccount,
+        accountHolderType: "individual",
     };
 }
 
-export function toBankAccountDraft(account: BankAccount): BankAccountDraft {
-    return {
-        accountHolderName: account.accountHolderName,
-        bankName: account.bankName,
-        accountNumber: account.accountNumber,
-        defaultAccount: account.defaultAccount,
-    };
+export function isVerifiedPayoutAccount(account: BankAccount): boolean {
+    return account.verificationStatus === "VERIFIED";
 }
 
-export function createBankAccountId(): string {
-    return `account-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+export function formatBankAccountLabel(account: BankAccount): string {
+    const bank = account.bankName.trim() || "은행";
+    const holder = account.holderName.trim() || "예금주";
+    const last4 = account.last4.trim() ? `••••${account.last4.trim()}` : "계좌";
+    const status =
+        account.verificationStatus === "VERIFIED"
+            ? ""
+            : ` · ${account.verificationStatus}`;
+
+    return `${bank} · ${holder} · ${last4}${status}${account.defaultAccount ? " · 기본" : ""}`;
+}
+
+export function validateBankAccountDraft(draft: BankAccountDraft): string | undefined {
+    if (draft.accountHolderName.trim() === "") {
+        return "예금주 이름을 입력해 주세요.";
+    }
+
+    const routing = draft.routingNumber.replace(/\D/g, "");
+
+    if (routing.length !== 9) {
+        return "라우팅 번호 9자리를 입력해 주세요.";
+    }
+
+    const accountNumber = draft.accountNumber.replace(/\s/g, "");
+
+    if (accountNumber.length < 4) {
+        return "계좌번호를 입력해 주세요.";
+    }
+
+    return undefined;
 }

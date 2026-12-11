@@ -2,18 +2,15 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/atoms/Button";
-import { Checkbox } from "@/components/atoms/Checkbox";
 import { Input } from "@/components/atoms/Input";
 import { FormField } from "@/components/molecules/FormField";
 import {
     createEmptyBankAccountDraft,
+    validateBankAccountDraft,
     type BankAccountDraft,
 } from "@/features/account/model/BankAccount";
 
 type BankAccountFormDialogProps = {
-    mode: "create" | "edit";
-    initialDraft?: BankAccountDraft;
-    forceDefault?: boolean;
     submitting?: boolean;
     error?: string;
     onClose: () => void;
@@ -30,9 +27,6 @@ const FOCUSABLE_SELECTOR = [
 ].join(", ");
 
 export function BankAccountFormDialog({
-    mode,
-    initialDraft,
-    forceDefault = false,
     submitting = false,
     error = "",
     onClose,
@@ -41,9 +35,8 @@ export function BankAccountFormDialog({
     const titleId = useId();
     const dialogRef = useRef<HTMLFormElement>(null);
     const onCloseRef = useRef(onClose);
-    const [draft, setDraft] = useState<BankAccountDraft>(
-        initialDraft ?? createEmptyBankAccountDraft(forceDefault),
-    );
+    const [draft, setDraft] = useState<BankAccountDraft>(createEmptyBankAccountDraft());
+    const [localError, setLocalError] = useState("");
 
     useEffect(() => {
         onCloseRef.current = onClose;
@@ -104,6 +97,7 @@ export function BankAccountFormDialog({
 
     function updateDraft<K extends keyof BankAccountDraft>(key: K, value: BankAccountDraft[K]) {
         setDraft((current) => ({ ...current, [key]: value }));
+        setLocalError("");
     }
 
     return (
@@ -116,28 +110,35 @@ export function BankAccountFormDialog({
                 className="max-h-[min(90vh,720px)] w-full max-w-md overflow-y-auto clay-panel rounded-clay p-5 sm:p-6"
                 onSubmit={(event) => {
                     event.preventDefault();
-                    // API·형식 검증 없이 입력값을 그대로 저장한다.
+                    const message = validateBankAccountDraft(draft);
+
+                    if (message) {
+                        setLocalError(message);
+                        return;
+                    }
+
                     onSubmit({
-                        accountHolderName: draft.accountHolderName,
-                        bankName: draft.bankName,
-                        accountNumber: draft.accountNumber,
-                        defaultAccount: forceDefault ? true : draft.defaultAccount,
+                        accountHolderName: draft.accountHolderName.trim(),
+                        routingNumber: draft.routingNumber.replace(/\D/g, ""),
+                        accountNumber: draft.accountNumber.replace(/\s/g, ""),
+                        accountHolderType: draft.accountHolderType,
                     });
                 }}
             >
                 <div className="flex items-start justify-between gap-3">
                     <h2 id={titleId} className="text-lg font-semibold text-clay-navy">
-                        {mode === "create" ? "계좌 추가" : "계좌 수정"}
+                        은행 계좌 추가
                     </h2>
                     <Button variant="ghost" ariaLabel="닫기" onClick={onClose}>
                         닫기
                     </Button>
                 </div>
                 <p className="mt-2 text-sm leading-6 text-clay-muted">
-                    정산 받을 계좌를 등록해요. 기본 계좌는 1개만 둘 수 있어요.
+                    계좌번호는 Stripe로만 전달되고 서버에는 저장되지 않아요. 첫 연결은 Stripe
+                    온보딩으로 진행하세요.
                 </p>
                 <div className="mt-5 flex flex-col gap-4">
-                    <FormField id="bank-account-holder" label="예금주">
+                    <FormField id="bank-account-holder" label="예금주" required>
                         <Input
                             id="bank-account-holder"
                             variant="field"
@@ -146,16 +147,18 @@ export function BankAccountFormDialog({
                             onChange={(value) => updateDraft("accountHolderName", value)}
                         />
                     </FormField>
-                    <FormField id="bank-account-bank-name" label="은행">
+                    <FormField id="bank-account-routing" label="라우팅 번호" required>
                         <Input
-                            id="bank-account-bank-name"
+                            id="bank-account-routing"
                             variant="field"
-                            value={draft.bankName}
-                            placeholder="은행명"
-                            onChange={(value) => updateDraft("bankName", value)}
+                            value={draft.routingNumber}
+                            placeholder="9자리"
+                            onChange={(value) =>
+                                updateDraft("routingNumber", value.replace(/\D/g, "").slice(0, 9))
+                            }
                         />
                     </FormField>
-                    <FormField id="bank-account-number" label="계좌번호">
+                    <FormField id="bank-account-number" label="계좌번호" required>
                         <Input
                             id="bank-account-number"
                             variant="field"
@@ -164,22 +167,9 @@ export function BankAccountFormDialog({
                             onChange={(value) => updateDraft("accountNumber", value)}
                         />
                     </FormField>
-                    <Checkbox
-                        id="bank-account-default"
-                        checked={forceDefault ? true : draft.defaultAccount}
-                        onChange={(checked) => {
-                            if (forceDefault) {
-                                return;
-                            }
-
-                            updateDraft("defaultAccount", checked);
-                        }}
-                    >
-                        기본 계좌로 설정
-                    </Checkbox>
-                    {error ? (
+                    {localError || error ? (
                         <p className="text-sm leading-6 text-clay-purple" role="alert">
-                            {error}
+                            {localError || error}
                         </p>
                     ) : null}
                 </div>
@@ -198,7 +188,7 @@ export function BankAccountFormDialog({
                         className="flex-1"
                         disabled={submitting}
                     >
-                        {submitting ? "저장 중" : mode === "create" ? "등록" : "저장"}
+                        {submitting ? "등록 중" : "등록"}
                     </Button>
                 </div>
             </form>
