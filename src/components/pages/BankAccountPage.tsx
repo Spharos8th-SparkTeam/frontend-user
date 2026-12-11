@@ -15,6 +15,7 @@ import {
     deletePayoutAccount,
     getPayoutAccountStatus,
     listPayoutAccounts,
+    markDefaultPayoutAccount,
     syncPayoutAccounts,
 } from "@/features/account/api/PayoutAccountApi";
 import {
@@ -391,6 +392,25 @@ export function BankAccountPage() {
         setNotice({ text: "은행 계좌를 추가했어요.", tone: "success" });
     }
 
+    async function handleSetDefault(account: BankAccount) {
+        if (!memberId) {
+            setLoginOpen(true);
+            return;
+        }
+
+        setSubmitting(true);
+        const result = await markDefaultPayoutAccount(memberId, account.id);
+        setSubmitting(false);
+
+        if (!result.ok) {
+            setNotice({ text: result.message, tone: "error" });
+            return;
+        }
+
+        await refreshAccounts(memberId, false);
+        setNotice({ text: "기본 계좌로 지정했어요.", tone: "success" });
+    }
+
     async function handleDeleteConfirm() {
         if (!memberId || !deleteTarget) {
             setLoginOpen(true);
@@ -489,6 +509,9 @@ export function BankAccountPage() {
                             <BankAccountCard
                                 key={account.id}
                                 account={account}
+                                onSetDefault={(target) => {
+                                    void handleSetDefault(target);
+                                }}
                                 onDelete={(target) => {
                                     setNotice(null);
                                     setDeleteTarget(target);
