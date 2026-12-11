@@ -1,8 +1,9 @@
+import { fetchPublicSellerProfile } from "@/features/product/api/GetPublicSellerProfile";
 import { readSellerPublicProfile } from "@/features/product/api/SellerPublicProfileStore";
-import { resolveSellerId } from "@/features/product/model/Seller";
+import { isMemberSellerId, resolveSellerId } from "@/features/product/model/Seller";
 
 // 공개 상점 프로필 조회. 클라이언트 useEffect에서 서버 액션 대신 호출한다.
-// (서버 액션 읽기는 완료 시 페이지 갱신을 유발해 무한 루프가 난다.)
+// 회원 UUID면 USER 공개 프로필 API를 쓰고, 없거나 실패하면 로컬 저장 프로필로 폴백한다.
 export async function GET(request: Request) {
     const sellerId = new URL(request.url).searchParams.get("sellerId")?.trim() ?? "";
 
@@ -10,11 +11,31 @@ export async function GET(request: Request) {
         return Response.json({ message: "sellerId가 필요해요." }, { status: 400 });
     }
 
-    const profile = readSellerPublicProfile(resolveSellerId(sellerId));
+    const resolvedId = resolveSellerId(sellerId);
+    const localProfile = readSellerPublicProfile(resolvedId);
 
-    if (!profile) {
+    if (isMemberSellerId(resolvedId)) {
+        const apiResult = await fetchPublicSellerProfile(resolvedId);
+
+        if (apiResult.ok) {
+            return Response.json(
+                {
+                    name: apiResult.profile.nickname,
+                    // API 키가 URL이 아니면 로컬 상점 사진으로 폴백한다.
+                    imageUrl: apiResult.profile.imageUrl || localProfile?.imageUrl,
+                },
+                { status: 200 },
+            );
+        }
+
+        if (apiResult.reason === "not_found" && !localProfile) {
+            return Response.json({ message: apiResult.message }, { status: 404 });
+        }
+    }
+
+    if (!localProfile) {
         return Response.json({}, { status: 200 });
     }
 
-    return Response.json(profile, { status: 200 });
+    return Response.json(localProfile, { status: 200 });
 }

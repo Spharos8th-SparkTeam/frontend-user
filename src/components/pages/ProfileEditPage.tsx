@@ -13,11 +13,11 @@ import {
     normalizeNickname,
     toDisplayProfileImageUrl,
 } from "@/features/mypage/model/MemberProfileEdit";
-import { createCompressedProfileImage } from "@/features/mypage/model/ProfileImage";
 import {
-    saveSellerPublicProfile,
-    useSellerPublicProfile,
-} from "@/features/product/model/SellerPublicProfile";
+    publishMemberOwnProfile,
+} from "@/features/mypage/model/MemberOwnProfile";
+import { createCompressedProfileImage } from "@/features/mypage/model/ProfileImage";
+import { saveSellerPublicProfile } from "@/features/product/model/SellerPublicProfile";
 
 function isPersistableImageUrl(value: string | undefined): value is string {
     return Boolean(
@@ -31,7 +31,6 @@ function isPersistableImageUrl(value: string | undefined): value is string {
 export function ProfileEditPage() {
     const router = useRouter();
     const { member, loginWithProfile } = useMemberSession();
-    const sellerProfile = useSellerPublicProfile(member?.memberId);
     const [email, setEmail] = useState(member?.email ?? "");
     const [nickname, setNickname] = useState(member?.name ?? "");
     const [imageUrl, setImageUrl] = useState(
@@ -114,12 +113,15 @@ export function ProfileEditPage() {
                 setImageUrl(
                     isPersistableImageUrl(serverImage)
                         ? serverImage
-                        : isPersistableImageUrl(sellerProfile?.imageUrl)
-                          ? sellerProfile?.imageUrl
-                          : isPersistableImageUrl(member.imageUrl)
-                            ? member.imageUrl
-                            : undefined,
+                        : isPersistableImageUrl(member.imageUrl)
+                          ? member.imageUrl
+                          : undefined,
                 );
+                publishMemberOwnProfile(expectedMemberId, {
+                    nickname: profile.nickname,
+                    email: profile.email,
+                    imageUrl: isPersistableImageUrl(serverImage) ? serverImage : undefined,
+                });
 
                 setLoadingProfile(false);
             })
@@ -146,16 +148,6 @@ export function ProfileEditPage() {
         // 로그인 회원 UUID가 바뀔 때만 서버 프로필을 다시 읽는다.
         // eslint-disable-next-line react-hooks/exhaustive-deps -- member 객체 전체가 아니라 memberId만 본다
     }, [member?.memberId]);
-
-    useEffect(() => {
-        if (imageTouchedRef.current || loadingProfile) {
-            return;
-        }
-
-        if (!isPersistableImageUrl(imageUrl) && isPersistableImageUrl(sellerProfile?.imageUrl)) {
-            setImageUrl(sellerProfile?.imageUrl);
-        }
-    }, [sellerProfile?.imageUrl, imageUrl, loadingProfile]);
 
     if (!member) {
         return null;
@@ -269,6 +261,11 @@ export function ProfileEditPage() {
                 name: result.nickname,
                 memberId: expectedMemberId,
                 imageUrl: displayImageUrl,
+            });
+            publishMemberOwnProfile(expectedMemberId, {
+                nickname: result.nickname,
+                email: result.email || currentMember.email,
+                imageUrl: isPersistableImageUrl(displayImageUrl) ? displayImageUrl : undefined,
             });
 
             try {

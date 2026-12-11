@@ -108,6 +108,10 @@ async function requestSellerPublicProfile(
         },
     );
 
+    if (response.status === 404) {
+        return undefined;
+    }
+
     if (!response.ok) {
         throw new Error(`상점 프로필을 불러오지 못했어요. (${response.status})`);
     }

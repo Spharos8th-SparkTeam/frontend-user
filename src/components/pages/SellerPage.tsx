@@ -274,9 +274,6 @@ export function SellerPage({ profile }: SellerPageProps) {
                     <Avatar initial={shopName} size="lg" imageUrl={shopImageUrl} />
                     <div>
                         <Heading level="h2">{shopName}</Heading>
-                        <p className="mt-2 text-sm text-[#6B678A]">
-                            {seller.handle} · {seller.city}
-                        </p>
                         <p className="mt-3 text-sm text-[#6B678A]">
                             평균 평점 {averageRating(reviews)} · 거래 {formatCount(seller.sales)} ·
                             후기 {formatCount(reviews.length)}

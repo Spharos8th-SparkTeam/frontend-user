@@ -8,6 +8,7 @@ import {
     resolveProductMediaUrl,
     type HomeProduct,
 } from "@/features/product/api/GetProductApi";
+import { fetchPublicSellerProfile } from "@/features/product/api/GetPublicSellerProfile";
 import {
     applySellerPublicProfile,
     readSellerPublicProfile,
@@ -238,11 +239,26 @@ function readMediaImages(value: unknown): string[] {
     return images;
 }
 
-function resolveDetailSeller(sellerUuid: string): Seller {
+async function resolveDetailSeller(sellerUuid: string): Promise<Seller> {
     const resolvedId = resolveSellerId(sellerUuid);
     const seller = findSeller(resolvedId) ?? createFallbackSeller(resolvedId);
+    const withLocal = applySellerPublicProfile({ ...seller, id: resolvedId });
 
-    return applySellerPublicProfile({ ...seller, id: resolvedId });
+    if (!isMemberSellerId(resolvedId)) {
+        return withLocal;
+    }
+
+    const apiResult = await fetchPublicSellerProfile(resolvedId);
+
+    if (!apiResult.ok) {
+        return withLocal;
+    }
+
+    return {
+        ...withLocal,
+        name: apiResult.profile.nickname,
+        imageUrl: apiResult.profile.imageUrl || withLocal.imageUrl,
+    };
 }
 
 function toShopProduct(card: HomeProduct, postedOrder: number): Product {
@@ -274,7 +290,7 @@ function toSellerShopList(
 }
 
 // 응답 형식 오류는 throw. 호출부는 404(undefined)와 구분한다.
-function toProductDetail(value: unknown): ProductDetail {
+async function toProductDetail(value: unknown): Promise<ProductDetail> {
     if (!isProductApiRecord(value)) {
         throw new Error("상품 상세 응답 형식이 다릅니다.");
     }
@@ -308,7 +324,7 @@ function toProductDetail(value: unknown): ProductDetail {
     const createdAt = typeof value.createdAt === "string" ? value.createdAt : undefined;
     const medias = readProductDetailMedias(value.medias);
     const images = readMediaImages(value.medias);
-    const seller = resolveDetailSeller(sellerUuid);
+    const seller = await resolveDetailSeller(sellerUuid);
     const product: Product = {
         id: productUuid,
         title,
@@ -352,7 +368,7 @@ export const getProductDetail = cache(
             return undefined;
         }
 
-        return toProductDetail(body);
+        return await toProductDetail(body);
     },
 );
 
@@ -360,15 +376,38 @@ export const getSellerProfile = cache(
     async (sellerId: string): Promise<SellerProfile | undefined> => {
         const resolvedId = resolveSellerId(sellerId);
         const seller = findSeller(resolvedId);
-        const publicProfile = readSellerPublicProfile(resolvedId);
+        const localPublicProfile = readSellerPublicProfile(resolvedId);
+        const apiResult = isMemberSellerId(resolvedId)
+            ? await fetchPublicSellerProfile(resolvedId)
+            : undefined;
+        const apiProfile = apiResult?.ok ? apiResult.profile : undefined;
 
-        // 목업 판매자·저장된 공개 프로필이 있으면 상점 표시.
-        // 회원 UUID만 있고 프로필 파일이 없으면 빈 상점. 그 외 슬러그는 404.
-        if (!seller && !publicProfile && !isMemberSellerId(resolvedId)) {
-            return undefined;
+        // ACTIVE 공개 프로필·목업·로컬 저장이 있으면 상점 표시.
+        // 회원 UUID가 404(정지·탈퇴·없음)이고 폴백도 없으면 상점 없음.
+        if (!seller && !localPublicProfile && !apiProfile) {
+            if (
+                isMemberSellerId(resolvedId) &&
+                apiResult &&
+                !apiResult.ok &&
+                apiResult.reason === "not_found"
+            ) {
+                return undefined;
+            }
+
+            if (!isMemberSellerId(resolvedId)) {
+                return undefined;
+            }
         }
 
         const baseSeller = seller ?? createFallbackSeller(resolvedId);
+        const withApi: Seller = apiProfile
+            ? {
+                  ...baseSeller,
+                  id: resolvedId,
+                  name: apiProfile.nickname,
+                  imageUrl: apiProfile.imageUrl || baseSeller.imageUrl,
+              }
+            : { ...baseSeller, id: resolvedId };
         // 회원 UUID 상점만 sell/sold API 첫 페이지를 채운다. 이후는 커서 더 보기로 이어 읽는다.
         const [sellingPage, soldPage] = isMemberSellerId(resolvedId)
             ? await Promise.all([
@@ -378,7 +417,7 @@ export const getSellerProfile = cache(
             : [undefined, undefined];
 
         return {
-            seller: applySellerPublicProfile({ ...baseSeller, id: resolvedId }),
+            seller: applySellerPublicProfile(withApi),
             selling: sellingPage
                 ? toSellerShopList(
                       sellingPage.content,
