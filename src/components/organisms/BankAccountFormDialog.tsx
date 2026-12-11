@@ -134,8 +134,8 @@ export function BankAccountFormDialog({
                     </Button>
                 </div>
                 <p className="mt-2 text-sm leading-6 text-clay-muted">
-                    계좌번호는 Stripe로만 전달되고 서버에는 저장되지 않아요. 첫 연결은 Stripe
-                    온보딩으로 진행하세요.
+                    계좌번호는 Stripe로만 전달되고 우리 서버에는 저장되지 않아요. 등록하면 기존
+                    계좌는 그대로 두고 새 계좌가 목록에 추가돼요.
                 </p>
                 <div className="mt-5 flex flex-col gap-4">
                     <FormField id="bank-account-holder" label="예금주" required>

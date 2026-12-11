@@ -6,18 +6,21 @@ import { Button } from "@/components/atoms/Button";
 import { ConfirmDialog } from "@/components/organisms/ConfirmDialog";
 import { LoginRequiredDialog } from "@/components/organisms/LoginRequiredDialog";
 import { BankAccountCard } from "@/components/organisms/BankAccountCard";
+import { BankAccountFormDialog } from "@/components/organisms/BankAccountFormDialog";
 import { BankAccountTemplate } from "@/components/templates/BankAccountTemplate";
+import { createStripeBankAccountToken } from "@/features/account/api/CreateStripeBankAccountToken";
 import {
+    addPayoutBankAccount,
     createPayoutOnboardingLink,
     deletePayoutAccount,
     getPayoutAccountStatus,
     listPayoutAccounts,
-    markDefaultPayoutAccount,
     syncPayoutAccounts,
 } from "@/features/account/api/PayoutAccountApi";
 import {
     BANK_ACCOUNT_LIMIT,
     type BankAccount,
+    type BankAccountDraft,
     type PayoutRegistrationStatus,
 } from "@/features/account/model/BankAccount";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
@@ -88,6 +91,46 @@ function wait(ms: number): Promise<void> {
     });
 }
 
+// sync·목록 중 더 많은 활성 계좌를 우선해, 누락 없이 나열한다.
+function pickAccountsForDisplay(
+    synced: BankAccount[] | undefined,
+    listed: BankAccount[],
+): BankAccount[] {
+    if (!synced || synced.length === 0) {
+        return listed;
+    }
+
+    if (listed.length === 0) {
+        return synced;
+    }
+
+    const byId = new Map<string, BankAccount>();
+
+    for (const account of [...listed, ...synced]) {
+        byId.set(account.id, account);
+    }
+
+    return [...byId.values()].sort((left, right) => {
+        if (left.defaultAccount !== right.defaultAccount) {
+            return left.defaultAccount ? -1 : 1;
+        }
+
+        if (left.verificationStatus === right.verificationStatus) {
+            return 0;
+        }
+
+        if (left.verificationStatus === "VERIFIED") {
+            return -1;
+        }
+
+        if (right.verificationStatus === "VERIFIED") {
+            return 1;
+        }
+
+        return 0;
+    });
+}
+
 export function BankAccountPage() {
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -98,6 +141,8 @@ export function BankAccountPage() {
         useState<PayoutRegistrationStatus>("UNREGISTERED");
     const [ready, setReady] = useState(false);
     const [loginOpen, setLoginOpen] = useState(false);
+    const [formOpen, setFormOpen] = useState(false);
+    const [formError, setFormError] = useState("");
     const [deleteTarget, setDeleteTarget] = useState<BankAccount | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [notice, setNotice] = useState<Notice | null>(null);
@@ -160,16 +205,20 @@ export function BankAccountPage() {
                 setLoginOpen(true);
             }
 
-            setAccounts([]);
+            const fallback = syncedAccounts ?? [];
+            setAccounts(fallback);
             setNotice({ text: listResult.message, tone: "error" });
-            return { status: nextStatus, accounts: syncedAccounts ?? [] };
+            return { status: nextStatus, accounts: fallback };
         }
 
-        setAccounts(listResult.data.accounts);
-        return { status: nextStatus, accounts: listResult.data.accounts };
+        const nextAccounts = pickAccountsForDisplay(syncedAccounts, listResult.data.accounts);
+        setAccounts(nextAccounts);
+        return { status: nextStatus, accounts: nextAccounts };
     }
 
     useEffect(() => {
+        setFormOpen(false);
+        setFormError("");
         setDeleteTarget(null);
         setSubmitting(false);
         setNotice(null);
@@ -220,9 +269,11 @@ export function BankAccountPage() {
             if (justReturnedFromStripe) {
                 setNotice({
                     text:
-                        snapshot.accounts.length > 0
-                            ? "Stripe 연결 결과를 반영했어요."
-                            : "Stripe에서 돌아왔어요. 계좌가 보이면 연동이 완료된 상태예요.",
+                        snapshot.accounts.length > 1
+                            ? `Stripe 연결 결과를 반영했어요. 정산 계좌 ${snapshot.accounts.length}개를 불러왔어요.`
+                            : snapshot.accounts.length === 1
+                              ? "Stripe 연결 결과를 반영했어요."
+                              : "Stripe에서 돌아왔어요. 계좌가 보이면 연동이 완료된 상태예요.",
                     tone: "success",
                 });
             }
@@ -268,11 +319,13 @@ export function BankAccountPage() {
     }, [memberId, searchParams]);
 
     const atLimit = accounts.length >= BANK_ACCOUNT_LIMIT;
-    const description =
-        registrationStatus === "UNREGISTERED"
-            ? "Stripe Connect로 정산 계좌를 연결해요."
-            : `정산 계좌 ${accounts.length}/${BANK_ACCOUNT_LIMIT}개 · 상태 ${registrationStatus}`;
+    const needsOnboarding =
+        registrationStatus === "UNREGISTERED" || registrationStatus === "INCOMPLETE";
+    const description = needsOnboarding
+        ? "Stripe Connect로 정산 계좌를 연결해요."
+        : `정산 계좌 ${accounts.length}/${BANK_ACCOUNT_LIMIT}개 · 상태 ${registrationStatus}`;
 
+    // 신규(ONBOARD)·수정(UPDATE)은 Stripe 호스팅, 추가는 btok_ POST다.
     async function startOnboarding(purpose: "ONBOARD" | "UPDATE") {
         if (!memberId) {
             setLoginOpen(true);
@@ -300,23 +353,42 @@ export function BankAccountPage() {
         window.location.assign(result.data.url);
     }
 
-    async function handleSetDefault(account: BankAccount) {
+    async function handleAddBank(draft: BankAccountDraft) {
         if (!memberId) {
             setLoginOpen(true);
             return;
         }
 
         setSubmitting(true);
-        const result = await markDefaultPayoutAccount(memberId, account.id);
-        setSubmitting(false);
+        setFormError("");
+        setNotice(null);
 
-        if (!result.ok) {
-            setNotice({ text: result.message, tone: "error" });
+        const tokenResult = await createStripeBankAccountToken(draft);
+
+        if (!tokenResult.ok) {
+            setSubmitting(false);
+            setFormError(tokenResult.message);
             return;
         }
 
+        const result = await addPayoutBankAccount(memberId, tokenResult.bankAccountToken);
+
+        setSubmitting(false);
+
+        if (!result.ok) {
+            if (result.reason === "expired" || result.reason === "unauthorized") {
+                clearDisplayMember();
+                setLoginOpen(true);
+            }
+
+            setFormError(result.message);
+            return;
+        }
+
+        // add API가 sync까지 하므로 목록·상태만 다시 읽어 기존+신규를 모두 반영한다.
         await refreshAccounts(memberId, false);
-        setNotice({ text: "기본 계좌로 지정했어요.", tone: "success" });
+        setFormOpen(false);
+        setNotice({ text: "은행 계좌를 추가했어요.", tone: "success" });
     }
 
     async function handleDeleteConfirm() {
@@ -355,8 +427,7 @@ export function BankAccountPage() {
                 actions={
                     member ? (
                         <div className="flex flex-wrap gap-2">
-                            {registrationStatus === "UNREGISTERED" ||
-                            registrationStatus === "INCOMPLETE" ? (
+                            {needsOnboarding ? (
                                 <Button
                                     variant="primary"
                                     disabled={submitting}
@@ -381,7 +452,8 @@ export function BankAccountPage() {
                                         variant="primary"
                                         disabled={submitting || atLimit}
                                         onClick={() => {
-                                            void startOnboarding("UPDATE");
+                                            setFormError("");
+                                            setFormOpen(true);
                                         }}
                                     >
                                         은행 계좌 추가
@@ -412,21 +484,34 @@ export function BankAccountPage() {
                         등록된 정산 계좌가 없어요. Stripe 연결을 먼저 완료해 주세요.
                     </p>
                 ) : (
-                    accounts.map((account) => (
-                        <BankAccountCard
-                            key={account.id}
-                            account={account}
-                            onSetDefault={(target) => {
-                                void handleSetDefault(target);
-                            }}
-                            onDelete={(target) => {
-                                setNotice(null);
-                                setDeleteTarget(target);
-                            }}
-                        />
-                    ))
+                    <div className="flex flex-col gap-3">
+                        {accounts.map((account) => (
+                            <BankAccountCard
+                                key={account.id}
+                                account={account}
+                                onDelete={(target) => {
+                                    setNotice(null);
+                                    setDeleteTarget(target);
+                                }}
+                            />
+                        ))}
+                    </div>
                 )}
             </BankAccountTemplate>
+
+            {formOpen ? (
+                <BankAccountFormDialog
+                    submitting={submitting}
+                    error={formError}
+                    onClose={() => {
+                        setFormOpen(false);
+                        setFormError("");
+                    }}
+                    onSubmit={(draft) => {
+                        void handleAddBank(draft);
+                    }}
+                />
+            ) : null}
 
             {deleteTarget ? (
                 <ConfirmDialog
