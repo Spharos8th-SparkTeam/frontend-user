@@ -3,11 +3,14 @@ import type { ShippingAddressAuthFailureReason } from "@/features/address/api/Sh
 import type { ShippingAddress } from "@/features/address/model/ShippingAddress";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import { findChatPurchaseCheckoutContext } from "@/features/chat/api/GetChatList";
+import { fetchTradeDetail } from "@/features/order/api/TradeApi";
+import { ORDER_TAB } from "@/features/order/model/Order";
 import {
     calcPaymentAmount,
     type PaymentCheckout,
     type PaymentMethod,
 } from "@/features/payment/model/PaymentCheckout";
+import { isPaymentTradeUuid } from "@/features/payment/model/PaymentCreate";
 import checkoutMocks from "@/features/payment/mocks/checkout.json";
 
 export type PaymentCheckoutAuthReason = Extract<
@@ -143,9 +146,9 @@ function pickDefaultAddressId(addresses: ShippingAddress[]): string {
     return defaultAddress?.id ?? "";
 }
 
-function readCheckoutProduct(purchaseUuid: string): {
+type CheckoutProductSource = {
     purchaseUuid: string;
-    roomId: string;
+    roomId?: string;
     product: {
         id: string;
         title: string;
@@ -154,15 +157,14 @@ function readCheckoutProduct(purchaseUuid: string): {
     };
     customsCode: string;
     membershipApplied: boolean;
-} {
+};
+
+function readCheckoutProductFromChat(purchaseUuid: string): CheckoutProductSource | null {
     const key = purchaseUuid.trim();
     const fromChat = findChatPurchaseCheckoutContext(key);
 
-    // 유효한 구매자 구매 요청이 없으면 체크아웃을 만들지 않는다.
     if (!fromChat) {
-        throw new Error(
-            "유효한 구매 요청을 찾을 수 없습니다. 상품 정보를 복원할 수 없으면 판매자에게 재승인을 요청해 주세요.",
-        );
+        return null;
     }
 
     const extra = CHECKOUT_EXTRA_BY_ID[key];
@@ -179,6 +181,66 @@ function readCheckoutProduct(purchaseUuid: string): {
         customsCode: extra?.customsCode?.trim() ?? "",
         membershipApplied: Boolean(extra?.membershipApplied),
     };
+}
+
+// 채팅 목업에 없으면 구매/배송 거래 상세로 상품·금액을 채운다.
+async function readCheckoutProductFromTrade(tradeUuid: string): Promise<CheckoutProductSource> {
+    try {
+        const order = await fetchTradeDetail(tradeUuid, ORDER_TAB.BUY);
+
+        if (order.tab !== ORDER_TAB.BUY) {
+            throw new Error("구매자 거래만 결제할 수 있어요.");
+        }
+
+        return {
+            purchaseUuid: order.id,
+            product: {
+                id: order.productId,
+                title: order.productTitle,
+                imageUrl: order.productImageUrl,
+                price: order.price,
+            },
+            customsCode: order.customsCode !== "-" ? order.customsCode : "",
+            membershipApplied: false,
+        };
+    } catch (error) {
+        const detail = error instanceof Error ? error.message : "";
+
+        if (detail === AUTH_SESSION_EXPIRED_MESSAGE || detail.includes("로그인")) {
+            throw new PaymentCheckoutAuthError(
+                detail || AUTH_SESSION_EXPIRED_MESSAGE,
+                "unauthorized",
+            );
+        }
+
+        if (detail.includes("권한")) {
+            throw new Error(
+                "이 거래를 조회할 권한이 없어요. 해당 거래의 구매자 계정으로 로그인한 뒤 다시 시도해 주세요.",
+            );
+        }
+
+        throw new Error(
+            detail.trim() !== ""
+                ? detail
+                : "거래 정보를 불러오지 못했어요. tradeUuid와 구매/배송 서비스를 확인해 주세요.",
+        );
+    }
+}
+
+async function resolveCheckoutProduct(purchaseUuid: string): Promise<CheckoutProductSource> {
+    const fromChat = readCheckoutProductFromChat(purchaseUuid);
+
+    if (fromChat) {
+        return fromChat;
+    }
+
+    if (isPaymentTradeUuid(purchaseUuid)) {
+        return readCheckoutProductFromTrade(purchaseUuid.trim());
+    }
+
+    throw new Error(
+        "유효한 구매 요청을 찾을 수 없습니다. 상품 정보를 복원할 수 없으면 판매자에게 재승인을 요청해 주세요.",
+    );
 }
 
 function throwAddressLookupError(
@@ -202,7 +264,7 @@ export async function getPaymentCheckout(
     purchaseUuid: string,
     expectedMemberId: string,
 ): Promise<PaymentCheckout> {
-    const raw = readCheckoutProduct(purchaseUuid);
+    const raw = await resolveCheckoutProduct(purchaseUuid);
     const addressResult = await listShippingAddresses(expectedMemberId);
 
     if (!addressResult.ok) {

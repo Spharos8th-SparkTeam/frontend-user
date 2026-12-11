@@ -6,6 +6,7 @@ import {
     clearAuthSession,
     readAuthMemberSession,
 } from "@/features/auth/api/AuthSessionCookie";
+import { issueGatewayInternalToken } from "@/features/auth/api/GatewayInternalToken";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import {
     ORDER_TAB,
@@ -113,12 +114,16 @@ async function readErrorMessage(response: Response): Promise<string | undefined>
 
 async function requestTradeApi(path: string): Promise<unknown> {
     const memberId = await readTradeMemberUuid();
+    // 구매/배송 서비스는 X-Member-UUID만으로는 403이다. 로컬 직접 호출도 내부 토큰이 필요하다.
+    const internalToken = await issueGatewayInternalToken(memberId);
     let response: Response;
 
     try {
         response = await fetch(`${readTradeApiUrl()}${path}`, {
             headers: {
+                Accept: "application/json",
                 "X-Member-UUID": memberId,
+                "X-Internal-Token": internalToken,
             },
             signal: AbortSignal.timeout(TRADE_API_TIMEOUT_MS),
             cache: "no-store",

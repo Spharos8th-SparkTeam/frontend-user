@@ -52,6 +52,32 @@ export type PaymentDetailResult =
     | { ok: true; detail: PaymentDetail }
     | { ok: false; message: string; notFound?: boolean; forbidden?: boolean };
 
+export type CreatePaymentInput = {
+    tradeUuid: string;
+    methodCode: "CARD" | "MOBILE" | "PAYPAL" | "APPLE_PAY" | "GOOGLE_PAY";
+    termsCode: string;
+    termsVersion: string;
+    termsAgreed: boolean;
+    // 재시도·중복 클릭 시 같은 키를 넘긴다. 없으면 서버 액션에서 새로 만든다.
+    idempotencyKey?: string;
+};
+
+export type CreatePaymentDetail = {
+    paymentUuid: string;
+    tradeUuid: string;
+    amount: number;
+    currencyCode: string;
+    status: string;
+    statusLabel: string;
+    checkoutUrl: string;
+    reused: boolean;
+    idempotencyKey: string;
+};
+
+export type CreatePaymentResult =
+    | { ok: true; payment: CreatePaymentDetail }
+    | { ok: false; message: string; status?: number; retryWithNewKey?: boolean };
+
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null;
 }
@@ -220,11 +246,19 @@ function parsePaymentDetail(value: unknown): PaymentDetail {
     };
 }
 
-async function buildPaymentHeaders(memberId: string): Promise<Record<string, string>> {
+async function buildPaymentHeaders(
+    memberId: string,
+    options?: { requireInternalToken?: boolean },
+): Promise<Record<string, string>> {
     const headers: Record<string, string> = {
         Accept: "application/json",
         "X-Member-UUID": memberId,
     };
+
+    // 결제 생성은 거래 조회용 X-Internal-Token이 필수다. Gateway 경유여도 함께 보낸다.
+    if (options?.requireInternalToken || !isPaymentApiViaGateway()) {
+        headers["X-Internal-Token"] = await issueGatewayInternalToken(memberId);
+    }
 
     if (isPaymentApiViaGateway()) {
         const authorization = await readAuthAccessToken();
@@ -234,13 +268,132 @@ async function buildPaymentHeaders(memberId: string): Promise<Record<string, str
         }
 
         headers.Authorization = authorization;
-        return headers;
     }
 
-    // 결제 서비스 직접 호출: Gateway와 같은 X-Internal-Token을 만든다.
-    headers["X-Internal-Token"] = await issueGatewayInternalToken(memberId);
-
     return headers;
+}
+
+function parseCreatePayment(
+    value: unknown,
+    idempotencyKey: string,
+    reused: boolean,
+): CreatePaymentDetail {
+    if (!isRecord(value)) {
+        throw new Error("결제 생성 응답 형식이 다릅니다.");
+    }
+
+    const data = isRecord(value.data) ? value.data : value;
+    const paymentUuid = readUuid(data.paymentUuid);
+    const tradeUuid = readUuid(data.tradeUuid) ?? "";
+    const amount = readNumber(data.amount);
+    const currencyCode = readString(data.currencyCode) ?? "USD";
+    const status = readString(data.status) ?? "";
+    const checkoutUrl = readString(data.checkoutUrl);
+
+    if (!paymentUuid || amount === undefined || status === "" || !checkoutUrl) {
+        throw new Error("결제 생성 응답에 필수 값이 없습니다.");
+    }
+
+    if (!checkoutUrl.startsWith("https://") && !checkoutUrl.startsWith("http://")) {
+        throw new Error("결제 세션 URL 형식이 올바르지 않습니다.");
+    }
+
+    return {
+        paymentUuid,
+        tradeUuid,
+        amount,
+        currencyCode,
+        status,
+        statusLabel: toStatusLabel(status),
+        checkoutUrl,
+        reused,
+        idempotencyKey,
+    };
+}
+
+// POST /api/v1/payments — Stripe Checkout Session 생성, checkoutUrl 반환.
+export async function createPayment(input: CreatePaymentInput): Promise<CreatePaymentResult> {
+    const tradeUuid = input.tradeUuid.trim();
+    const idempotencyKey =
+        input.idempotencyKey?.trim() ||
+        (typeof crypto !== "undefined" && "randomUUID" in crypto
+            ? crypto.randomUUID()
+            : `${tradeUuid}-${Date.now()}`);
+
+    if (!readUuid(tradeUuid)) {
+        return { ok: false, message: "거래 UUID 형식이 올바르지 않아요." };
+    }
+
+    if (!input.termsAgreed) {
+        return { ok: false, message: "결제 약관에 동의해 주세요." };
+    }
+
+    if (!isPaymentApiConfigured()) {
+        return { ok: false, message: "PAYMENT_API_URL이 없어 결제 요청을 보내지 않습니다." };
+    }
+
+    try {
+        const memberId = await readPaymentMemberId();
+        const headers = await buildPaymentHeaders(memberId, { requireInternalToken: true });
+        headers["Content-Type"] = "application/json";
+        headers["Idempotency-Key"] = idempotencyKey;
+
+        const response = await fetch(`${readPaymentApiUrl()}${PAYMENT_API_PATH}`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+                tradeUuid,
+                methodCode: input.methodCode,
+                termsCode: input.termsCode.trim(),
+                termsVersion: input.termsVersion.trim(),
+                termsAgreed: true,
+            }),
+            cache: "no-store",
+            signal: AbortSignal.timeout(PAYMENT_API_TIMEOUT_MS),
+        });
+
+        const body: unknown = await response.json().catch(() => undefined);
+        const message =
+            isRecord(body) && typeof body.message === "string" && body.message.trim() !== ""
+                ? body.message.trim()
+                : undefined;
+
+        if (response.status === 201 || response.status === 200) {
+            return {
+                ok: true,
+                payment: parseCreatePayment(body, idempotencyKey, response.status === 200),
+            };
+        }
+
+        // Session 만료·상태 충돌 등은 새 멱등 키로 다시 시도해야 한다.
+        const retryWithNewKey =
+            response.status === 409 ||
+            /만료|expired|INVALID_PAYMENT_STATE|CHECKOUT_SESSION_UNAVAILABLE|멱등/i.test(
+                message ?? "",
+            );
+
+        return {
+            ok: false,
+            status: response.status,
+            retryWithNewKey,
+            message:
+                message ?? `결제 요청에 실패했어요. (${response.status}) ${PAYMENT_API_PATH}`,
+        };
+    } catch (error) {
+        const message =
+            error instanceof Error ? error.message : "결제 요청을 보내지 못했습니다.";
+
+        if (message === AUTH_SESSION_EXPIRED_MESSAGE || message.includes("로그인이 필요")) {
+            return { ok: false, message };
+        }
+
+        return {
+            ok: false,
+            message: /PAYMENT_API_URL|연결하지|fetch|timeout/i.test(message)
+                ? "결제 서비스에 연결하지 못했어요. PAYMENT_API_URL을 확인해 주세요."
+                : message,
+        };
+    }
 }
 
 // GET /api/v1/payments/{paymentUuid}

@@ -26,6 +26,7 @@ import {
     recordPaymentSubmission,
     reloadPaymentCheckoutAddresses,
 } from "@/features/payment/api/GetPaymentCheckout";
+import { createPayment, isPaymentDetailConfigured } from "@/features/payment/api/PaymentApi";
 import {
     PAYMENT_AGREEMENTS,
     PAYMENT_METHOD,
@@ -38,6 +39,15 @@ import {
     type PaymentCheckout,
     type PaymentMethod,
 } from "@/features/payment/model/PaymentCheckout";
+import {
+    PAYMENT_TERMS_CODE,
+    PAYMENT_TERMS_VERSION,
+    clearPaymentIdempotencyKey,
+    isPaymentTradeUuid,
+    readPaymentIdempotencyKey,
+    savePaymentIdempotencyKey,
+    toPaymentApiMethodCode,
+} from "@/features/payment/model/PaymentCreate";
 import { formatUsd } from "@/features/product/model/Product";
 
 type PaymentCheckoutPageProps = {
@@ -82,6 +92,23 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
     const [submitting, setSubmitting] = useState(false);
     const [notice, setNotice] = useState("");
     const [fieldError, setFieldError] = useState("");
+    const [paymentApiReady, setPaymentApiReady] = useState(false);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        void (async () => {
+            const ready = await isPaymentDetailConfigured();
+
+            if (!cancelled) {
+                setPaymentApiReady(ready);
+            }
+        })();
+
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     useEffect(() => {
         let cancelled = false;
@@ -257,7 +284,7 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
         setAgreements((prev) => ({ ...prev, [id]: checked }));
     }
 
-    function handlePay() {
+    async function handlePay() {
         if (submitting) {
             return;
         }
@@ -292,6 +319,63 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
         setSubmitting(true);
 
         try {
+            // 실거래 UUID + 결제 API면 Stripe Checkout Session을 만들고 리다이렉트한다.
+            if (paymentApiReady && isPaymentTradeUuid(checkout.purchaseUuid)) {
+                if (paymentMethod !== PAYMENT_METHOD.CARD) {
+                    setFieldError("지금은 신용/체크카드(Stripe Checkout)만 지원해요.");
+                    setSubmitting(false);
+                    return;
+                }
+
+                recordPaymentSubmission({
+                    purchaseUuid: checkout.purchaseUuid,
+                    addressId: selectedAddress.id,
+                    paymentMethod,
+                    roomId: checkout.roomId,
+                });
+
+                let idempotencyKey = readPaymentIdempotencyKey(checkout.purchaseUuid);
+                let created = await createPayment({
+                    tradeUuid: checkout.purchaseUuid,
+                    methodCode: toPaymentApiMethodCode(paymentMethod),
+                    termsCode: PAYMENT_TERMS_CODE,
+                    termsVersion: PAYMENT_TERMS_VERSION,
+                    termsAgreed: true,
+                    idempotencyKey,
+                });
+
+                if (!created.ok && created.retryWithNewKey) {
+                    clearPaymentIdempotencyKey(checkout.purchaseUuid);
+                    idempotencyKey = undefined;
+                    created = await createPayment({
+                        tradeUuid: checkout.purchaseUuid,
+                        methodCode: toPaymentApiMethodCode(paymentMethod),
+                        termsCode: PAYMENT_TERMS_CODE,
+                        termsVersion: PAYMENT_TERMS_VERSION,
+                        termsAgreed: true,
+                    });
+                }
+
+                if (!created.ok) {
+                    if (
+                        created.message === AUTH_SESSION_EXPIRED_MESSAGE ||
+                        created.message.includes("로그인")
+                    ) {
+                        clearDisplayMember();
+                        setLoginOpen(true);
+                    }
+
+                    setFieldError(created.message);
+                    setSubmitting(false);
+                    return;
+                }
+
+                savePaymentIdempotencyKey(checkout.purchaseUuid, created.payment.idempotencyKey);
+                setNotice("결제 페이지로 이동해요.");
+                window.location.assign(created.payment.checkoutUrl);
+                return;
+            }
+
             if (!checkout.roomId) {
                 setFieldError("유효한 구매 요청을 찾을 수 없습니다.");
                 setSubmitting(false);
@@ -316,7 +400,7 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                 return;
             }
 
-            // 승인 상태일 때만 배송지·수단을 기록한 뒤 결제 완료로 바꾼다.
+            // 목업 purchaseId(비 UUID) 또는 PAYMENT_API_URL 미설정 시 기존 프로토타입 완료 흐름.
             recordPaymentSubmission({
                 purchaseUuid: checkout.purchaseUuid,
                 addressId: selectedAddress.id,
@@ -339,7 +423,7 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                 router.push(chatHref);
             }, 600);
         } catch {
-            setFieldError("결제 완료 기록에 실패했어요. 다시 시도해 주세요.");
+            setFieldError("결제 요청에 실패했어요. 다시 시도해 주세요.");
             setSubmitting(false);
         }
     }
@@ -408,7 +492,9 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                             variant="primary"
                             className={`flex-1 ${canPay ? "" : "pointer-events-none opacity-40"}`}
                             disabled={!canPay}
-                            onClick={handlePay}
+                            onClick={() => {
+                                void handlePay();
+                            }}
                         >
                             {submitting ? "결제 준비 중" : "결제하기"}
                         </Button>
