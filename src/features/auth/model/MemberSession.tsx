@@ -19,6 +19,7 @@ import {
     disconnectChatWebSocket,
     resetChatWebSocketReconnectPause,
 } from "@/features/chat/api/ChatWebSocketClient";
+import { clearMemberOwnProfile } from "@/features/mypage/model/MemberOwnProfile";
 import { saveSellerPublicProfile } from "@/features/product/model/SellerPublicProfile";
 
 const SESSION_KEY = "respark-member";
@@ -279,6 +280,7 @@ const SOCIAL_PROVIDER_CODE = {
 export function clearDisplayMember() {
     window.localStorage.removeItem(SESSION_KEY);
     cacheValid = false;
+    clearMemberOwnProfile();
     emitMemberChange();
 }
 

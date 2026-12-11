@@ -1,10 +1,16 @@
-// 프로필 사진은 localStorage에 data URL로 넣으므로 선택 시 용량을 줄인다.
+// 프로필 사진은 미리보기용 data URL과 S3 업로드용 Blob을 함께 만든다.
 export const PROFILE_IMAGE_MAX_INPUT_BYTES = 2 * 1024 * 1024;
 export const PROFILE_IMAGE_MAX_EDGE = 512;
 export const PROFILE_IMAGE_JPEG_QUALITY = 0.75;
 export const PROFILE_IMAGE_MAX_DATA_URL_LENGTH = 400_000;
 
 const PROFILE_IMAGE_ACCEPT_TYPES = new Set(["image/png", "image/jpeg"]);
+
+export type CompressedProfileImageAsset = {
+    dataUrl: string;
+    blob: Blob;
+    contentType: "image/jpeg";
+};
 
 export function isAllowedProfileImageType(type: string): boolean {
     return PROFILE_IMAGE_ACCEPT_TYPES.has(type);
@@ -20,7 +26,7 @@ function loadImageElement(src: string): Promise<HTMLImageElement> {
     });
 }
 
-function readFileAsDataUrl(file: File): Promise<string> {
+function readFileAsDataUrl(file: Blob): Promise<string> {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
 
@@ -37,8 +43,27 @@ function readFileAsDataUrl(file: File): Promise<string> {
     });
 }
 
+function canvasToJpegBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+    return new Promise((resolve, reject) => {
+        canvas.toBlob(
+            (blob) => {
+                if (!blob || blob.size <= 0) {
+                    reject(new Error("사진을 처리하지 못했습니다. 다른 사진으로 다시 시도해 주세요."));
+                    return;
+                }
+
+                resolve(blob);
+            },
+            "image/jpeg",
+            PROFILE_IMAGE_JPEG_QUALITY,
+        );
+    });
+}
+
 // 긴 변을 PROFILE_IMAGE_MAX_EDGE 이하로 맞추고 JPEG로 압축한다.
-export async function createCompressedProfileImage(file: File): Promise<string> {
+export async function createCompressedProfileImageAsset(
+    file: File,
+): Promise<CompressedProfileImageAsset> {
     if (!isAllowedProfileImageType(file.type)) {
         throw new Error("png, jpg 파일만 첨부할 수 있어요.");
     }
@@ -69,13 +94,31 @@ export async function createCompressedProfileImage(file: File): Promise<string> 
     context.fillRect(0, 0, width, height);
     context.drawImage(image, 0, 0, width, height);
 
-    const compressed = canvas.toDataURL("image/jpeg", PROFILE_IMAGE_JPEG_QUALITY);
+    const blob = await canvasToJpegBlob(canvas);
 
-    if (compressed.length > PROFILE_IMAGE_MAX_DATA_URL_LENGTH) {
+    if (blob.size > PROFILE_IMAGE_MAX_INPUT_BYTES) {
         throw new Error(
             "사진이 너무 커서 저장할 수 없어요. 더 작은 사진을 선택하거나 해상도를 줄여 주세요.",
         );
     }
 
-    return compressed;
+    const dataUrl = await readFileAsDataUrl(blob);
+
+    if (dataUrl.length > PROFILE_IMAGE_MAX_DATA_URL_LENGTH) {
+        throw new Error(
+            "사진이 너무 커서 저장할 수 없어요. 더 작은 사진을 선택하거나 해상도를 줄여 주세요.",
+        );
+    }
+
+    return {
+        dataUrl,
+        blob,
+        contentType: "image/jpeg",
+    };
+}
+
+export async function createCompressedProfileImage(file: File): Promise<string> {
+    const asset = await createCompressedProfileImageAsset(file);
+
+    return asset.dataUrl;
 }

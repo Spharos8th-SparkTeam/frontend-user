@@ -8,6 +8,44 @@ export type MediaS3Config = {
     uploadPrefix: string;
 };
 
+export const DEFAULT_PROFILE_UPLOAD_PREFIX = "profile";
+
+export function readProfileUploadPrefix(): string {
+    return (process.env.S3_PROFILE_UPLOAD_PREFIX?.trim() || DEFAULT_PROFILE_UPLOAD_PREFIX).replace(
+        /^\/+|\/+$/g,
+        "",
+    );
+}
+
+// object key·상대 경로를 브라우저가 읽을 공개 URL로 만든다.
+export function resolveMediaObjectPublicUrl(objectKey: string): string {
+    const value = objectKey.trim();
+
+    if (value === "") {
+        return "";
+    }
+
+    if (value.startsWith("http://") || value.startsWith("https://")) {
+        return value;
+    }
+
+    const base = process.env.PRODUCT_MEDIA_BASE_URL?.trim().replace(/\/$/, "");
+    const path = value.startsWith("/") ? value : `/${value}`;
+
+    if (base) {
+        return `${base}${path}`;
+    }
+
+    const bucket = process.env.S3_BUCKET_NAME?.trim();
+    const region = process.env.AWS_REGION?.trim() || "ap-northeast-2";
+
+    if (!bucket) {
+        return "";
+    }
+
+    return `https://${bucket}.s3.${region}.amazonaws.com${path}`;
+}
+
 export function readMediaS3Config(): MediaS3Config {
     const region = process.env.AWS_REGION?.trim() ?? "";
     const accessKeyId = process.env.AWS_ACCESS_KEY_ID?.trim() ?? "";

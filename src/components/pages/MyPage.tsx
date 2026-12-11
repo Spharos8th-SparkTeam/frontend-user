@@ -8,25 +8,27 @@ import {
     SETTING_MENU_LIST,
     getTradeMenuList,
 } from "@/features/mypage/model/MyPageMenu";
-import { useSellerPublicProfile } from "@/features/product/model/SellerPublicProfile";
+import { useMemberOwnProfile } from "@/features/mypage/model/MemberOwnProfile";
 import { useWishedIds } from "@/features/product/model/WishList";
 
 const GUEST_AVATAR_INITIAL = "S";
 
 export function MyPage() {
     const { member } = useMemberSession();
-    const sellerProfile = useSellerPublicProfile(member?.memberId);
+    const ownProfile = useMemberOwnProfile(member?.memberId);
     const wishedIds = useWishedIds();
     const summary = member ? getMyPageSummary() : EMPTY_MY_PAGE_SUMMARY;
+    const displayName = ownProfile?.nickname || member?.name;
+    const displayEmail = ownProfile?.email || member?.email;
 
     return (
         <MyPageTemplate
             profile={{
-                avatarInitial: member?.name ?? GUEST_AVATAR_INITIAL,
-                avatarImageUrl: member ? sellerProfile?.imageUrl : undefined,
+                avatarInitial: displayName ?? GUEST_AVATAR_INITIAL,
+                avatarImageUrl: member ? ownProfile?.imageUrl : undefined,
                 eyebrow: "MY",
-                title: member?.name ?? "마이페이지",
-                description: member?.email ?? "로그인하면 거래와 설정이 이 계정에 모여요.",
+                title: displayName ?? "마이페이지",
+                description: displayEmail ?? "로그인하면 거래와 설정이 이 계정에 모여요.",
                 stats: [
                     { label: "찜", value: member ? wishedIds.size : 0 },
                     { label: "구매", value: summary.purchaseCount },

@@ -14,9 +14,9 @@ import {
     type MemberProfileUpdateResult,
 } from "@/features/mypage/api/MemberProfileResult";
 import { requireUserAuth } from "@/features/mypage/api/RequireUserAuth";
+import { resolveMemberProfileImageUrl } from "@/features/mypage/api/ResolveMemberProfileImageUrl";
 import {
     normalizeNickname,
-    toDisplayProfileImageUrl,
     validateNicknameInput,
 } from "@/features/mypage/model/MemberProfileEdit";
 import { toMemberProfileDto } from "@/features/mypage/model/MemberProfile";
@@ -131,7 +131,7 @@ export async function updateMemberProfile(
             };
         }
 
-        const apiImageUrl = toDisplayProfileImageUrl(profile.profileImageKey);
+        const apiImageUrl = await resolveMemberProfileImageUrl(profile.profileImageKey);
         // 새 사진을 API에 못 보냈으면 응답의 기존 URL보다 사용자가 고른 값을 쓴다.
         const imageUrl =
             input.imageTouched && wantsImage && !remoteImageSaved
@@ -160,6 +160,11 @@ function toProfileImageKey(imageUrl: string | undefined): string | undefined {
     const trimmed = imageUrl?.trim();
 
     if (!trimmed) {
+        return undefined;
+    }
+
+    // data URL은 255자를 넘기므로 S3 object key·짧은 https URL만 회원 API에 보낸다.
+    if (trimmed.startsWith("data:image/")) {
         return undefined;
     }
 
