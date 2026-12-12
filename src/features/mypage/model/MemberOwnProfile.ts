@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getMemberProfile } from "@/features/mypage/api/GetMemberProfile";
 
 // 로그인 헤더·마이페이지용 본인 프로필. 공개 프로필(판매자 카드·상점)과 분리한다.
@@ -13,10 +13,17 @@ export type MemberOwnProfileView = {
 
 type ProfileCache = Record<string, MemberOwnProfileView | undefined>;
 
+const OWN_PROFILE_RETRY_LIMIT = 3;
+const OWN_PROFILE_RETRY_DELAY_MS = 1500;
+// Presigned GET 만료(1시간) 전에 표시 URL을 다시 받는다.
+const OWN_PROFILE_IMAGE_REFRESH_MS = 50 * 60 * 1000;
+const OWN_PROFILE_IMAGE_REFRESH_CHECK_MS = 60 * 1000;
+
 const listeners = new Set<() => void>();
 const EMPTY_PROFILE_CACHE: ProfileCache = {};
 let cache: ProfileCache = EMPTY_PROFILE_CACHE;
 const loadedMemberIds = new Set<string>();
+const loadedAtByMemberId = new Map<string, number>();
 const inflightByMemberId = new Map<string, Promise<MemberOwnProfileView | undefined>>();
 
 function emitProfileChange() {
@@ -38,19 +45,27 @@ function getServerProfileSnapshot(): ProfileCache {
     return EMPTY_PROFILE_CACHE;
 }
 
+function isProfileCacheFresh(memberId: string): boolean {
+    const loadedAt = loadedAtByMemberId.get(memberId);
+
+    if (!loadedAt) {
+        return false;
+    }
+
+    return Date.now() - loadedAt < OWN_PROFILE_IMAGE_REFRESH_MS;
+}
+
 function setCachedProfile(memberId: string, profile: MemberOwnProfileView | undefined) {
     cache = {
         ...cache,
         [memberId]: profile,
     };
     loadedMemberIds.add(memberId);
+    loadedAtByMemberId.set(memberId, Date.now());
     emitProfileChange();
 }
 
-export function publishMemberOwnProfile(
-    memberId: string,
-    profile: MemberOwnProfileView,
-): void {
+export function publishMemberOwnProfile(memberId: string, profile: MemberOwnProfileView): void {
     const trimmed = memberId.trim();
 
     if (trimmed === "") {
@@ -71,6 +86,7 @@ export function clearMemberOwnProfile(memberId?: string): void {
         delete next[key];
         cache = next;
         loadedMemberIds.delete(key);
+        loadedAtByMemberId.delete(key);
         inflightByMemberId.delete(key);
         emitProfileChange();
         return;
@@ -78,6 +94,7 @@ export function clearMemberOwnProfile(memberId?: string): void {
 
     cache = EMPTY_PROFILE_CACHE;
     loadedMemberIds.clear();
+    loadedAtByMemberId.clear();
     inflightByMemberId.clear();
     emitProfileChange();
 }
@@ -91,8 +108,12 @@ export async function loadMemberOwnProfile(
         return undefined;
     }
 
-    if (loadedMemberIds.has(trimmed)) {
+    if (loadedMemberIds.has(trimmed) && isProfileCacheFresh(trimmed)) {
         return cache[trimmed];
+    }
+
+    if (loadedMemberIds.has(trimmed) && !isProfileCacheFresh(trimmed)) {
+        loadedMemberIds.delete(trimmed);
     }
 
     const existingInflight = inflightByMemberId.get(trimmed);
@@ -104,7 +125,7 @@ export async function loadMemberOwnProfile(
     const request = getMemberProfile(trimmed)
         .then((result) => {
             if (!result.ok) {
-                setCachedProfile(trimmed, undefined);
+                // 실패는 loaded로 두지 않아 다음 조회가 재시도할 수 있게 한다.
                 return undefined;
             }
 
@@ -117,7 +138,6 @@ export async function loadMemberOwnProfile(
             return profile;
         })
         .catch(() => {
-            setCachedProfile(trimmed, undefined);
             return undefined;
         })
         .finally(() => {
@@ -137,14 +157,60 @@ export function useMemberOwnProfile(
         getServerProfileSnapshot,
     );
     const key = memberId?.trim() ?? "";
+    const [retryTick, setRetryTick] = useState(0);
+    const retryCountRef = useRef(0);
 
     useEffect(() => {
-        if (!key || loadedMemberIds.has(key)) {
+        retryCountRef.current = 0;
+    }, [key]);
+
+    useEffect(() => {
+        if (!key) {
             return;
         }
 
-        void loadMemberOwnProfile(key);
-    }, [key]);
+        let cancelled = false;
+        let timer: number | undefined;
+
+        const loadOrRefresh = () => {
+            if (loadedMemberIds.has(key) && isProfileCacheFresh(key)) {
+                return;
+            }
+
+            void loadMemberOwnProfile(key).then((profile) => {
+                if (cancelled || profile || loadedMemberIds.has(key)) {
+                    return;
+                }
+
+                if (retryCountRef.current >= OWN_PROFILE_RETRY_LIMIT) {
+                    return;
+                }
+
+                retryCountRef.current += 1;
+                timer = window.setTimeout(() => {
+                    setRetryTick((value) => value + 1);
+                }, OWN_PROFILE_RETRY_DELAY_MS);
+            });
+        };
+
+        loadOrRefresh();
+
+        const refreshTimer = window.setInterval(() => {
+            // 한 번 받은 서명 URL만 만료 전에 다시 받는다. 조회 실패는 재시도 한도를 따른다.
+            if (loadedMemberIds.has(key) && !isProfileCacheFresh(key)) {
+                retryCountRef.current = 0;
+                loadOrRefresh();
+            }
+        }, OWN_PROFILE_IMAGE_REFRESH_CHECK_MS);
+
+        return () => {
+            cancelled = true;
+            if (timer !== undefined) {
+                window.clearTimeout(timer);
+            }
+            window.clearInterval(refreshTimer);
+        };
+    }, [key, retryTick]);
 
     if (!key) {
         return undefined;

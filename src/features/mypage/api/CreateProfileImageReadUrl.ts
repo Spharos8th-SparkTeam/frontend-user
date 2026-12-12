@@ -17,23 +17,39 @@ export function readProfileObjectKey(value: string | undefined): string | undefi
     }
 
     const prefix = readProfileUploadPrefix() || DEFAULT_PROFILE_UPLOAD_PREFIX;
+    const prefixes = [prefix, DEFAULT_PROFILE_UPLOAD_PREFIX, "profiles"];
 
-    if (trimmed.startsWith(`${prefix}/`) || trimmed.startsWith("profile/")) {
-        return trimmed;
+    const fromPath = (value: string): string | undefined => {
+        const path = value.replace(/^\/+/, "");
+
+        for (const allowedPrefix of prefixes) {
+            const marker = `${allowedPrefix}/`;
+
+            if (path.startsWith(marker)) {
+                return path;
+            }
+
+            const nestedIndex = path.indexOf(`/${marker}`);
+
+            if (nestedIndex >= 0) {
+                return path.slice(nestedIndex + 1);
+            }
+        }
+
+        return undefined;
+    };
+
+    const objectKey = fromPath(trimmed);
+
+    if (objectKey) {
+        return objectKey;
     }
 
     try {
-        const url = new URL(trimmed);
-        const objectKey = url.pathname.replace(/^\/+/, "");
-
-        if (objectKey.startsWith(`${prefix}/`) || objectKey.startsWith("profile/")) {
-            return objectKey;
-        }
+        return fromPath(new URL(trimmed).pathname);
     } catch {
         return undefined;
     }
-
-    return undefined;
 }
 
 export async function createProfileImageReadUrl(

@@ -21,9 +21,9 @@ import {
 function isPersistableImageUrl(value: string | undefined): value is string {
     return Boolean(
         value &&
-            (value.startsWith("data:image/") ||
-                value.startsWith("http://") ||
-                value.startsWith("https://")),
+        (value.startsWith("data:image/") ||
+            value.startsWith("http://") ||
+            value.startsWith("https://")),
     );
 }
 
@@ -45,7 +45,7 @@ export function ProfileEditPage() {
     const [loadingProfile, setLoadingProfile] = useState(Boolean(member));
     const photoReadIdRef = useRef(0);
     const imageTouchedRef = useRef(false);
-    const pendingImageBlobRef = useRef<Blob | undefined>();
+    const pendingImageBlobRef = useRef<Blob | undefined>(undefined);
     const currentNicknameRef = useRef(member?.name ?? "");
     const memberIdRef = useRef(member?.memberId?.trim() || undefined);
     const loadRequestIdRef = useRef(0);
@@ -201,9 +201,7 @@ export function ProfileEditPage() {
                 return;
             }
 
-            setError(
-                readError instanceof Error ? readError.message : "사진을 읽지 못했습니다.",
-            );
+            setError(readError instanceof Error ? readError.message : "사진을 읽지 못했습니다.");
         } finally {
             if (readId === photoReadIdRef.current) {
                 setPhotoReading(false);

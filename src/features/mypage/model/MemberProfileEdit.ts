@@ -5,26 +5,24 @@ import {
 
 export const NICKNAME_MAX_LENGTH = 30;
 
-export type NicknameCheckResult =
-    | { ok: true; message: string }
-    | { ok: false; message: string };
+export type NicknameCheckResult = { ok: true; message: string } | { ok: false; message: string };
 
 export function normalizeNickname(value: string): string {
     return value.trim();
 }
 
 function isLikelyProfileObjectKey(value: string): boolean {
-    const trimmed = value.trim();
+    const trimmed = value.trim().replace(/^\/+/, "");
 
     if (trimmed === "" || trimmed.includes("://") || trimmed.startsWith("data:")) {
         return false;
     }
 
-    // profile/{uuid}.jpg 형태. 상품 키와 섞여도 / 가 있으면 object key로 본다.
+    // 상품·채팅 키와 섞이지 않게 profile/ 접두사만 object key로 본다.
     return (
         trimmed.startsWith(`${DEFAULT_PROFILE_UPLOAD_PREFIX}/`) ||
         trimmed.startsWith("profile/") ||
-        (trimmed.includes("/") && !trimmed.includes(" "))
+        trimmed.startsWith("profiles/")
     );
 }
 
