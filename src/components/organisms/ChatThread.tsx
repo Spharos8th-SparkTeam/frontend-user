@@ -76,7 +76,6 @@ export function ChatThread({
             <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-clay-line px-4 py-3">
                 <div>
                     <p className="text-sm font-semibold text-[#29264B]">{room.peerName}</p>
-                    <p className="text-xs text-[#6B678A]">{room.peerHandle}</p>
                 </div>
                 <div className="flex gap-2">
                     <Button variant="secondary" onClick={onReport}>

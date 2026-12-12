@@ -22,6 +22,7 @@ import {
     sendChatMessageApi,
     translateChatMessageApi,
 } from "@/features/chat/api/ChatApi";
+import { pickMergedProductPrice } from "@/features/chat/model/ChatProductCard";
 import {
     getChatMessages,
     getChatRoomById,
@@ -177,7 +178,25 @@ function ChatPageSession({ roomId }: ChatPageProps) {
 
         void (async () => {
             setChatListReady(false);
-            const listed = await listChatRooms();
+
+            let listed: Awaited<ReturnType<typeof listChatRooms>>;
+
+            try {
+                listed = await listChatRooms();
+            } catch {
+                if (cancelled) {
+                    return;
+                }
+
+                setUseApi(false);
+                setAllowMockFallback(true);
+                setApiRooms([]);
+                setApiActiveRoom(null);
+                setApiMessages([]);
+                setNotice("채팅 목록을 불러오지 못했어요. 목업 목록을 보여 줄게요.");
+                setChatListReady(true);
+                return;
+            }
 
             if (cancelled) {
                 return;
@@ -221,14 +240,30 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                 }
 
                 if (detail.ok) {
+                    const listed = rooms.find((item) => item.id === roomId);
+                    // 단건에 스냅샷이 비면 목록에서 채운 상품 카드를 유지한다.
+                    const detailTitle = detail.room.productTitle.trim();
+                    const listedTitle = listed?.productTitle.trim() ?? "";
                     const merged = {
                         ...detail.room,
-                        lastMessage:
-                            rooms.find((item) => item.id === roomId)?.lastMessage ||
-                            detail.room.lastMessage,
-                        lastMessageAt:
-                            rooms.find((item) => item.id === roomId)?.lastMessageAt ||
-                            detail.room.lastMessageAt,
+                        productTitle:
+                            detailTitle && detailTitle !== "상품"
+                                ? detailTitle
+                                : listedTitle && listedTitle !== "상품"
+                                  ? listedTitle
+                                  : detailTitle || listedTitle || "상품",
+                        productImageUrl:
+                            detail.room.productImageUrl.trim() ||
+                            listed?.productImageUrl.trim() ||
+                            "",
+                        productPrice: pickMergedProductPrice(
+                            detail.room.productPrice,
+                            listed?.productPrice,
+                        ),
+                        productStatus:
+                            detail.room.productStatus.trim() || listed?.productStatus.trim() || "",
+                        lastMessage: listed?.lastMessage || detail.room.lastMessage,
+                        lastMessageAt: listed?.lastMessageAt || detail.room.lastMessageAt,
                         unreadCount: detail.room.unreadCount,
                     };
 
@@ -748,7 +783,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             productId: activeRoom.productId,
             productTitle: activeRoom.productTitle,
             productImageUrl: activeRoom.productImageUrl,
-            productPrice: activeRoom.productPrice,
+            productPrice: activeRoom.productPrice ?? 0,
         });
         setMessageOverrides((prev) => {
             const next = { ...prev };
@@ -876,7 +911,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                     productPrice={
                         typeof approveTarget.purchaseProductPrice === "number"
                             ? approveTarget.purchaseProductPrice
-                            : activeRoom.productPrice
+                            : (activeRoom.productPrice ?? 0)
                     }
                     submitting={approveSubmitting}
                     onClose={() => setApproveTarget(null)}
