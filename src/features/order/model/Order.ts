@@ -149,8 +149,16 @@ export function canConfirmPurchase(order: Order): boolean {
         return false;
     }
 
-    // 배송 완료 이후에만 구매 확정 UI를 보여 준다.
-    return order.phase === "DELIVERED" || order.status === TRADE_STATUS.DELIVERED;
+    // 백엔드 구매 확정은 PAID/SHIPPING/DELIVERED만 받는다. 배송 완료 전 확정은 수령 확인으로 처리한다.
+    if (order.phase === "PAID" || order.phase === "SHIPPING" || order.phase === "DELIVERED") {
+        return true;
+    }
+
+    return (
+        order.status === TRADE_STATUS.IN_PROGRESS ||
+        order.status === TRADE_STATUS.SHIPPING ||
+        order.status === TRADE_STATUS.DELIVERED
+    );
 }
 
 export function canCancelTrade(order: Order): boolean {
@@ -177,6 +185,11 @@ export function canCancelTrade(order: Order): boolean {
 
 export function canWriteReview(order: Order): boolean {
     return order.tab === ORDER_TAB.BUY && order.status === TRADE_STATUS.CONFIRMED;
+}
+
+export function canRegisterShipment(order: Order): boolean {
+    // 운송장 등록은 판매자·결제 완료(PAID)만 받는다. 등록 뒤에는 SHIPPING이 된다.
+    return order.tab === ORDER_TAB.SALE && order.phase === "PAID" && !order.trackingNumber;
 }
 
 export function parseOrderTab(value: string | null | undefined): OrderTab {
@@ -226,14 +239,6 @@ export function getOrderDetailHref(
 }
 
 export function getOrderListActions(order: Order): OrderListAction[] {
-    if (!canConfirmPurchase(order) && !canCancelTrade(order)) {
-        return [];
-    }
-
-    if (order.tab !== ORDER_TAB.BUY) {
-        return [];
-    }
-
     const actions: OrderListAction[] = [];
 
     if (canConfirmPurchase(order)) {

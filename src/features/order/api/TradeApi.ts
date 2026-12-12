@@ -1,9 +1,10 @@
 "use server";
 
-// 구매/배송 서비스는 브라우저 CORS를 열지 않는다. 주문 화면은 이 서버 함수로만 호출한다.
-// 조회 주체는 서명·만료가 검증된 로그인 JWT의 sub(회원 UUID)다.
+// 구매/배송 API는 Gateway로만 호출한다. Access Token은 Authorization에 두고,
+// X-Member-UUID·X-Internal-Token은 Gateway가 붙인다. 조회 주체 UUID는 매핑에만 쓴다.
 import {
     clearAuthSession,
+    readAuthAccessToken,
     readAuthMemberSession,
 } from "@/features/auth/api/AuthSessionCookie";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
@@ -62,7 +63,7 @@ async function readTradeMemberUuid(): Promise<string> {
         throw new Error(AUTH_SESSION_EXPIRED_MESSAGE);
     }
 
-    throw new Error("로그인한 회원으로만 주문을 조회할 수 있습니다.");
+    throw new Error("로그인한 회원으로만 주문을 처리할 수 있습니다.");
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -111,15 +112,32 @@ async function readErrorMessage(response: Response): Promise<string | undefined>
     return undefined;
 }
 
-async function requestTradeApi(path: string): Promise<unknown> {
-    const memberId = await readTradeMemberUuid();
+async function requestTradeApi(
+    path: string,
+    init?: {
+        method?: "GET" | "POST";
+        body?: unknown;
+    },
+): Promise<unknown> {
+    await readTradeMemberUuid();
+    const authorization = await readAuthAccessToken();
+
+    if (!authorization) {
+        throw new Error("로그인이 필요합니다.");
+    }
+
+    const method = init?.method ?? "GET";
     let response: Response;
 
     try {
         response = await fetch(`${readTradeApiUrl()}${path}`, {
+            method,
             headers: {
-                "X-Member-UUID": memberId,
+                Accept: "application/json",
+                Authorization: authorization,
+                ...(init?.body !== undefined ? { "Content-Type": "application/json" } : {}),
             },
+            body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
             signal: AbortSignal.timeout(TRADE_API_TIMEOUT_MS),
             cache: "no-store",
         });
@@ -134,6 +152,149 @@ async function requestTradeApi(path: string): Promise<unknown> {
     }
 
     return response.json() as Promise<unknown>;
+}
+
+function requireTradeUuid(tradeId: string): string {
+    const trimmed = tradeId.trim();
+
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed)) {
+        throw new Error("거래 ID 형식이 올바르지 않습니다.");
+    }
+
+    return trimmed;
+}
+
+export type CancelReason = {
+    reasonCode: string;
+    label: string;
+    sortOrder: number;
+};
+
+export type TradeActionResult = {
+    tradeId: string;
+    phase: TradePhase;
+    message: string;
+};
+
+export type ShipmentStatus = "READY" | "SHIPPED" | "DELIVERED";
+
+export type ShipmentCheckpoint = {
+    statusCode: string;
+    description: string;
+    occurredAt?: string;
+};
+
+export type ShipmentDetail = {
+    shipmentId: string;
+    tradeId: string;
+    courierName: string;
+    trackingNumber: string;
+    status: ShipmentStatus;
+    statusLabel: string;
+    shippedAt?: string;
+    deliveredAt?: string;
+    checkpoints: ShipmentCheckpoint[];
+};
+
+const SHIPMENT_STATUS_LABEL: Record<ShipmentStatus, string> = {
+    READY: "배송 준비",
+    SHIPPED: "배송중",
+    DELIVERED: "배송 완료",
+};
+
+function parseTradeAction(value: unknown, fallbackMessage: string): TradeActionResult {
+    if (!isRecord(value)) {
+        throw new Error("거래 처리 응답 형식이 다릅니다.");
+    }
+
+    const tradeId = readString(value.tradeId);
+    const phase = readString(value.phase) as TradePhase | undefined;
+    const message = readString(value.message)?.trim() || fallbackMessage;
+
+    if (!tradeId || !phase) {
+        throw new Error("거래 처리 응답에 필수 값이 없습니다.");
+    }
+
+    return { tradeId, phase, message };
+}
+
+function parseCancelReason(value: unknown): CancelReason | undefined {
+    if (!isRecord(value)) {
+        return undefined;
+    }
+
+    const reasonCode = readString(value.reasonCode)?.trim();
+    const label = readString(value.label)?.trim();
+    const sortOrder = readNumber(value.sortOrder);
+
+    if (!reasonCode || !label || sortOrder === undefined) {
+        return undefined;
+    }
+
+    return { reasonCode, label, sortOrder };
+}
+
+function parseShipmentStatus(value: unknown): ShipmentStatus | undefined {
+    const status = readString(value)?.trim();
+
+    if (status === "READY" || status === "SHIPPED" || status === "DELIVERED") {
+        return status;
+    }
+
+    return undefined;
+}
+
+function parseShipmentCheckpoint(value: unknown): ShipmentCheckpoint | undefined {
+    if (!isRecord(value)) {
+        return undefined;
+    }
+
+    const statusCode = readString(value.statusCode)?.trim();
+    const description = readString(value.description)?.trim();
+
+    if (!statusCode || !description) {
+        return undefined;
+    }
+
+    return {
+        statusCode,
+        description,
+        occurredAt: readDateTime(value.occurredAt),
+    };
+}
+
+function parseShipment(value: unknown): ShipmentDetail {
+    if (!isRecord(value)) {
+        throw new Error("배송 조회 응답 형식이 다릅니다.");
+    }
+
+    const shipmentId = readString(value.shipmentId)?.trim();
+    const tradeId = readString(value.tradeId)?.trim();
+    const courierName = readString(value.courierName)?.trim();
+    const trackingNumber = readString(value.trackingNumber)?.trim();
+    const status = parseShipmentStatus(value.status);
+
+    if (!shipmentId || !tradeId || !courierName || !trackingNumber || !status) {
+        throw new Error("배송 조회 응답에 필수 값이 없습니다.");
+    }
+
+    const checkpoints = Array.isArray(value.checkpoints)
+        ? value.checkpoints
+              .map(parseShipmentCheckpoint)
+              .filter((checkpoint): checkpoint is ShipmentCheckpoint => checkpoint !== undefined)
+        : [];
+
+    return {
+        shipmentId,
+        tradeId,
+        courierName,
+        trackingNumber,
+        status,
+        statusLabel: SHIPMENT_STATUS_LABEL[status],
+        shippedAt: readDateTime(value.shippedAt),
+        deliveredAt: readDateTime(value.deliveredAt),
+        checkpoints,
+    };
 }
 
 function mapTradePhaseToStatus(phase: TradePhase): TradeStatus {
@@ -190,6 +351,38 @@ function formatDateTime(value: string | null | undefined): string | undefined {
     const mi = String(date.getMinutes()).padStart(2, "0");
 
     return `${yyyy}.${mm}.${dd} ${hh}:${mi}`;
+}
+
+// Jackson이 ISO 문자열 또는 [년,월,일,시,분] 배열로 줄 수 있다.
+function readDateTime(value: unknown): string | undefined {
+    if (typeof value === "string") {
+        return formatDateTime(value);
+    }
+
+    if (!Array.isArray(value) || value.length < 3) {
+        return undefined;
+    }
+
+    const parts = value.map((part) => (typeof part === "number" ? part : Number(part)));
+
+    if (parts.slice(0, 3).some((part) => !Number.isFinite(part))) {
+        return undefined;
+    }
+
+    const date = new Date(
+        parts[0],
+        parts[1] - 1,
+        parts[2],
+        Number.isFinite(parts[3]) ? parts[3] : 0,
+        Number.isFinite(parts[4]) ? parts[4] : 0,
+        Number.isFinite(parts[5]) ? parts[5] : 0,
+    );
+
+    if (Number.isNaN(date.getTime())) {
+        return undefined;
+    }
+
+    return formatDateTime(date.toISOString());
 }
 
 function formatDate(value: string | null | undefined): string {
@@ -307,9 +500,7 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
     // 계약: 거래 상세는 해당 주문의 결제 UUID를 paymentUuid(또는 paymentId)로 내려준다.
     // 선행 backend-purchase-delivery#34. develop에 없으면 결제 상세 보강이 건너뛰어질 수 있다.
     const paymentUuid =
-        readString(value.paymentUuid)?.trim() ||
-        readString(value.paymentId)?.trim() ||
-        undefined;
+        readString(value.paymentUuid)?.trim() || readString(value.paymentId)?.trim() || undefined;
     const paymentMethod = readString(value.paymentMethod);
     const paymentStatus = toPaymentStatusLabel(readString(value.paymentStatus));
     const settlementAmount = readNumber(value.settlementAmount);
@@ -327,7 +518,9 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
     if (
         tab === ORDER_TAB.SALE &&
         phase === "CONFIRMED" &&
-        (settlementAmount !== undefined || Boolean(settlementStatus) || Boolean(settlementCompletedAt))
+        (settlementAmount !== undefined ||
+            Boolean(settlementStatus) ||
+            Boolean(settlementCompletedAt))
     ) {
         status = TRADE_STATUS.SETTLED;
     }
@@ -409,7 +602,95 @@ export async function fetchSellTradeList(): Promise<Order[]> {
 
 export async function fetchTradeDetail(tradeId: string, tab: OrderTab): Promise<Order> {
     const memberId = await readTradeMemberUuid();
-    const body = await requestTradeApi(`/api/v1/orders/${tradeId}`);
+    const body = await requestTradeApi(`/api/v1/orders/${requireTradeUuid(tradeId)}`);
 
     return parseDetail(body, tab, memberId);
+}
+
+// GET /api/v1/cancel-reasons. sortOrder 오름차순, 없으면 빈 배열.
+export async function fetchCancelReasons(): Promise<CancelReason[]> {
+    const body = await requestTradeApi("/api/v1/cancel-reasons");
+
+    if (!Array.isArray(body)) {
+        throw new Error("취소 사유 응답 형식이 다릅니다.");
+    }
+
+    return body
+        .map(parseCancelReason)
+        .filter((reason): reason is CancelReason => reason !== undefined)
+        .sort((left, right) => left.sortOrder - right.sortOrder);
+}
+
+// POST /api/v1/orders/{tradeId}/confirm. 구매자만, PAID/SHIPPING/DELIVERED.
+export async function confirmTrade(tradeId: string): Promise<TradeActionResult> {
+    const body = await requestTradeApi(`/api/v1/orders/${requireTradeUuid(tradeId)}/confirm`, {
+        method: "POST",
+    });
+
+    return parseTradeAction(body, "구매가 확정되었습니다");
+}
+
+// GET /api/v1/orders/{tradeId}/shipments. 당사자만. 배송이 없으면 404 SHIPMENT_NOT_FOUND.
+export async function fetchTradeShipment(tradeId: string): Promise<ShipmentDetail> {
+    const body = await requestTradeApi(`/api/v1/orders/${requireTradeUuid(tradeId)}/shipments`);
+
+    return parseShipment(body);
+}
+
+// POST /api/v1/orders/{tradeId}/shipments. 판매자만, PAID일 때. 등록 후 SHIPPING.
+export async function registerTradeShipment(
+    tradeId: string,
+    input: { courierName: string; trackingNumber: string },
+): Promise<ShipmentDetail> {
+    const courierName = input.courierName.trim();
+    const trackingNumber = input.trackingNumber.trim();
+
+    if (courierName === "") {
+        throw new Error("택배사 이름을 입력해 주세요.");
+    }
+
+    if (courierName.length > 50) {
+        throw new Error("택배사 이름은 50자까지입니다.");
+    }
+
+    if (trackingNumber === "") {
+        throw new Error("운송장 번호를 입력해 주세요.");
+    }
+
+    if (trackingNumber.length > 64) {
+        throw new Error("운송장 번호는 64자까지입니다.");
+    }
+
+    const body = await requestTradeApi(`/api/v1/orders/${requireTradeUuid(tradeId)}/shipments`, {
+        method: "POST",
+        body: {
+            courierName,
+            trackingNumber,
+        },
+    });
+
+    return parseShipment(body);
+}
+
+// POST /api/v1/orders/{tradeId}/cancel. 당사자만. 결제 후는 CANCEL_REQUESTED.
+export async function cancelTrade(
+    tradeId: string,
+    input: { cancelReasonCode: string; cancelDetail?: string },
+): Promise<TradeActionResult> {
+    const cancelReasonCode = input.cancelReasonCode.trim();
+    const cancelDetail = input.cancelDetail?.trim();
+
+    if (cancelReasonCode === "") {
+        throw new Error("취소 사유를 선택해 주세요.");
+    }
+
+    const body = await requestTradeApi(`/api/v1/orders/${requireTradeUuid(tradeId)}/cancel`, {
+        method: "POST",
+        body: {
+            cancelReasonCode,
+            ...(cancelDetail ? { cancelDetail } : {}),
+        },
+    });
+
+    return parseTradeAction(body, "취소 요청이 접수되었습니다");
 }
