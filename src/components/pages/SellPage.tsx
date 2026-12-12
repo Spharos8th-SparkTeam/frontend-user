@@ -5,6 +5,10 @@ import { useRouter } from "next/navigation";
 import type { SellMediaItem } from "@/components/organisms/MediaUploader";
 import { SellTemplate } from "@/components/templates/SellTemplate";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
+import {
+    requestProductMediaTempBulkDelete,
+    requestProductMediaTempDelete,
+} from "@/features/media/api/RequestProductMediaTempDelete";
 import { reuseProductMediasAsTemp } from "@/features/media/api/ReuseProductMediaAsTemp";
 import { uploadSellMediaFile } from "@/features/media/api/UploadSellMediaFile";
 import { createProduct, type ProductCreateStatus } from "@/features/product/api/CreateProductApi";
@@ -124,6 +128,11 @@ export function SellPage({ editing, mediaReuseGrant }: SellPageProps) {
     const [, setRegistered] = useState(false);
     const mediaRef = useRef(media);
     const submittingRef = useRef(false);
+    const mediaBootstrapGenerationRef = useRef(0);
+    // 같은 수정/등록 세션에서 일괄 TEMP 삭제가 다시 돌면, 방금 올린 TEMP UUID가 서버와 어긋난다.
+    const mediaBootstrappedKeyRef = useRef<string | null>(null);
+    const memberId = member?.memberId;
+    const editingProductId = editing?.product.id;
     const editingMediaSignature = editing ? readEditingMediaSignature(editing) : "";
     const syncedEditingSignatureRef = useRef(editingMediaSignature);
 
@@ -137,6 +146,42 @@ export function SellPage({ editing, mediaReuseGrant }: SellPageProps) {
         },
         [],
     );
+
+    // 등록·수정 진입 시 이전 TEMP를 비운다. member/editing 참조가 바뀌어도 세션당 한 번만 수행한다.
+    useEffect(() => {
+        if (!memberId) {
+            return;
+        }
+
+        const bootstrapKey = `${memberId}:${editingProductId ?? "create"}:${editingMediaSignature}`;
+
+        if (mediaBootstrappedKeyRef.current === bootstrapKey) {
+            return;
+        }
+
+        const generation = mediaBootstrapGenerationRef.current + 1;
+        mediaBootstrapGenerationRef.current = generation;
+        let cancelled = false;
+
+        void (async () => {
+            const cleared = await requestProductMediaTempBulkDelete();
+
+            if (cancelled || generation !== mediaBootstrapGenerationRef.current) {
+                return;
+            }
+
+            if (!cleared.ok) {
+                setNotice(cleared.message);
+                return;
+            }
+
+            mediaBootstrappedKeyRef.current = bootstrapKey;
+        })();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [editingMediaSignature, editingProductId, memberId]);
 
     // 수정 저장 후 같은 /sell/[id]로 돌아오면 클라이언트 state가 옛 S3 키를 들고 있을 수 있다.
     useEffect(() => {
@@ -317,18 +362,37 @@ export function SellPage({ editing, mediaReuseGrant }: SellPageProps) {
         });
     }
 
-    function removeMedia(itemId: string) {
+    async function removeMedia(itemId: string) {
         // 저장 중이거나 판매완료 잠금이면 삭제를 막는다.
         if (submittingRef.current || mediaEditLocked) {
             return;
         }
 
+        const target = mediaRef.current.find((item) => item.id === itemId);
+
+        if (!target) {
+            return;
+        }
+
+        const mediaUuid = target.mediaUuid?.trim() ?? "";
+
+        // TEMP 저장까지 끝난 항목만 서버 단건 삭제를 호출한다.
+        if (mediaUuid !== "") {
+            const deleted = await requestProductMediaTempDelete(mediaUuid);
+
+            // 이미 없는 TEMP(404)는 로컬만 정리한다.
+            if (!deleted.ok && deleted.status !== 404) {
+                setNotice(deleted.message);
+                return;
+            }
+        }
+
         markDraft();
         setMedia((current) => {
-            const target = current.find((item) => item.id === itemId);
+            const nextTarget = current.find((item) => item.id === itemId);
 
-            if (target) {
-                revokePreviewUrl(target.src);
+            if (nextTarget) {
+                revokePreviewUrl(nextTarget.src);
             }
 
             return current.filter((item) => item.id !== itemId);
@@ -726,8 +790,8 @@ export function SellPage({ editing, mediaReuseGrant }: SellPageProps) {
                 mediaEditDisabled: mediaEditLocked,
                 onSelectFile: selectFile,
                 onRetryFile: retryFailedMedia,
-                // 수정 API 연동 전·등록 요청 중에는 ×를 숨긴다.
-                onRemoveMedia: editing || submitting ? undefined : removeMedia,
+                // 저장 중·판매완료 잠금이면 ×를 숨긴다. 그 외에는 단건 TEMP 삭제를 호출한다.
+                onRemoveMedia: mediaEditLocked ? undefined : removeMedia,
                 onMoveMedia: moveMedia,
                 aiTitle: "가격이 고민되시나요?",
                 aiDescription: "대표 이미지를 분석해 추천 판매가를 알려드립니다.",

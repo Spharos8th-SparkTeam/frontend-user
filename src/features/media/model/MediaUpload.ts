@@ -7,6 +7,21 @@ export const MEDIA_TEMP_SAVE_PATH = "/api/media/temp";
 
 export const PRODUCT_MEDIA_TEMP_API_PATH = "/api/v1/products/media/temp";
 
+// 회원별 활성 TEMP만 soft delete한다. 다른 회원 TEMP와 섞이지 않게 정리한다.
+export function readMediaTempDeletePath(mediaUuid?: string): string {
+    const trimmed = mediaUuid?.trim() ?? "";
+
+    return trimmed === "" ? MEDIA_TEMP_SAVE_PATH : `${MEDIA_TEMP_SAVE_PATH}/${encodeURIComponent(trimmed)}`;
+}
+
+export function readProductMediaTempDeleteApiPath(mediaUuid?: string): string {
+    const trimmed = mediaUuid?.trim() ?? "";
+
+    return trimmed === ""
+        ? PRODUCT_MEDIA_TEMP_API_PATH
+        : `${PRODUCT_MEDIA_TEMP_API_PATH}/${encodeURIComponent(trimmed)}`;
+}
+
 export const MEDIA_UPLOAD_URL_EXPIRES_IN_SECONDS = 300;
 
 // PUT URL(5분)보다 길게 두어, 만료 직후 끝난 업로드·지연된 TEMP 재시도도 허용한다.
@@ -86,6 +101,41 @@ export type ProductMediaTempSavePayload = {
 export type ProductMediaTempSaveResult =
     | { ok: true; data: ProductMediaTempSavePayload }
     | { ok: false; message: string; status?: number };
+
+export type ProductMediaTempDeletePayload = {
+    mediaUuid: string;
+};
+
+export type ProductMediaTempBulkDeletePayload = {
+    deletedCount: number;
+    mediaUuids: string[];
+};
+
+export type ProductMediaTempDeleteResult =
+    | { ok: true; data: ProductMediaTempDeletePayload }
+    | { ok: false; message: string; status?: number };
+
+export type ProductMediaTempBulkDeleteResult =
+    | { ok: true; data: ProductMediaTempBulkDeletePayload }
+    | { ok: false; message: string; status?: number };
+
+export function validateMediaUuid(value: string | undefined): string | undefined {
+    const trimmed = value?.trim() ?? "";
+
+    if (trimmed === "") {
+        return undefined;
+    }
+
+    if (
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+            trimmed,
+        )
+    ) {
+        return undefined;
+    }
+
+    return trimmed;
+}
 
 export function readProductMediaFileType(contentType: string): ProductMediaFileType | undefined {
     const normalized = contentType.trim().toLowerCase();

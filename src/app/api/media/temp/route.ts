@@ -1,4 +1,5 @@
 import { readAuthorizedMemberId } from "@/features/auth/api/AuthSessionCookie";
+import { deleteAllProductMediaTemps } from "@/features/media/api/DeleteProductMediaTemp";
 import {
     readMediaTempCompletion,
     saveMediaTempCompletion,
@@ -123,4 +124,30 @@ export async function POST(request: Request) {
     });
 
     return Response.json(result.data, { status: 201 });
+}
+
+// 판매 등록 취소·재진입 시 본인 활성 TEMP를 일괄 soft delete한다.
+export async function DELETE() {
+    const memberId = await readAuthorizedMemberId();
+
+    if (!memberId) {
+        return Response.json({ message: "로그인이 필요해요." }, { status: 401 });
+    }
+
+    const result = await deleteAllProductMediaTemps({ memberId });
+
+    if (!result.ok) {
+        const status =
+            result.status === 401 || result.status === 403
+                ? 401
+                : result.status === 503
+                  ? 503
+                  : result.status && result.status >= 400 && result.status < 600
+                    ? result.status
+                    : 502;
+
+        return Response.json({ message: result.message }, { status });
+    }
+
+    return Response.json(result.data, { status: 200 });
 }

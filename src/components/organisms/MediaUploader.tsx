@@ -39,7 +39,7 @@ type MediaUploaderProps = {
     removeLabel?: string;
     onSelectFile: (file: File) => void;
     onRetryFile?: (itemId: string, file: File) => void;
-    onRemoveMedia?: (itemId: string) => void;
+    onRemoveMedia?: (itemId: string) => void | Promise<void>;
     onMoveMedia: (fromIndex: number, toIndex: number) => void;
 };
 
@@ -190,7 +190,7 @@ export function MediaUploader({
                                                 <button
                                                     type="button"
                                                     className="flex-1 rounded-md bg-[#FF6B6B] px-1 py-1 text-[10px] font-medium text-white"
-                                                    onClick={() => onRemoveMedia(item.id)}
+                                                    onClick={() => void onRemoveMedia(item.id)}
                                                 >
                                                     {removeLabel}
                                                 </button>
@@ -209,7 +209,7 @@ export function MediaUploader({
                                     }}
                                     onClick={(event) => {
                                         event.stopPropagation();
-                                        onRemoveMedia?.(item.id);
+                                        void onRemoveMedia?.(item.id);
                                     }}
                                 >
                                     ×
