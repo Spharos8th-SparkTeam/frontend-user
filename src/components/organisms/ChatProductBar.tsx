@@ -19,11 +19,7 @@ const STATUS_BADGE: Record<string, SaleBadgeStatus> = {
     [SALE_STATUS.SOLD]: "sold",
 };
 
-function readStatusBadge(status: string): SaleBadgeStatus {
-    return STATUS_BADGE[status] ?? "onSale";
-}
-
-function readStatusLabel(status: string): string {
+function readKnownSaleStatus(status: string): string | null {
     if (
         status === SALE_STATUS.ON_SALE ||
         status === SALE_STATUS.RESERVED ||
@@ -32,26 +28,23 @@ function readStatusLabel(status: string): string {
         return status;
     }
 
-    return SALE_STATUS.ON_SALE;
+    return null;
 }
 
 export function ChatProductBar({ room, onPurchaseRequest }: ChatProductBarProps) {
     const [imageFailed, setImageFailed] = useState(false);
     const title = room.productTitle.trim() || "상품";
-    const statusLabel = readStatusLabel(room.productStatus.trim());
+    const statusLabel = readKnownSaleStatus(room.productStatus.trim());
     const canPurchase =
         room.myRole === CHAT_ROLE.BUYER &&
-        statusLabel !== SALE_STATUS.SOLD &&
+        (statusLabel === SALE_STATUS.ON_SALE || statusLabel === SALE_STATUS.RESERVED) &&
         Boolean(onPurchaseRequest);
     const productHref = room.productId.trim() ? `/products/${room.productId}` : "/";
     const showImage = Boolean(room.productImageUrl.trim()) && !imageFailed;
 
     return (
         <div className="flex items-center gap-3 rounded-2xl border border-clay-line bg-white/90 px-3 py-3 shadow-clay-sm">
-            <Link
-                href={productHref}
-                className="flex min-w-0 flex-1 items-center gap-3"
-            >
+            <Link href={productHref} className="flex min-w-0 flex-1 items-center gap-3">
                 <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-[12px] bg-[#FFF0E8]">
                     {showImage ? (
                         <NextImage
@@ -75,11 +68,13 @@ export function ChatProductBar({ room, onPurchaseRequest }: ChatProductBarProps)
                         <p className="text-sm font-medium text-[#29264B]">
                             {formatUsd(room.productPrice)}
                         </p>
-                        <Badge
-                            kind="status"
-                            status={readStatusBadge(statusLabel)}
-                            label={statusLabel}
-                        />
+                        {statusLabel ? (
+                            <Badge
+                                kind="status"
+                                status={STATUS_BADGE[statusLabel]}
+                                label={statusLabel}
+                            />
+                        ) : null}
                     </div>
                 </div>
             </Link>
