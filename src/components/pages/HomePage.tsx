@@ -15,7 +15,7 @@ import {
 } from "@/features/product/model/Product";
 import { CATEGORY_SORT } from "@/features/product/api/GetCategoryProductList";
 import { toggleProductWish, useWishedIds } from "@/features/product/model/WishList";
-import { translate, type LocaleId } from "@/shared/config/Locale";
+import { translate, translateCategoryLabel, type LocaleId } from "@/shared/config/Locale";
 import type { SaleBadgeStatus } from "@/components/atoms/Badge";
 
 type HomePageProps = {
@@ -53,7 +53,7 @@ export function HomePage({ popularProducts, newProducts, loadError }: HomePagePr
                 description={translate(locale, "footerTagline")}
                 categories={CATEGORY_LIST.map((category) => ({
                     href: `/c/${category.slug}`,
-                    label: category.label,
+                    label: translateCategoryLabel(locale, category.slug),
                 }))}
             />
             <ProductSection
