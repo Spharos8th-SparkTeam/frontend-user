@@ -21,7 +21,7 @@ export async function GET(request: Request) {
             return Response.json(
                 {
                     name: apiResult.profile.nickname,
-                    // API 키가 URL이 아니면 로컬 상점 사진으로 폴백한다.
+                    // 서버에서 키를 표시 URL로 바꾼 값을 쓰고, 없으면 로컬 상점 사진으로 폴백한다.
                     imageUrl: apiResult.profile.imageUrl || localProfile?.imageUrl,
                 },
                 { status: 200 },

@@ -1,11 +1,8 @@
 // GET /api/v1/users/{userId}/public-profile
 // 로그인 없이 ACTIVE 회원의 nickname·profileImageKey만 조회한다. 본인 프로필 API와 별개다.
 
-import {
-    readUserApiErrorMessage,
-    requestUserApiResponse,
-} from "@/features/auth/api/UserApiClient";
-import { toDisplayProfileImageUrl } from "@/features/mypage/model/MemberProfileEdit";
+import { readUserApiErrorMessage, requestUserApiResponse } from "@/features/auth/api/UserApiClient";
+import { resolveMemberProfileImageUrl } from "@/features/mypage/api/ResolveMemberProfileImageUrl";
 
 export type PublicSellerProfile = {
     userId: string;
@@ -26,12 +23,7 @@ function isUuid(value: string): boolean {
     return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
 
-// 본인 프로필과 같이 http(s)·data URL만 표시한다. "string" 같은 플레이스홀더는 버린다.
-function resolveProfileImageUrl(profileImageKey: string | undefined): string | undefined {
-    return toDisplayProfileImageUrl(profileImageKey);
-}
-
-function parsePublicSellerProfile(value: unknown): PublicSellerProfile | undefined {
+async function parsePublicSellerProfile(value: unknown): Promise<PublicSellerProfile | undefined> {
     if (!isRecord(value)) {
         return undefined;
     }
@@ -58,15 +50,14 @@ function parsePublicSellerProfile(value: unknown): PublicSellerProfile | undefin
     return {
         userId,
         nickname,
+        // 계약대로 object key를 유지하고, 표시 URL만 서버에서 만든다.
         profileImageKey,
-        imageUrl: resolveProfileImageUrl(profileImageKey),
+        imageUrl: await resolveMemberProfileImageUrl(profileImageKey),
     };
 }
 
 // 서버·Route Handler에서 호출. Authorization 헤더는 보내지 않는다.
-export async function fetchPublicSellerProfile(
-    userId: string,
-): Promise<PublicSellerProfileResult> {
+export async function fetchPublicSellerProfile(userId: string): Promise<PublicSellerProfileResult> {
     const trimmed = userId.trim();
 
     if (!trimmed || !isUuid(trimmed)) {
@@ -90,8 +81,7 @@ export async function fetchPublicSellerProfile(
                 ok: false,
                 reason: "not_found",
                 message:
-                    (await readUserApiErrorMessage(response)) ??
-                    "회원 정보를 찾을 수 없습니다.",
+                    (await readUserApiErrorMessage(response)) ?? "회원 정보를 찾을 수 없습니다.",
             };
         }
 
@@ -107,7 +97,7 @@ export async function fetchPublicSellerProfile(
 
         const text = await response.text();
         const body = text.trim() === "" ? undefined : (JSON.parse(text) as unknown);
-        const profile = parsePublicSellerProfile(body);
+        const profile = await parsePublicSellerProfile(body);
 
         if (!profile) {
             return {
@@ -122,10 +112,7 @@ export async function fetchPublicSellerProfile(
         return {
             ok: false,
             reason: "unavailable",
-            message:
-                error instanceof Error
-                    ? error.message
-                    : "공개 프로필을 불러오지 못했어요.",
+            message: error instanceof Error ? error.message : "공개 프로필을 불러오지 못했어요.",
         };
     }
 }

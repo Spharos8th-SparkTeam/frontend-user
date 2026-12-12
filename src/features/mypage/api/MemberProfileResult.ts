@@ -6,7 +6,7 @@ export const MEMBER_PROFILE_MISMATCH_MESSAGE =
 export type MemberProfileFailureReason = "member_mismatch";
 
 export type GetMemberProfileResult =
-    | { ok: true; profile: MemberProfileDto }
+    | { ok: true; profile: MemberProfileDto; imageUrl?: string }
     | { ok: false; message: string; reason?: MemberProfileFailureReason };
 
 export type MemberProfileUpdateInput = {

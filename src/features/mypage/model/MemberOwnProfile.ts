@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getMemberProfile } from "@/features/mypage/api/GetMemberProfile";
-import { toDisplayProfileImageUrl } from "@/features/mypage/model/MemberProfileEdit";
 
 // 로그인 헤더·마이페이지용 본인 프로필. 공개 프로필(판매자 카드·상점)과 분리한다.
 
@@ -13,6 +12,9 @@ export type MemberOwnProfileView = {
 };
 
 type ProfileCache = Record<string, MemberOwnProfileView | undefined>;
+
+const OWN_PROFILE_RETRY_LIMIT = 3;
+const OWN_PROFILE_RETRY_DELAY_MS = 1500;
 
 const listeners = new Set<() => void>();
 const EMPTY_PROFILE_CACHE: ProfileCache = {};
@@ -48,10 +50,7 @@ function setCachedProfile(memberId: string, profile: MemberOwnProfileView | unde
     emitProfileChange();
 }
 
-export function publishMemberOwnProfile(
-    memberId: string,
-    profile: MemberOwnProfileView,
-): void {
+export function publishMemberOwnProfile(memberId: string, profile: MemberOwnProfileView): void {
     const trimmed = memberId.trim();
 
     if (trimmed === "") {
@@ -105,20 +104,19 @@ export async function loadMemberOwnProfile(
     const request = getMemberProfile(trimmed)
         .then((result) => {
             if (!result.ok) {
-                setCachedProfile(trimmed, undefined);
+                // 실패는 loaded로 두지 않아 다음 조회가 재시도할 수 있게 한다.
                 return undefined;
             }
 
             const profile: MemberOwnProfileView = {
                 nickname: result.profile.nickname,
                 email: result.profile.email,
-                imageUrl: toDisplayProfileImageUrl(result.profile.profileImageKey),
+                imageUrl: result.imageUrl,
             };
             setCachedProfile(trimmed, profile);
             return profile;
         })
         .catch(() => {
-            setCachedProfile(trimmed, undefined);
             return undefined;
         })
         .finally(() => {
@@ -138,18 +136,43 @@ export function useMemberOwnProfile(
         getServerProfileSnapshot,
     );
     const key = memberId?.trim() ?? "";
+    const [retryTick, setRetryTick] = useState(0);
+    const retryCountRef = useRef(0);
 
     useEffect(() => {
-        if (!key) {
-            return;
-        }
-
-        if (loadedMemberIds.has(key)) {
-            return;
-        }
-
-        void loadMemberOwnProfile(key);
+        retryCountRef.current = 0;
     }, [key]);
+
+    useEffect(() => {
+        if (!key || loadedMemberIds.has(key)) {
+            return;
+        }
+
+        let cancelled = false;
+        let timer: number | undefined;
+
+        void loadMemberOwnProfile(key).then((profile) => {
+            if (cancelled || profile || loadedMemberIds.has(key)) {
+                return;
+            }
+
+            if (retryCountRef.current >= OWN_PROFILE_RETRY_LIMIT) {
+                return;
+            }
+
+            retryCountRef.current += 1;
+            timer = window.setTimeout(() => {
+                setRetryTick((value) => value + 1);
+            }, OWN_PROFILE_RETRY_DELAY_MS);
+        });
+
+        return () => {
+            cancelled = true;
+            if (timer !== undefined) {
+                window.clearTimeout(timer);
+            }
+        };
+    }, [key, retryTick]);
 
     if (!key) {
         return undefined;

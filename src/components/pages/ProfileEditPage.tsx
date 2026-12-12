@@ -13,18 +13,16 @@ import {
     normalizeNickname,
     toDisplayProfileImageUrl,
 } from "@/features/mypage/model/MemberProfileEdit";
-import {
-    publishMemberOwnProfile,
-} from "@/features/mypage/model/MemberOwnProfile";
+import { publishMemberOwnProfile } from "@/features/mypage/model/MemberOwnProfile";
 import { createCompressedProfileImage } from "@/features/mypage/model/ProfileImage";
 import { saveSellerPublicProfile } from "@/features/product/model/SellerPublicProfile";
 
 function isPersistableImageUrl(value: string | undefined): value is string {
     return Boolean(
         value &&
-            (value.startsWith("data:image/") ||
-                value.startsWith("http://") ||
-                value.startsWith("https://")),
+        (value.startsWith("data:image/") ||
+            value.startsWith("http://") ||
+            value.startsWith("https://")),
     );
 }
 
@@ -101,7 +99,8 @@ export function ProfileEditPage() {
                 }
 
                 const { profile } = result;
-                const serverImage = toDisplayProfileImageUrl(profile.profileImageKey);
+                const serverImage =
+                    result.imageUrl ?? toDisplayProfileImageUrl(profile.profileImageKey);
 
                 setEmail(profile.email);
                 setNickname(profile.nickname);
@@ -186,9 +185,7 @@ export function ProfileEditPage() {
                 return;
             }
 
-            setError(
-                readError instanceof Error ? readError.message : "사진을 읽지 못했습니다.",
-            );
+            setError(readError instanceof Error ? readError.message : "사진을 읽지 못했습니다.");
         } finally {
             if (readId === photoReadIdRef.current) {
                 setPhotoReading(false);
@@ -248,12 +245,10 @@ export function ProfileEditPage() {
             }
 
             // 상점 저장에는 새로 고른 data URL을 우선 넘긴다. API에 못 보낸 경우에도 반영한다.
-            const sellerImageUrl = imageTouched
-                ? selectedImageUrl ?? result.imageUrl
-                : undefined;
+            const sellerImageUrl = imageTouched ? (selectedImageUrl ?? result.imageUrl) : undefined;
             const displayImageUrl = imageTouched
                 ? sellerImageUrl
-                : result.imageUrl ?? selectedImageUrl;
+                : (result.imageUrl ?? selectedImageUrl);
 
             currentNicknameRef.current = result.nickname;
             loginWithProfile({

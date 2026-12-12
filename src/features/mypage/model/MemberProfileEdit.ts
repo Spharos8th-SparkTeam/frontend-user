@@ -1,14 +1,12 @@
 export const NICKNAME_MAX_LENGTH = 30;
 
-export type NicknameCheckResult =
-    | { ok: true; message: string }
-    | { ok: false; message: string };
+export type NicknameCheckResult = { ok: true; message: string } | { ok: false; message: string };
 
 export function normalizeNickname(value: string): string {
     return value.trim();
 }
 
-// 회원 API의 profileImageKey를 화면용 URL로 쓴다. CDN 키만 오면 표시하지 않는다.
+// 이미 http(s)·data URL인 값만 화면용으로 쓴다. S3 object key는 서버에서 표시 URL로 바꾼다.
 export function toDisplayProfileImageUrl(profileImageKey: string | undefined): string | undefined {
     if (!profileImageKey) {
         return undefined;

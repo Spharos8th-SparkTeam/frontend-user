@@ -2,20 +2,16 @@
 
 // GET /api/v1/users/{userId}. 토큰 sub와 경로 userId가 같을 때만 본인 프로필을 받는다.
 
-import {
-    readUserApiErrorMessage,
-    requestUserApiResponse,
-} from "@/features/auth/api/UserApiClient";
+import { readUserApiErrorMessage, requestUserApiResponse } from "@/features/auth/api/UserApiClient";
 import {
     MEMBER_PROFILE_MISMATCH_MESSAGE,
     type GetMemberProfileResult,
 } from "@/features/mypage/api/MemberProfileResult";
 import { requireUserAuth } from "@/features/mypage/api/RequireUserAuth";
+import { resolveMemberProfileImageUrl } from "@/features/mypage/api/ResolveMemberProfileImageUrl";
 import { toMemberProfileDto } from "@/features/mypage/model/MemberProfile";
 
-export async function getMemberProfile(
-    expectedMemberId: string,
-): Promise<GetMemberProfileResult> {
+export async function getMemberProfile(expectedMemberId: string): Promise<GetMemberProfileResult> {
     try {
         const { authorization, memberId } = await requireUserAuth();
         const expected = expectedMemberId.trim();
@@ -60,7 +56,12 @@ export async function getMemberProfile(
             };
         }
 
-        return { ok: true, profile };
+        return {
+            ok: true,
+            profile,
+            // private 버킷이면 Presigned GET으로 브라우저 표시 URL을 만든다.
+            imageUrl: await resolveMemberProfileImageUrl(profile.profileImageKey),
+        };
     } catch (error) {
         return {
             ok: false,

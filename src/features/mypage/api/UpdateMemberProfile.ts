@@ -2,10 +2,7 @@
 
 // PATCH /api/v1/users/{userId}. nickname·profileImageKey는 보낸 필드만 바꾸고, 나머지는 유지한다.
 
-import {
-    readUserApiErrorMessage,
-    requestUserApiResponse,
-} from "@/features/auth/api/UserApiClient";
+import { readUserApiErrorMessage, requestUserApiResponse } from "@/features/auth/api/UserApiClient";
 import { checkNicknameAvailability } from "@/features/mypage/api/CheckNickname";
 import { getMemberProfile } from "@/features/mypage/api/GetMemberProfile";
 import {
@@ -14,9 +11,9 @@ import {
     type MemberProfileUpdateResult,
 } from "@/features/mypage/api/MemberProfileResult";
 import { requireUserAuth } from "@/features/mypage/api/RequireUserAuth";
+import { resolveMemberProfileImageUrl } from "@/features/mypage/api/ResolveMemberProfileImageUrl";
 import {
     normalizeNickname,
-    toDisplayProfileImageUrl,
     validateNicknameInput,
 } from "@/features/mypage/model/MemberProfileEdit";
 import { toMemberProfileDto } from "@/features/mypage/model/MemberProfile";
@@ -66,13 +63,9 @@ export async function updateMemberProfile(
         } = {
             nickname,
         };
-        const localImageUrl = input.imageTouched
-            ? input.imageUrl?.trim() || undefined
-            : undefined;
+        const localImageUrl = input.imageTouched ? input.imageUrl?.trim() || undefined : undefined;
         const wantsImage = input.imageTouched && Boolean(localImageUrl);
-        const profileImageKey = input.imageTouched
-            ? toProfileImageKey(localImageUrl)
-            : undefined;
+        const profileImageKey = input.imageTouched ? toProfileImageKey(localImageUrl) : undefined;
         const remoteImageSaved = Boolean(profileImageKey);
 
         // 사진을 바꾼 요청만 profileImageKey를 보낸다. 255자를 넘으면 생략하고 상점 프로필에 둔다.
@@ -99,9 +92,7 @@ export async function updateMemberProfile(
 
         const text = await response.text();
         let profile =
-            text.trim() === ""
-                ? undefined
-                : toMemberProfileDto(JSON.parse(text) as unknown);
+            text.trim() === "" ? undefined : toMemberProfileDto(JSON.parse(text) as unknown);
 
         // 204·빈 본문이면 저장은 됐을 수 있어 최신 조회로 결과를 맞춘다.
         if (!profile) {
@@ -131,7 +122,7 @@ export async function updateMemberProfile(
             };
         }
 
-        const apiImageUrl = toDisplayProfileImageUrl(profile.profileImageKey);
+        const apiImageUrl = await resolveMemberProfileImageUrl(profile.profileImageKey);
         // 새 사진을 API에 못 보냈으면 응답의 기존 URL보다 사용자가 고른 값을 쓴다.
         const imageUrl =
             input.imageTouched && wantsImage && !remoteImageSaved
