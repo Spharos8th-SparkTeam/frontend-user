@@ -39,17 +39,16 @@ export function readProfileObjectKey(value: string | undefined): string | undefi
         return undefined;
     };
 
-    const objectKey = fromPath(trimmed);
-
-    if (objectKey) {
-        return objectKey;
+    // 절대 URL은 query를 빼고 pathname만 object key로 본다.
+    if (/^https?:\/\//i.test(trimmed)) {
+        try {
+            return fromPath(new URL(trimmed).pathname);
+        } catch {
+            return undefined;
+        }
     }
 
-    try {
-        return fromPath(new URL(trimmed).pathname);
-    } catch {
-        return undefined;
-    }
+    return fromPath(trimmed);
 }
 
 export async function createProfileImageReadUrl(

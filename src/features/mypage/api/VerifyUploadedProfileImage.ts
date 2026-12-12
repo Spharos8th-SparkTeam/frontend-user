@@ -1,5 +1,6 @@
 import { HeadObjectCommand } from "@aws-sdk/client-s3";
 import { createMediaS3Client } from "@/features/media/api/MediaS3Client";
+import { readMediaUploadGrantFromToken } from "@/features/media/api/MediaUploadGrantStore";
 import {
     DEFAULT_PROFILE_UPLOAD_PREFIX,
     readProfileUploadPrefix,
@@ -36,14 +37,31 @@ function isAllowedProfileObjectKey(objectKey: string): boolean {
     return false;
 }
 
-// PATCH 전에 S3 Head로 프로필 사진 존재·형식·용량을 확인한다.
-export async function verifyUploadedProfileImage(
-    objectKey: string,
-): Promise<VerifyUploadedProfileImageResult> {
-    const trimmed = objectKey.trim();
+// PATCH 전에 grant로 업로더를 확인하고, S3 Head로 존재·형식·용량을 확인한다.
+export async function verifyUploadedProfileImage(input: {
+    memberId: string;
+    objectKey: string;
+    uploadGrant: string | undefined;
+}): Promise<VerifyUploadedProfileImageResult> {
+    const trimmed = input.objectKey.trim();
+    const memberId = input.memberId.trim();
+    const uploadGrant = input.uploadGrant?.trim() ?? "";
 
     if (!isAllowedProfileObjectKey(trimmed)) {
         return { ok: false, message: "프로필 사진 경로가 올바르지 않아요." };
+    }
+
+    if (memberId === "" || uploadGrant === "") {
+        return { ok: false, message: "업로드 증표가 필요해요. 사진을 다시 올려 주세요." };
+    }
+
+    const grant = await readMediaUploadGrantFromToken(uploadGrant, {
+        memberId,
+        objectKey: trimmed,
+    });
+
+    if (!grant) {
+        return { ok: false, message: "업로드 증표가 올바르지 않아요. 사진을 다시 올려 주세요." };
     }
 
     try {
@@ -70,6 +88,10 @@ export async function verifyUploadedProfileImage(
                 ok: false,
                 message: "사진 용량이 2MB를 넘어요. 더 작은 파일을 선택해 주세요.",
             };
+        }
+
+        if (contentType !== grant.contentType || fileSize !== grant.fileSize) {
+            return { ok: false, message: "업로드한 프로필 사진 정보가 요청과 다릅니다." };
         }
 
         return { ok: true, objectKey: trimmed };

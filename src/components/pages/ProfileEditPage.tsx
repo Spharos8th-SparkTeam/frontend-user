@@ -240,7 +240,7 @@ export function ProfileEditPage() {
             const imageTouched = imageTouchedRef.current;
             const selectedImageUrl = isPersistableImageUrl(imageUrl) ? imageUrl : undefined;
             let profileImageValue = imageTouched ? selectedImageUrl : undefined;
-            let uploadedPublicUrl: string | undefined;
+            let uploadGrant: string | undefined;
 
             // 새로 고른 사진은 S3 profile/ 에 올린 뒤 object key만 회원 API에 보낸다.
             if (imageTouched && pendingImageBlobRef.current) {
@@ -257,7 +257,7 @@ export function ProfileEditPage() {
                 }
 
                 profileImageValue = uploaded.objectKey;
-                uploadedPublicUrl = uploaded.publicUrl;
+                uploadGrant = uploaded.uploadGrant;
             }
 
             const result = await updateMemberProfile({
@@ -265,6 +265,7 @@ export function ProfileEditPage() {
                 imageTouched,
                 // 사진을 바꾼 요청에만 key/URL을 넘겨 다른 탭의 최신 사진을 덮지 않는다.
                 imageUrl: imageTouched ? profileImageValue : undefined,
+                uploadGrant,
                 currentNickname: currentNicknameRef.current,
                 nicknameChecked:
                     !nicknameChanged || checkedNickname === normalizeNickname(nickname),
@@ -283,12 +284,10 @@ export function ProfileEditPage() {
 
             // 헤더·마이페이지는 Presigned 표시 URL(result.imageUrl)을 쓴다.
             const displayImageUrl = imageTouched
-                ? result.imageUrl || uploadedPublicUrl || selectedImageUrl
+                ? result.imageUrl || selectedImageUrl
                 : result.imageUrl || selectedImageUrl;
-            // 상점 로컬 폴백에는 만료 없는 공개 경로를 우선 둔다.
-            const sellerImageUrl = imageTouched
-                ? uploadedPublicUrl || result.imageUrl || selectedImageUrl
-                : undefined;
+            // 상점에는 만료 없는 object key를 두고, 조회 때 표시 URL을 발급한다.
+            const sellerImageUrl = imageTouched ? profileImageValue : undefined;
 
             currentNicknameRef.current = result.nickname;
             loginWithProfile({

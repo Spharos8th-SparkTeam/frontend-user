@@ -8,6 +8,7 @@ import {
     resolveProductMediaUrl,
     type HomeProduct,
 } from "@/features/product/api/GetProductApi";
+import { resolveMemberProfileImageUrl } from "@/features/mypage/api/ResolveMemberProfileImageUrl";
 import {
     applySellerPublicProfile,
     readSellerPublicProfile,
@@ -238,11 +239,15 @@ function readMediaImages(value: unknown): string[] {
     return images;
 }
 
-function resolveDetailSeller(sellerUuid: string): Seller {
+async function resolveDetailSeller(sellerUuid: string): Promise<Seller> {
     const resolvedId = resolveSellerId(sellerUuid);
     const seller = findSeller(resolvedId) ?? createFallbackSeller(resolvedId);
+    const withProfile = applySellerPublicProfile({ ...seller, id: resolvedId });
 
-    return applySellerPublicProfile({ ...seller, id: resolvedId });
+    return {
+        ...withProfile,
+        imageUrl: await resolveMemberProfileImageUrl(withProfile.imageUrl),
+    };
 }
 
 function toShopProduct(card: HomeProduct, postedOrder: number): Product {
@@ -274,7 +279,7 @@ function toSellerShopList(
 }
 
 // 응답 형식 오류는 throw. 호출부는 404(undefined)와 구분한다.
-function toProductDetail(value: unknown): ProductDetail {
+async function toProductDetail(value: unknown): Promise<ProductDetail> {
     if (!isProductApiRecord(value)) {
         throw new Error("상품 상세 응답 형식이 다릅니다.");
     }
@@ -308,7 +313,7 @@ function toProductDetail(value: unknown): ProductDetail {
     const createdAt = typeof value.createdAt === "string" ? value.createdAt : undefined;
     const medias = readProductDetailMedias(value.medias);
     const images = readMediaImages(value.medias);
-    const seller = resolveDetailSeller(sellerUuid);
+    const seller = await resolveDetailSeller(sellerUuid);
     const product: Product = {
         id: productUuid,
         title,
@@ -352,7 +357,7 @@ export const getProductDetail = cache(
             return undefined;
         }
 
-        return toProductDetail(body);
+        return await toProductDetail(body);
     },
 );
 
@@ -377,8 +382,13 @@ export const getSellerProfile = cache(
               ])
             : [undefined, undefined];
 
+        const sellerProfile = applySellerPublicProfile({ ...baseSeller, id: resolvedId });
+
         return {
-            seller: applySellerPublicProfile({ ...baseSeller, id: resolvedId }),
+            seller: {
+                ...sellerProfile,
+                imageUrl: await resolveMemberProfileImageUrl(sellerProfile.imageUrl),
+            },
             selling: sellingPage
                 ? toSellerShopList(
                       sellingPage.content,

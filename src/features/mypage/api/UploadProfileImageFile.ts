@@ -38,5 +38,6 @@ export async function uploadProfileImageFile(file: Blob): Promise<ProfileImageUp
         ok: true,
         objectKey: urlResult.data.objectKey,
         publicUrl: urlResult.data.publicUrl,
+        uploadGrant: urlResult.data.uploadGrant,
     };
 }

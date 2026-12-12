@@ -70,9 +70,17 @@ export async function updateMemberProfile(
         const profileImageKey = input.imageTouched ? toProfileImageKey(localImageUrl) : undefined;
         const remoteImageSaved = Boolean(profileImageKey);
 
-        // 사진을 바꾼 요청만 profileImageKey를 보낸다. 255자를 넘으면 생략하고 상점 프로필에 둔다.
+        // 사진을 바꾼 요청만 profileImageKey를 보낸다. 소유자는 uploadGrant로 확인한다.
+        if (input.imageTouched && wantsImage && !profileImageKey) {
+            return { ok: false, message: "프로필 사진 키가 올바르지 않아요. 다시 첨부해 주세요." };
+        }
+
         if (input.imageTouched && profileImageKey !== undefined) {
-            const verified = await verifyUploadedProfileImage(profileImageKey);
+            const verified = await verifyUploadedProfileImage({
+                memberId,
+                objectKey: profileImageKey,
+                uploadGrant: input.uploadGrant,
+            });
 
             if (!verified.ok) {
                 return { ok: false, message: verified.message };
@@ -112,12 +120,16 @@ export async function updateMemberProfile(
         }
 
         if (!profile) {
+            const imageUrl = profileImageKey
+                ? await resolveMemberProfileImageUrl(profileImageKey)
+                : undefined;
+
             return {
                 ok: true,
                 nickname,
                 email: "",
                 memberId: expected,
-                imageUrl: localImageUrl,
+                imageUrl,
                 remoteImageSaved: remoteImageSaved && wantsImage,
             };
         }
@@ -131,13 +143,12 @@ export async function updateMemberProfile(
         }
 
         const apiImageUrl = await resolveMemberProfileImageUrl(profile.profileImageKey);
-        // 새 사진을 API에 못 보냈으면 응답의 기존 URL보다 사용자가 고른 값을 쓴다.
+        const savedImageUrl =
+            apiImageUrl ??
+            (profileImageKey ? await resolveMemberProfileImageUrl(profileImageKey) : undefined);
+        // 화면에는 object key가 아니라 표시 URL만 넘긴다.
         const imageUrl =
-            input.imageTouched && wantsImage && !remoteImageSaved
-                ? localImageUrl
-                : input.imageTouched && !wantsImage
-                  ? undefined
-                  : (apiImageUrl ?? localImageUrl);
+            input.imageTouched && !wantsImage ? undefined : savedImageUrl;
 
         return {
             ok: true,

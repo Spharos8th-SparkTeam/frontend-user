@@ -13,6 +13,8 @@ export type MemberProfileUpdateInput = {
     nickname: string;
     // 사진을 바꾼 요청에만 넣는다. 없으면 PATCH에서 profileImageKey를 생략한다.
     imageUrl?: string;
+    // 새 사진 업로드 때 받은 서명 증표. 저장 시 현재 회원 소유인지 확인한다.
+    uploadGrant?: string;
     imageTouched: boolean;
     currentNickname: string;
     nicknameChecked: boolean;

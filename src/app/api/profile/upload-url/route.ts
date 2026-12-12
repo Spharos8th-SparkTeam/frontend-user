@@ -1,12 +1,12 @@
-import { readAuthorizedMemberId } from "@/features/auth/api/AuthSessionCookie";
 import { createProfileImageUploadUrl } from "@/features/mypage/api/CreateProfileImageUploadUrl";
+import { requireVerifiedMemberAuth } from "@/features/mypage/api/RequireVerifiedMemberAuth";
 import { validateProfileImageUploadUrlRequest } from "@/features/mypage/model/ProfileImageUpload";
 
 export async function POST(request: Request) {
-    const memberId = await readAuthorizedMemberId();
+    const auth = await requireVerifiedMemberAuth();
 
-    if (!memberId) {
-        return Response.json({ message: "로그인이 필요해요." }, { status: 401 });
+    if (!auth.ok) {
+        return Response.json({ message: auth.message }, { status: auth.status });
     }
 
     let body: unknown;
@@ -24,7 +24,10 @@ export async function POST(request: Request) {
     }
 
     try {
-        const payload = await createProfileImageUploadUrl(validated.data);
+        const payload = await createProfileImageUploadUrl({
+            memberId: auth.memberId,
+            request: validated.data,
+        });
 
         return Response.json(payload, { status: 200 });
     } catch (error) {

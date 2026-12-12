@@ -32,6 +32,7 @@ function readUploadUrlPayload(body: unknown): ProfileImageUploadUrlPayload | und
     const publicUrl = typeof body.publicUrl === "string" ? body.publicUrl.trim() : "";
     const contentType = typeof body.contentType === "string" ? body.contentType.trim() : "";
     const expiresIn = typeof body.expiresIn === "number" ? body.expiresIn : Number.NaN;
+    const uploadGrant = typeof body.uploadGrant === "string" ? body.uploadGrant.trim() : "";
     const uploadHeaders = isRecord(body.uploadHeaders) ? body.uploadHeaders : undefined;
     const headerContentType =
         uploadHeaders && typeof uploadHeaders["Content-Type"] === "string"
@@ -41,8 +42,8 @@ function readUploadUrlPayload(body: unknown): ProfileImageUploadUrlPayload | und
     if (
         uploadUrl === "" ||
         objectKey === "" ||
-        publicUrl === "" ||
         contentType === "" ||
+        uploadGrant === "" ||
         !Number.isFinite(expiresIn) ||
         expiresIn <= 0 ||
         headerContentType === ""
@@ -56,6 +57,7 @@ function readUploadUrlPayload(body: unknown): ProfileImageUploadUrlPayload | und
         publicUrl,
         contentType,
         expiresIn,
+        uploadGrant,
         uploadHeaders: {
             "Content-Type": headerContentType,
         },

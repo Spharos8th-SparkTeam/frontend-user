@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createMediaS3Client } from "@/features/media/api/MediaS3Client";
+import { issueMediaUploadGrantToken } from "@/features/media/api/MediaUploadGrantStore";
 import {
     readProfileUploadPrefix,
     resolveMediaObjectPublicUrl,
@@ -39,18 +40,19 @@ function buildProfileObjectKey(contentType: string): string {
     return `${prefix}/${randomUUID()}.${extension}`;
 }
 
-export async function createProfileImageUploadUrl(
-    request: ProfileImageUploadUrlRequest,
-): Promise<ProfileImageUploadUrlPayload> {
+export async function createProfileImageUploadUrl(params: {
+    memberId: string;
+    request: ProfileImageUploadUrlRequest;
+}): Promise<ProfileImageUploadUrlPayload> {
     const { client, config } = createMediaS3Client();
-    const contentType = request.contentType.trim().toLowerCase();
+    const contentType = params.request.contentType.trim().toLowerCase();
     const objectKey = buildProfileObjectKey(contentType);
 
     const command = new PutObjectCommand({
         Bucket: config.bucketName,
         Key: objectKey,
         ContentType: contentType,
-        ContentLength: request.fileSize,
+        ContentLength: params.request.fileSize,
     });
 
     const uploadUrl = await getSignedUrl(client, command, {
@@ -59,10 +61,12 @@ export async function createProfileImageUploadUrl(
     });
 
     const publicUrl = resolveMediaObjectPublicUrl(objectKey);
-
-    if (publicUrl === "") {
-        throw new Error("프로필 사진 공개 URL을 만들지 못했어요. S3 설정을 확인해 주세요.");
-    }
+    const { token: uploadGrant } = await issueMediaUploadGrantToken({
+        memberId: params.memberId,
+        objectKey,
+        contentType,
+        fileSize: params.request.fileSize,
+    });
 
     return {
         uploadUrl,
@@ -70,6 +74,7 @@ export async function createProfileImageUploadUrl(
         publicUrl,
         contentType,
         expiresIn: MEDIA_UPLOAD_URL_EXPIRES_IN_SECONDS,
+        uploadGrant,
         uploadHeaders: {
             "Content-Type": contentType,
         },

@@ -17,6 +17,8 @@ export type ProfileImageUploadUrlPayload = {
     publicUrl: string;
     contentType: string;
     expiresIn: number;
+    // 회원·object key를 묶은 서명 증표. 프로필 저장 때 소유자 확인에 쓴다.
+    uploadGrant: string;
     uploadHeaders: {
         "Content-Type": string;
     };
@@ -27,7 +29,7 @@ export type ProfileImageUploadUrlResult =
     | { ok: false; message: string; status?: number };
 
 export type ProfileImageUploadFileResult =
-    | { ok: true; objectKey: string; publicUrl: string }
+    | { ok: true; objectKey: string; publicUrl: string; uploadGrant: string }
     | { ok: false; message: string };
 
 export function isProfileImageUploadContentType(
