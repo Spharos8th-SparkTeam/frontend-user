@@ -4,8 +4,10 @@
 // 조회 주체는 서명·만료가 검증된 로그인 JWT의 sub(회원 UUID)다.
 import {
     clearAuthSession,
+    readAuthAccessToken,
     readAuthMemberSession,
 } from "@/features/auth/api/AuthSessionCookie";
+import { issueGatewayInternalToken } from "@/features/auth/api/GatewayInternalToken";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import {
     ORDER_TAB,
@@ -47,6 +49,46 @@ function readTradeApiUrl(): string {
     }
 
     return url;
+}
+
+function isTradeApiViaGateway(): boolean {
+    const flag = process.env.TRADE_API_VIA_GATEWAY?.trim().toLowerCase();
+
+    // 명시 설정을 URL 추론보다 우선한다. false인데 포트 8000이면 직접 호출(X-Internal-Token)이다.
+    if (flag === "true") {
+        return true;
+    }
+
+    if (flag === "false") {
+        return false;
+    }
+
+    const url = process.env.TRADE_API_URL?.trim() ?? "";
+
+    return /:\/\/[^/]*:8000(?:\/|$)/.test(url) || /\/\/localhost:8000(?:\/|$)/.test(url);
+}
+
+async function buildTradeHeaders(memberId: string): Promise<Record<string, string>> {
+    const headers: Record<string, string> = {
+        Accept: "application/json",
+        "X-Member-UUID": memberId,
+    };
+
+    if (isTradeApiViaGateway()) {
+        const authorization = await readAuthAccessToken();
+
+        if (!authorization) {
+            throw new Error("로그인이 필요해요. Gateway 구매/배송 API는 Access Token이 필요합니다.");
+        }
+
+        headers.Authorization = authorization;
+        return headers;
+    }
+
+    // 구매/배송 서비스 직접 호출: Gateway와 같은 X-Internal-Token을 만든다.
+    headers["X-Internal-Token"] = await issueGatewayInternalToken(memberId);
+
+    return headers;
 }
 
 // 로그인 쿠키의 회원 UUID를 조회 주체로 쓴다. 만료는 일반 미로그인과 구분한다.
@@ -113,13 +155,23 @@ async function readErrorMessage(response: Response): Promise<string | undefined>
 
 async function requestTradeApi(path: string): Promise<unknown> {
     const memberId = await readTradeMemberUuid();
+    let headers: Record<string, string>;
+
+    try {
+        headers = await buildTradeHeaders(memberId);
+    } catch (error) {
+        throw new Error(
+            error instanceof Error && error.message.trim() !== ""
+                ? error.message.trim()
+                : "구매/배송 API 인증 헤더를 만들지 못했어요.",
+        );
+    }
+
     let response: Response;
 
     try {
         response = await fetch(`${readTradeApiUrl()}${path}`, {
-            headers: {
-                "X-Member-UUID": memberId,
-            },
+            headers,
             signal: AbortSignal.timeout(TRADE_API_TIMEOUT_MS),
             cache: "no-store",
         });
