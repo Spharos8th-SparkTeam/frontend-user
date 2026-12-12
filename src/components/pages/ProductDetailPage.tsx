@@ -192,6 +192,7 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                                 <Avatar
                                     initial={sellerDisplayName}
                                     imageUrl={sellerDisplayImageUrl}
+                                    fallbackImageUrl={seller.imageUrl}
                                 />
                                 <div>
                                     <p className="text-sm font-medium text-[#29264B]">

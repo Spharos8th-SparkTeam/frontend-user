@@ -1,3 +1,4 @@
+import { resolveSellerProfileDisplayImageUrl } from "@/features/mypage/api/ResolveMemberProfileImageUrl";
 import { fetchPublicSellerProfile } from "@/features/product/api/GetPublicSellerProfile";
 import { readSellerPublicProfile } from "@/features/product/api/SellerPublicProfileStore";
 import { isMemberSellerId, resolveSellerId } from "@/features/product/model/Seller";
@@ -21,14 +22,17 @@ export async function GET(request: Request) {
             return Response.json(
                 {
                     name: apiResult.profile.nickname,
-                    // 서버에서 키를 표시 URL로 바꾼 값을 쓰고, 없으면 로컬 상점 사진으로 폴백한다.
-                    imageUrl: apiResult.profile.imageUrl || localProfile?.imageUrl,
+                    // API 사진을 우선하고, 키가 없거나 표시 URL이 없을 때만 로컬 사진으로 폴백한다.
+                    imageUrl: await resolveSellerProfileDisplayImageUrl(
+                        apiResult.profile.imageUrl || localProfile?.imageUrl,
+                    ),
                 },
                 { status: 200 },
             );
         }
 
-        if (apiResult.reason === "not_found" && !localProfile) {
+        // 정지·탈퇴·없음 404는 로컬 프로필이 있어도 공개하지 않는다.
+        if (apiResult.reason === "not_found") {
             return Response.json({ message: apiResult.message }, { status: 404 });
         }
     }
@@ -37,5 +41,11 @@ export async function GET(request: Request) {
         return Response.json({}, { status: 200 });
     }
 
-    return Response.json(localProfile, { status: 200 });
+    return Response.json(
+        {
+            name: localProfile.name,
+            imageUrl: await resolveSellerProfileDisplayImageUrl(localProfile.imageUrl),
+        },
+        { status: 200 },
+    );
 }

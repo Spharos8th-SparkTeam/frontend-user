@@ -9,6 +9,7 @@ import { checkNicknameAvailability } from "@/features/mypage/api/CheckNickname";
 import { getMemberProfile } from "@/features/mypage/api/GetMemberProfile";
 import { MEMBER_PROFILE_MISMATCH_MESSAGE } from "@/features/mypage/api/MemberProfileResult";
 import { updateMemberProfile } from "@/features/mypage/api/UpdateMemberProfile";
+import { uploadProfileImage } from "@/features/mypage/api/UploadProfileImage";
 import {
     normalizeNickname,
     toDisplayProfileImageUrl,
@@ -223,11 +224,26 @@ export function ProfileEditPage() {
                 normalizeNickname(nickname) !== normalizeNickname(currentNicknameRef.current);
             const imageTouched = imageTouchedRef.current;
             const selectedImageUrl = isPersistableImageUrl(imageUrl) ? imageUrl : undefined;
+            let profileImageKey: string | undefined;
+
+            // 새 사진은 S3에 올린 뒤 object key만 회원 PATCH에 넣는다.
+            if (imageTouched && selectedImageUrl?.startsWith("data:image/")) {
+                const uploaded = await uploadProfileImage(selectedImageUrl);
+
+                if (!uploaded.ok) {
+                    setError(uploaded.message);
+                    return;
+                }
+
+                profileImageKey = uploaded.objectKey;
+            }
+
             const result = await updateMemberProfile({
                 nickname,
                 imageTouched,
-                // 사진을 바꾼 요청에만 URL을 넘겨 다른 탭의 최신 사진을 덮지 않는다.
+                // 미리보기 URL은 화면용이고, PATCH에는 object key만 보낸다.
                 imageUrl: imageTouched ? selectedImageUrl : undefined,
+                profileImageKey,
                 currentNickname: currentNicknameRef.current,
                 nicknameChecked:
                     !nicknameChanged || checkedNickname === normalizeNickname(nickname),
@@ -244,8 +260,8 @@ export function ProfileEditPage() {
                 return;
             }
 
-            // 상점 저장에는 새로 고른 data URL을 우선 넘긴다. API에 못 보낸 경우에도 반영한다.
-            const sellerImageUrl = imageTouched ? (selectedImageUrl ?? result.imageUrl) : undefined;
+            // 저장 뒤에는 서버가 만든 표시 URL을 쓰고, 없으면 방금 고른 미리보기를 유지한다.
+            const sellerImageUrl = imageTouched ? (result.imageUrl ?? selectedImageUrl) : undefined;
             const displayImageUrl = imageTouched
                 ? sellerImageUrl
                 : (result.imageUrl ?? selectedImageUrl);
@@ -292,15 +308,8 @@ export function ProfileEditPage() {
                 return;
             }
 
-            const photoSavedLocallyOnly =
-                imageTouched && Boolean(selectedImageUrl) && !result.remoteImageSaved;
-
             imageTouchedRef.current = false;
-            setSuccess(
-                photoSavedLocallyOnly
-                    ? "회원 정보를 저장했어요. 프로필 사진은 상점 프로필에 반영했어요."
-                    : "회원 정보를 저장했어요.",
-            );
+            setSuccess("회원 정보를 저장했어요.");
             router.push("/mypage");
             router.refresh();
         } catch (saveError) {

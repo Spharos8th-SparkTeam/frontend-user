@@ -271,7 +271,12 @@ export function SellerPage({ profile }: SellerPageProps) {
         <section className="mt-10 flex flex-col gap-8">
             <header className="flex flex-col gap-2 border border-clay-line rounded-2xl bg-white p-4">
                 <div className="flex items-center gap-4">
-                    <Avatar initial={shopName} size="lg" imageUrl={shopImageUrl} />
+                    <Avatar
+                        initial={shopName}
+                        size="lg"
+                        imageUrl={shopImageUrl}
+                        fallbackImageUrl={seller.imageUrl}
+                    />
                     <div>
                         <Heading level="h2">{shopName}</Heading>
                         <p className="mt-3 text-sm text-[#6B678A]">

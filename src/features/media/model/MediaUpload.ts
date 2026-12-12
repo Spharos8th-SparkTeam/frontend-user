@@ -45,6 +45,7 @@ export const MEDIA_UPLOAD_MAX_BYTES = 20 * 1024 * 1024;
 export const MEDIA_UPLOAD_PURPOSE = {
     PRODUCT: "product",
     CHAT: "chat",
+    PROFILE: "profile",
 } as const;
 
 export type MediaUploadPurpose =
@@ -54,7 +55,7 @@ export type MediaUploadUrlRequest = {
     contentType: string;
     fileName: string;
     fileSize: number;
-    // object key 접두사 구분. 기본 product, 채팅은 chat
+    // object key 접두사 구분. 기본 product, 채팅은 chat, 프로필은 profile
     purpose?: MediaUploadPurpose;
 };
 
@@ -268,12 +269,17 @@ export function validateMediaUploadUrlRequest(
     if (purposeRaw !== "") {
         if (
             purposeRaw !== MEDIA_UPLOAD_PURPOSE.PRODUCT &&
-            purposeRaw !== MEDIA_UPLOAD_PURPOSE.CHAT
+            purposeRaw !== MEDIA_UPLOAD_PURPOSE.CHAT &&
+            purposeRaw !== MEDIA_UPLOAD_PURPOSE.PROFILE
         ) {
-            return { ok: false, message: "purpose는 product 또는 chat이어야 해요." };
+            return { ok: false, message: "purpose는 product, chat 또는 profile이어야 해요." };
         }
 
         purpose = purposeRaw;
+    }
+
+    if (purpose === MEDIA_UPLOAD_PURPOSE.PROFILE && !contentType.startsWith("image/")) {
+        return { ok: false, message: "프로필 사진은 png, jpg, jpeg만 올릴 수 있어요." };
     }
 
     return {

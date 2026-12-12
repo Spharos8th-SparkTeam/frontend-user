@@ -13,6 +13,8 @@ export type MemberProfileUpdateInput = {
     nickname: string;
     // 사진을 바꾼 요청에만 넣는다. 없으면 PATCH에서 profileImageKey를 생략한다.
     imageUrl?: string;
+    // S3 업로드 후 object key. data URL은 서버에 보내지 않는다.
+    profileImageKey?: string;
     imageTouched: boolean;
     currentNickname: string;
     nicknameChecked: boolean;
@@ -26,7 +28,6 @@ export type MemberProfileUpdateResult =
           imageUrl?: string;
           email: string;
           memberId: string;
-          // data URL은 회원 API 255자 제한으로 못 보낼 수 있다. 상점 프로필 저장이 필요하다.
           remoteImageSaved: boolean;
       }
     | { ok: false; message: string; reason?: MemberProfileFailureReason };

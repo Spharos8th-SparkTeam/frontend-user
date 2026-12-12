@@ -15,11 +15,14 @@ type ProfileCache = Record<string, MemberOwnProfileView | undefined>;
 
 const OWN_PROFILE_RETRY_LIMIT = 3;
 const OWN_PROFILE_RETRY_DELAY_MS = 1500;
+// Presigned GET은 1시간이라, 그 전에 다시 받아 만료 URL 403을 막는다.
+export const MEMBER_OWN_PROFILE_CACHE_TTL_MS = 50 * 60 * 1000;
 
 const listeners = new Set<() => void>();
 const EMPTY_PROFILE_CACHE: ProfileCache = {};
 let cache: ProfileCache = EMPTY_PROFILE_CACHE;
 const loadedMemberIds = new Set<string>();
+const loadedAtByMemberId = new Map<string, number>();
 const inflightByMemberId = new Map<string, Promise<MemberOwnProfileView | undefined>>();
 
 function emitProfileChange() {
@@ -41,12 +44,33 @@ function getServerProfileSnapshot(): ProfileCache {
     return EMPTY_PROFILE_CACHE;
 }
 
+function isFreshMemberOwnProfile(memberId: string): boolean {
+    const loadedAt = loadedAtByMemberId.get(memberId);
+
+    return (
+        loadedMemberIds.has(memberId) &&
+        loadedAt !== undefined &&
+        Date.now() - loadedAt < MEMBER_OWN_PROFILE_CACHE_TTL_MS
+    );
+}
+
+function remainingMemberOwnProfileTtlMs(memberId: string): number {
+    const loadedAt = loadedAtByMemberId.get(memberId);
+
+    if (loadedAt === undefined) {
+        return 0;
+    }
+
+    return Math.max(0, MEMBER_OWN_PROFILE_CACHE_TTL_MS - (Date.now() - loadedAt));
+}
+
 function setCachedProfile(memberId: string, profile: MemberOwnProfileView | undefined) {
     cache = {
         ...cache,
         [memberId]: profile,
     };
     loadedMemberIds.add(memberId);
+    loadedAtByMemberId.set(memberId, Date.now());
     emitProfileChange();
 }
 
@@ -71,6 +95,7 @@ export function clearMemberOwnProfile(memberId?: string): void {
         delete next[key];
         cache = next;
         loadedMemberIds.delete(key);
+        loadedAtByMemberId.delete(key);
         inflightByMemberId.delete(key);
         emitProfileChange();
         return;
@@ -78,6 +103,7 @@ export function clearMemberOwnProfile(memberId?: string): void {
 
     cache = EMPTY_PROFILE_CACHE;
     loadedMemberIds.clear();
+    loadedAtByMemberId.clear();
     inflightByMemberId.clear();
     emitProfileChange();
 }
@@ -91,7 +117,7 @@ export async function loadMemberOwnProfile(
         return undefined;
     }
 
-    if (loadedMemberIds.has(trimmed)) {
+    if (isFreshMemberOwnProfile(trimmed)) {
         return cache[trimmed];
     }
 
@@ -144,15 +170,34 @@ export function useMemberOwnProfile(
     }, [key]);
 
     useEffect(() => {
-        if (!key || loadedMemberIds.has(key)) {
+        if (!key) {
             return;
         }
 
         let cancelled = false;
         let timer: number | undefined;
 
+        if (isFreshMemberOwnProfile(key)) {
+            timer = window.setTimeout(() => {
+                setRetryTick((value) => value + 1);
+            }, remainingMemberOwnProfileTtlMs(key) || MEMBER_OWN_PROFILE_CACHE_TTL_MS);
+            return () => {
+                cancelled = true;
+                if (timer !== undefined) {
+                    window.clearTimeout(timer);
+                }
+            };
+        }
+
         void loadMemberOwnProfile(key).then((profile) => {
-            if (cancelled || profile || loadedMemberIds.has(key)) {
+            if (cancelled) {
+                return;
+            }
+
+            if (profile || isFreshMemberOwnProfile(key)) {
+                timer = window.setTimeout(() => {
+                    setRetryTick((value) => value + 1);
+                }, remainingMemberOwnProfileTtlMs(key) || MEMBER_OWN_PROFILE_CACHE_TTL_MS);
                 return;
             }
 

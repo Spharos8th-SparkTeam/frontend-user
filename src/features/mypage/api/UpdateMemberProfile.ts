@@ -11,14 +11,13 @@ import {
     type MemberProfileUpdateResult,
 } from "@/features/mypage/api/MemberProfileResult";
 import { requireUserAuth } from "@/features/mypage/api/RequireUserAuth";
+import { readProfileObjectKey } from "@/features/mypage/api/CreateProfileImageReadUrl";
 import { resolveMemberProfileImageUrl } from "@/features/mypage/api/ResolveMemberProfileImageUrl";
 import {
     normalizeNickname,
     validateNicknameInput,
 } from "@/features/mypage/model/MemberProfileEdit";
 import { toMemberProfileDto } from "@/features/mypage/model/MemberProfile";
-
-const PROFILE_IMAGE_KEY_MAX_LENGTH = 255;
 
 export async function updateMemberProfile(
     input: MemberProfileUpdateInput,
@@ -64,11 +63,17 @@ export async function updateMemberProfile(
             nickname,
         };
         const localImageUrl = input.imageTouched ? input.imageUrl?.trim() || undefined : undefined;
-        const wantsImage = input.imageTouched && Boolean(localImageUrl);
-        const profileImageKey = input.imageTouched ? toProfileImageKey(localImageUrl) : undefined;
+        const wantsImage = input.imageTouched && Boolean(localImageUrl || input.profileImageKey);
+        const profileImageKey = input.imageTouched
+            ? readProfileObjectKey(input.profileImageKey)
+            : undefined;
         const remoteImageSaved = Boolean(profileImageKey);
 
-        // 사진을 바꾼 요청만 profileImageKey를 보낸다. 255자를 넘으면 생략하고 상점 프로필에 둔다.
+        // 사진을 바꾼 요청만 S3 object key를 보낸다. data URL은 255자 제한 때문에 PATCH에 넣지 않는다.
+        if (input.imageTouched && wantsImage && !profileImageKey) {
+            return { ok: false, message: "프로필 사진 키가 올바르지 않아요. 다시 첨부해 주세요." };
+        }
+
         if (input.imageTouched && profileImageKey !== undefined) {
             body.profileImageKey = profileImageKey;
         }
@@ -145,18 +150,4 @@ export async function updateMemberProfile(
             message: error instanceof Error ? error.message : "회원 정보를 저장하지 못했어요.",
         };
     }
-}
-
-function toProfileImageKey(imageUrl: string | undefined): string | undefined {
-    const trimmed = imageUrl?.trim();
-
-    if (!trimmed) {
-        return undefined;
-    }
-
-    if (trimmed.length > PROFILE_IMAGE_KEY_MAX_LENGTH) {
-        return undefined;
-    }
-
-    return trimmed;
 }

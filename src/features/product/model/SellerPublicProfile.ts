@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { publishSellerPublicProfile } from "@/features/product/api/SellerPublicProfileActions";
 import type {
     SellerImageMode,
@@ -14,8 +14,11 @@ const SELLER_PUBLIC_PROFILE_API_PATH = "/api/seller-public-profile";
 
 const listeners = new Set<() => void>();
 const EMPTY_PROFILE_CACHE: ProfileCache = {};
+// Presigned GET은 1시간이라, 그 전에 다시 받아 만료 URL 403을 막는다.
+export const SELLER_PUBLIC_PROFILE_CACHE_TTL_MS = 50 * 60 * 1000;
 let cache: ProfileCache = EMPTY_PROFILE_CACHE;
 const loadedSellerIds = new Set<string>();
+const loadedAtBySellerId = new Map<string, number>();
 const inflightBySellerId = new Map<string, Promise<SellerPublicProfile | undefined>>();
 
 function emitProfileChange() {
@@ -45,8 +48,28 @@ function readCacheKeys(sellerId: string): string[] {
     return trimmed === resolved ? [trimmed] : [trimmed, resolved];
 }
 
-function hasLoadedSellerProfile(sellerId: string): boolean {
-    return readCacheKeys(sellerId).some((key) => loadedSellerIds.has(key));
+function isFreshSellerProfile(sellerId: string): boolean {
+    return readCacheKeys(sellerId).some((key) => {
+        const loadedAt = loadedAtBySellerId.get(key);
+
+        return (
+            loadedSellerIds.has(key) &&
+            loadedAt !== undefined &&
+            Date.now() - loadedAt < SELLER_PUBLIC_PROFILE_CACHE_TTL_MS
+        );
+    });
+}
+
+function remainingSellerProfileTtlMs(sellerId: string): number {
+    const loadedAt = readCacheKeys(sellerId)
+        .map((key) => loadedAtBySellerId.get(key))
+        .find((value) => value !== undefined);
+
+    if (loadedAt === undefined) {
+        return 0;
+    }
+
+    return Math.max(0, SELLER_PUBLIC_PROFILE_CACHE_TTL_MS - (Date.now() - loadedAt));
 }
 
 function readCachedSellerProfile(sellerId: string): SellerPublicProfile | undefined {
@@ -67,8 +90,11 @@ function setCachedProfile(sellerId: string, profile: SellerPublicProfile | undef
         [key]: profile,
         [sellerId]: profile,
     };
+    const loadedAt = Date.now();
     loadedSellerIds.add(key);
     loadedSellerIds.add(sellerId);
+    loadedAtBySellerId.set(key, loadedAt);
+    loadedAtBySellerId.set(sellerId, loadedAt);
     emitProfileChange();
 }
 
@@ -136,7 +162,7 @@ export async function loadSellerPublicProfile(
         return undefined;
     }
 
-    if (hasLoadedSellerProfile(trimmed)) {
+    if (isFreshSellerProfile(trimmed)) {
         return readCachedSellerProfile(trimmed);
     }
 
@@ -188,17 +214,52 @@ export function useSellerPublicProfile(sellerId: string | undefined): SellerPubl
         getServerProfileSnapshot,
     );
     const key = sellerId?.trim() ? resolveSellerId(sellerId.trim()) : "";
+    const [refreshTick, setRefreshTick] = useState(0);
 
     useEffect(() => {
-        if (!key || hasLoadedSellerProfile(key)) {
+        if (!key) {
             return;
         }
 
-        void loadSellerPublicProfile(key).catch(() => {
-            // 실패해도 같은 키를 로드 완료로 두어 재요청 루프를 막는다.
-            setCachedProfile(key, undefined);
-        });
-    }, [key]);
+        let cancelled = false;
+        let timer: number | undefined;
+
+        function scheduleRefresh() {
+            if (cancelled) {
+                return;
+            }
+
+            timer = window.setTimeout(() => {
+                setRefreshTick((value) => value + 1);
+            }, remainingSellerProfileTtlMs(key) || SELLER_PUBLIC_PROFILE_CACHE_TTL_MS);
+        }
+
+        if (isFreshSellerProfile(key)) {
+            scheduleRefresh();
+            return () => {
+                cancelled = true;
+                if (timer !== undefined) {
+                    window.clearTimeout(timer);
+                }
+            };
+        }
+
+        void loadSellerPublicProfile(key)
+            .catch(() => {
+                // 실패해도 같은 키를 로드 완료로 두어 재요청 루프를 막는다.
+                setCachedProfile(key, undefined);
+            })
+            .finally(() => {
+                scheduleRefresh();
+            });
+
+        return () => {
+            cancelled = true;
+            if (timer !== undefined) {
+                window.clearTimeout(timer);
+            }
+        };
+    }, [key, refreshTick]);
 
     if (!key) {
         return undefined;

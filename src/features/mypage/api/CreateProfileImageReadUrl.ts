@@ -9,6 +9,29 @@ import {
 // 표시용 GET URL. 버킷이 private여도 브라우저에서 사진을 읽을 수 있게 한다.
 export const PROFILE_IMAGE_READ_URL_EXPIRES_IN_SECONDS = 60 * 60;
 
+const PROFILE_OBJECT_UUID =
+    "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const PROFILE_OBJECT_EXT = "(?:jpe?g|png)";
+
+function isAllowedProfilePrefix(prefix: string, configuredPrefix: string): boolean {
+    return prefix === configuredPrefix || prefix === "profile" || prefix === "profiles";
+}
+
+function isProfileObjectKey(key: string): boolean {
+    const configuredPrefix = readProfileUploadPrefix() || DEFAULT_PROFILE_UPLOAD_PREFIX;
+    const pattern = new RegExp(
+        `^([^/]+)/(?:${PROFILE_OBJECT_UUID}/)?${PROFILE_OBJECT_UUID}\\.${PROFILE_OBJECT_EXT}$`,
+        "i",
+    );
+    const match = key.match(pattern);
+
+    if (!match) {
+        return false;
+    }
+
+    return isAllowedProfilePrefix(match[1], configuredPrefix);
+}
+
 export function readProfileObjectKey(value: string | undefined): string | undefined {
     const trimmed = value?.trim() ?? "";
 
@@ -20,11 +43,10 @@ export function readProfileObjectKey(value: string | undefined): string | undefi
         return undefined;
     }
 
-    const prefix = readProfileUploadPrefix() || DEFAULT_PROFILE_UPLOAD_PREFIX;
     const key = trimmed.replace(/^\/+/, "");
 
-    // 백엔드 DTO 예시가 profiles/ 이라 현재 접두사와 함께 허용한다.
-    if (key.startsWith(`${prefix}/`) || key.startsWith("profile/") || key.startsWith("profiles/")) {
+    // 접두사만 있는 경로는 거절하고, profile/{uuid}.ext 또는 profile/{memberId}/{uuid}.ext만 허용한다.
+    if (isProfileObjectKey(key)) {
         return key;
     }
 
@@ -32,11 +54,7 @@ export function readProfileObjectKey(value: string | undefined): string | undefi
         const url = new URL(trimmed);
         const objectKey = url.pathname.replace(/^\/+/, "");
 
-        if (
-            objectKey.startsWith(`${prefix}/`) ||
-            objectKey.startsWith("profile/") ||
-            objectKey.startsWith("profiles/")
-        ) {
+        if (isProfileObjectKey(objectKey)) {
             return objectKey;
         }
     } catch {

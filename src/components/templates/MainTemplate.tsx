@@ -188,6 +188,7 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
               chatHref: "/chat",
               userName: ownProfile?.nickname || member.name,
               userImageUrl: ownProfile?.imageUrl,
+              userFallbackImageUrl: member.imageUrl,
               onUserMenuClick: () => router.push("/mypage"),
               logoutLabel: translate(locale, "logout"),
               onLogout: async () => {
