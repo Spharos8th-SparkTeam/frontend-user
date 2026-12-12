@@ -12,6 +12,7 @@ type ChatThreadProps = {
     draft: string;
     attachments: ChatAttachment[];
     translatedIds: Set<string>;
+    translatingMessageId?: string;
     freezeMessage?: string;
     notice?: string;
     attachDisabled?: boolean;
@@ -34,6 +35,7 @@ export function ChatThread({
     draft,
     attachments,
     translatedIds,
+    translatingMessageId,
     freezeMessage,
     notice,
     attachDisabled = false,
@@ -93,7 +95,10 @@ export function ChatThread({
                     {notice}
                 </p>
             ) : null}
-            <div ref={messageListRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
+            <div
+                ref={messageListRef}
+                className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4"
+            >
                 {messages.map((message) =>
                     message.sender === "system" ? (
                         <ChatSystemCard
@@ -108,6 +113,7 @@ export function ChatThread({
                             key={message.id}
                             message={message}
                             showOriginal={!translatedIds.has(message.id)}
+                            translating={translatingMessageId === message.id}
                             onToggleTranslate={() => onToggleTranslate(message.id)}
                         />
                     ),

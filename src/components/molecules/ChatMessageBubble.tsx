@@ -4,12 +4,14 @@ import type { ChatMessage } from "@/features/chat/model/Chat";
 type ChatMessageBubbleProps = {
     message: ChatMessage;
     showOriginal: boolean;
+    translating?: boolean;
     onToggleTranslate: () => void;
 };
 
 export function ChatMessageBubble({
     message,
     showOriginal,
+    translating = false,
     onToggleTranslate,
 }: ChatMessageBubbleProps) {
     const mine = message.sender === "me";
@@ -17,6 +19,8 @@ export function ChatMessageBubble({
         !showOriginal && message.translatedContent ? message.translatedContent : message.content;
     const hasBody = body.trim() !== "";
     const attachments = message.attachments ?? [];
+    // 본문 없는(미디어만) 메시지는 backend-chat이 번역을 거절한다.
+    const canTranslate = !mine && message.sender === "peer" && message.content.trim() !== "";
 
     return (
         <div className={`flex ${mine ? "justify-end" : "justify-start"}`}>
@@ -51,7 +55,8 @@ export function ChatMessageBubble({
                                         <span
                                             className={`text-xs ${mine ? "text-white/80" : "text-[#6B678A]"}`}
                                         >
-                                            {file.kind === "video" ? "동영상" : "사진"} · {file.name}
+                                            {file.kind === "video" ? "동영상" : "사진"} ·{" "}
+                                            {file.name}
                                         </span>
                                     )}
                                 </li>
@@ -63,13 +68,18 @@ export function ChatMessageBubble({
                     className={`mt-1 flex items-center gap-2 ${mine ? "justify-end" : "justify-start"}`}
                 >
                     <span className="text-[11px] text-[#6B678A]">{message.createdAt}</span>
-                    {!mine && message.sender === "peer" ? (
+                    {canTranslate ? (
                         <Button
                             variant="ghost"
                             className="h-auto px-1.5 py-0.5 text-[11px] text-[#6B678A]"
+                            disabled={translating}
                             onClick={onToggleTranslate}
                         >
-                            {showOriginal || !message.translatedContent ? "번역하기" : "원문 보기"}
+                            {translating
+                                ? "번역 중…"
+                                : showOriginal || !message.translatedContent
+                                  ? "번역하기"
+                                  : "원문 보기"}
                         </Button>
                     ) : null}
                 </div>

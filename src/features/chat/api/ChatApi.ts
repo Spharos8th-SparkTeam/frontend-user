@@ -43,7 +43,64 @@ export type SendChatMessageResult =
     { ok: true; message: ChatMessage; memberId: string } | ChatApiFailure;
 
 export type TranslateChatMessageResult =
-    { ok: true; messageId: string; translatedContent: string } | ChatApiFailure;
+    | {
+          ok: true;
+          messageId: string;
+          targetLanguage: string;
+          translatedContent: string;
+      }
+    | ChatApiFailure;
+
+// backend-chat ErrorCode — Google Translation 호출 결과
+const TRANSLATION_LOCKED_CODE = 9001;
+const TRANSLATION_FAILED_CODE = 5021;
+const INVALID_REQUEST_CODE = 4002;
+
+function readErrorCode(body: unknown): number | undefined {
+    if (!isRecord(body) || typeof body.code !== "number" || !Number.isFinite(body.code)) {
+        return undefined;
+    }
+
+    return body.code;
+}
+
+function normalizeTargetLanguage(value: string): string | undefined {
+    const language = value.trim().toLowerCase();
+
+    // backend-chat: en, ceb, en-US처럼 2~3글자(+옵션 지역)만 허용
+    if (!/^[a-z]{2,3}(?:-[a-z]{2})?$/i.test(language)) {
+        return undefined;
+    }
+
+    return language;
+}
+
+function readTranslateErrorMessage(body: unknown, status: number): string {
+    const code = readErrorCode(body);
+    const detail = readErrorMessage(body, "");
+
+    if (code === TRANSLATION_LOCKED_CODE || status === 429) {
+        return detail || "번역 요청이 잠시 제한됐어요. 10초 뒤 다시 시도해 주세요.";
+    }
+
+    if (code === TRANSLATION_FAILED_CODE || status === 502) {
+        return detail || "번역 서비스에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.";
+    }
+
+    if (code === INVALID_REQUEST_CODE || status === 400) {
+        return detail || "번역할 본문이 없거나 요청이 올바르지 않아요.";
+    }
+
+    if (status === 404) {
+        return detail || "메시지를 찾을 수 없어요.";
+    }
+
+    if (status === 403) {
+        return detail || "이 채팅방 참여자만 번역할 수 있어요.";
+    }
+
+    return detail || `번역에 실패했어요. (${status})`;
+}
 
 function isChatApiConfigured(): boolean {
     return Boolean(process.env.CHAT_API_URL?.trim());
@@ -433,6 +490,18 @@ export async function listChatRooms(): Promise<ListChatRoomsResult> {
     }
 
     if (!result.response.ok) {
+        // Gateway JWT 불일치·만료면 목업으로 바꾸지 않고 재로그인을 안내한다.
+        if (result.response.status === 401) {
+            return {
+                ok: false,
+                status: 401,
+                message:
+                    readErrorMessage(result.body, "") ||
+                    "채팅 인증에 실패했어요. 다시 로그인한 뒤 목록을 확인해 주세요.",
+                fallbackMock: false,
+            };
+        }
+
         return {
             ok: false,
             status: result.response.status,
@@ -844,8 +913,13 @@ export async function translateChatMessageApi(input: {
     }
 
     const messageId = input.messageId.trim();
-    const targetLanguage = input.targetLanguage.trim() || "ko";
+    const targetLanguage = normalizeTargetLanguage(input.targetLanguage) ?? "ko";
 
+    if (messageId === "") {
+        return { ok: false, message: "번역할 메시지가 없어요.", fallbackMock: false };
+    }
+
+    // backend-chat Google Cloud Translation Basic(v2). 같은 언어는 서버 캐시를 반환한다.
     const result = await chatFetch(`${CHAT_API_PATH}/messages/${messageId}/translate`, {
         method: "POST",
         memberId: auth.memberId,
@@ -860,10 +934,7 @@ export async function translateChatMessageApi(input: {
         return {
             ok: false,
             status: result.response.status,
-            message: readErrorMessage(
-                result.body,
-                `번역에 실패했어요. (${result.response.status})`,
-            ),
+            message: readTranslateErrorMessage(result.body, result.response.status),
             fallbackMock: false,
         };
     }
@@ -881,6 +952,7 @@ export async function translateChatMessageApi(input: {
     return {
         ok: true,
         messageId: readUuid(result.body.messageId) ?? messageId,
+        targetLanguage: readString(result.body.targetLanguage) ?? targetLanguage,
         translatedContent,
     };
 }
