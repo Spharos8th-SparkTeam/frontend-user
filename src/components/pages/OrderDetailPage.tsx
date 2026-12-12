@@ -13,7 +13,12 @@ import { OrderDetailTemplate } from "@/components/templates/OrderDetailTemplate"
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 import { getOrderById } from "@/features/order/api/GetOrderList";
-import { cancelOrderTrade, confirmOrderTrade } from "@/features/order/api/TradeActionApi";
+import {
+    cancelOrderTrade,
+    confirmOrderTrade,
+    getOrderShipment,
+} from "@/features/order/api/TradeActionApi";
+import type { ShipmentDetail } from "@/features/order/api/TradeApi";
 import {
     ORDER_FILTER,
     ORDER_TAB,
@@ -86,6 +91,27 @@ export function OrderDetailPage({
                 }
 
                 setOrder(detail);
+
+                const shipmentResult = await getOrderShipment(orderId);
+
+                if (cancelled) {
+                    return;
+                }
+
+                if (!shipmentResult.ok) {
+                    if (shipmentResult.expired) {
+                        expireSession(shipmentResult.message);
+                    }
+
+                    return;
+                }
+
+                if (shipmentResult.shipment) {
+                    setOrder({
+                        ...detail,
+                        trackingNumber: shipmentResult.shipment.trackingNumber,
+                    });
+                }
             } catch (error) {
                 if (cancelled) {
                     return;
@@ -120,6 +146,7 @@ export function OrderDetailPage({
         (detail: string) => {
             setCancelOpen(false);
             setConfirmOpen(false);
+            setTrackOpen(false);
             expireSession(detail);
         },
         [expireSession],
@@ -199,7 +226,6 @@ export function OrderDetailPage({
         );
     }
 
-    const showTrack = order.tab === ORDER_TAB.BUY || Boolean(order.trackingNumber);
     const showChat = order.tab === ORDER_TAB.BUY;
     const showCancel = canCancelTrade(order);
     const showConfirm = canConfirmPurchase(order);
@@ -221,11 +247,9 @@ export function OrderDetailPage({
                             <p className="text-sm text-[#8454E8]">{actionError}</p>
                         ) : null}
                         <div className="flex flex-wrap gap-2">
-                            {showTrack ? (
-                                <Button variant="secondary" onClick={() => setTrackOpen(true)}>
-                                    배송 조회
-                                </Button>
-                            ) : null}
+                            <Button variant="secondary" onClick={() => setTrackOpen(true)}>
+                                배송 조회
+                            </Button>
                             {showChat ? (
                                 <Button variant="secondary" href="/chat">
                                     채팅하기
@@ -315,9 +339,24 @@ export function OrderDetailPage({
             ) : null}
             {trackOpen ? (
                 <TrackingDialog
-                    trackingNumber={order.trackingNumber ?? "운송장 번호 대기중"}
+                    tradeId={order.id}
                     productTitle={order.productTitle}
                     onClose={() => setTrackOpen(false)}
+                    onExpired={handleExpired}
+                    onLoaded={(shipment: ShipmentDetail | null) => {
+                        if (!shipment) {
+                            return;
+                        }
+
+                        setOrder((current) =>
+                            current
+                                ? {
+                                      ...current,
+                                      trackingNumber: shipment.trackingNumber,
+                                  }
+                                : current,
+                        );
+                    }}
                 />
             ) : null}
         </>

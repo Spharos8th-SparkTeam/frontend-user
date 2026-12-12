@@ -176,6 +176,32 @@ export type TradeActionResult = {
     message: string;
 };
 
+export type ShipmentStatus = "READY" | "SHIPPED" | "DELIVERED";
+
+export type ShipmentCheckpoint = {
+    statusCode: string;
+    description: string;
+    occurredAt?: string;
+};
+
+export type ShipmentDetail = {
+    shipmentId: string;
+    tradeId: string;
+    courierName: string;
+    trackingNumber: string;
+    status: ShipmentStatus;
+    statusLabel: string;
+    shippedAt?: string;
+    deliveredAt?: string;
+    checkpoints: ShipmentCheckpoint[];
+};
+
+const SHIPMENT_STATUS_LABEL: Record<ShipmentStatus, string> = {
+    READY: "배송 준비",
+    SHIPPED: "배송중",
+    DELIVERED: "배송 완료",
+};
+
 function parseTradeAction(value: unknown, fallbackMessage: string): TradeActionResult {
     if (!isRecord(value)) {
         throw new Error("거래 처리 응답 형식이 다릅니다.");
@@ -206,6 +232,69 @@ function parseCancelReason(value: unknown): CancelReason | undefined {
     }
 
     return { reasonCode, label, sortOrder };
+}
+
+function parseShipmentStatus(value: unknown): ShipmentStatus | undefined {
+    const status = readString(value)?.trim();
+
+    if (status === "READY" || status === "SHIPPED" || status === "DELIVERED") {
+        return status;
+    }
+
+    return undefined;
+}
+
+function parseShipmentCheckpoint(value: unknown): ShipmentCheckpoint | undefined {
+    if (!isRecord(value)) {
+        return undefined;
+    }
+
+    const statusCode = readString(value.statusCode)?.trim();
+    const description = readString(value.description)?.trim();
+
+    if (!statusCode || !description) {
+        return undefined;
+    }
+
+    return {
+        statusCode,
+        description,
+        occurredAt: readDateTime(value.occurredAt),
+    };
+}
+
+function parseShipment(value: unknown): ShipmentDetail {
+    if (!isRecord(value)) {
+        throw new Error("배송 조회 응답 형식이 다릅니다.");
+    }
+
+    const shipmentId = readString(value.shipmentId)?.trim();
+    const tradeId = readString(value.tradeId)?.trim();
+    const courierName = readString(value.courierName)?.trim();
+    const trackingNumber = readString(value.trackingNumber)?.trim();
+    const status = parseShipmentStatus(value.status);
+
+    if (!shipmentId || !tradeId || !courierName || !trackingNumber || !status) {
+        throw new Error("배송 조회 응답에 필수 값이 없습니다.");
+    }
+
+    const checkpoints = Array.isArray(value.checkpoints)
+        ? value.checkpoints
+              .map(parseShipmentCheckpoint)
+              .filter((checkpoint): checkpoint is ShipmentCheckpoint => checkpoint !== undefined)
+        : [];
+
+    return {
+        shipmentId,
+        tradeId,
+        courierName,
+        trackingNumber,
+        status,
+        statusLabel: SHIPMENT_STATUS_LABEL[status],
+        shippedAt: readDateTime(value.shippedAt),
+        deliveredAt: readDateTime(value.deliveredAt),
+        checkpoints,
+    };
 }
 
 function mapTradePhaseToStatus(phase: TradePhase): TradeStatus {
@@ -262,6 +351,38 @@ function formatDateTime(value: string | null | undefined): string | undefined {
     const mi = String(date.getMinutes()).padStart(2, "0");
 
     return `${yyyy}.${mm}.${dd} ${hh}:${mi}`;
+}
+
+// Jackson이 ISO 문자열 또는 [년,월,일,시,분] 배열로 줄 수 있다.
+function readDateTime(value: unknown): string | undefined {
+    if (typeof value === "string") {
+        return formatDateTime(value);
+    }
+
+    if (!Array.isArray(value) || value.length < 3) {
+        return undefined;
+    }
+
+    const parts = value.map((part) => (typeof part === "number" ? part : Number(part)));
+
+    if (parts.slice(0, 3).some((part) => !Number.isFinite(part))) {
+        return undefined;
+    }
+
+    const date = new Date(
+        parts[0],
+        parts[1] - 1,
+        parts[2],
+        Number.isFinite(parts[3]) ? parts[3] : 0,
+        Number.isFinite(parts[4]) ? parts[4] : 0,
+        Number.isFinite(parts[5]) ? parts[5] : 0,
+    );
+
+    if (Number.isNaN(date.getTime())) {
+        return undefined;
+    }
+
+    return formatDateTime(date.toISOString());
 }
 
 function formatDate(value: string | null | undefined): string {
@@ -507,6 +628,13 @@ export async function confirmTrade(tradeId: string): Promise<TradeActionResult> 
     });
 
     return parseTradeAction(body, "구매가 확정되었습니다");
+}
+
+// GET /api/v1/orders/{tradeId}/shipments. 당사자만. 배송이 없으면 404 SHIPMENT_NOT_FOUND.
+export async function fetchTradeShipment(tradeId: string): Promise<ShipmentDetail> {
+    const body = await requestTradeApi(`/api/v1/orders/${requireTradeUuid(tradeId)}/shipments`);
+
+    return parseShipment(body);
 }
 
 // POST /api/v1/orders/{tradeId}/cancel. 당사자만. 결제 후는 CANCEL_REQUESTED.
