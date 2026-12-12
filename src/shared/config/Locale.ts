@@ -51,8 +51,6 @@ type MessageKey =
     | "statusSold"
     | "footerTagline"
     | "footerHours"
-    | "footerCompanyLine1"
-    | "footerCompanyLine2"
     | "footerCompanyLine3"
     | "categoryNav"
     | "categoryAll"
@@ -145,9 +143,7 @@ const MESSAGE_MAP: Record<LocaleId, Record<MessageKey, string>> = {
         statusSold: "판매완료",
         footerTagline: "취향과 수집품이 머무는 프리미엄 C2C.",
         footerHours: "평일 10:00–18:00",
-        footerCompanyLine1:
-            "주식회사 스파크랩 · 대표 여도원 · 부산 동구 초량중로 29 한국방송통신전파진흥원 부산본부 3층",
-        footerCompanyLine2: "사업자등록번호 123-45-67890 · 통신판매업 2026-부산동구-0123",
+        // 실제 사업자 고지가 확정되기 전에는 더미 등록번호를 두지 않는다.
         footerCompanyLine3: "© 2026 ReSpark. 수집의 설렘을 환하게.",
         categoryNav: "카테고리",
         categoryAll: "전체",
@@ -239,9 +235,6 @@ const MESSAGE_MAP: Record<LocaleId, Record<MessageKey, string>> = {
         statusSold: "Sold",
         footerTagline: "A premium C2C home for taste and collectibles.",
         footerHours: "Weekdays 10:00–18:00",
-        footerCompanyLine1:
-            "Spark Lab Inc. · CEO Dowon Yeo · 3F, KCA Busan HQ, 29 Choryangjung-ro, Dong-gu, Busan",
-        footerCompanyLine2: "Business reg. 123-45-67890 · Mail-order 2026-Busan Dong-gu-0123",
         footerCompanyLine3: "© 2026 ReSpark. Keep the thrill of collecting bright.",
         categoryNav: "Categories",
         categoryAll: "All",
@@ -333,9 +326,6 @@ const MESSAGE_MAP: Record<LocaleId, Record<MessageKey, string>> = {
         statusSold: "已售出",
         footerTagline: "品味与收藏品停留的高级 C2C。",
         footerHours: "工作日 10:00–18:00",
-        footerCompanyLine1:
-            "Spark Lab 株式会社 · 代表 余道元 · 釜山东区草梁中路29号 韩国广播通信传播振兴院釜山本部3层",
-        footerCompanyLine2: "营业执照号 123-45-67890 · 通信销售业 2026-釜山东区-0123",
         footerCompanyLine3: "© 2026 ReSpark. 让收藏的心动更明亮。",
         categoryNav: "分类",
         categoryAll: "全部",
@@ -427,9 +417,6 @@ const MESSAGE_MAP: Record<LocaleId, Record<MessageKey, string>> = {
         statusSold: "売却済み",
         footerTagline: "趣味とコレクションが集うプレミアム C2C。",
         footerHours: "平日 10:00–18:00",
-        footerCompanyLine1:
-            "株式会社スパークラボ · 代表 余道元 · 釜山広域市東区草梁中路29 韓国放送通信電波振興院釜山本部3階",
-        footerCompanyLine2: "事業者登録番号 123-45-67890 · 通信販売業 2026-釜山東区-0123",
         footerCompanyLine3: "© 2026 ReSpark. 収集のときめきを明るく。",
         categoryNav: "カテゴリー",
         categoryAll: "すべて",

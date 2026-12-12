@@ -89,6 +89,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     const [translatedLanguageById, setTranslatedLanguageById] = useState<Record<string, string>>(
         {},
     );
+    const [translatedLocale, setTranslatedLocale] = useState(locale);
     const [translatingMessageId, setTranslatingMessageId] = useState<string>();
     const [messageOverrides, setMessageOverrides] = useState<Record<string, ChatMessage[]>>({});
     const [notice, setNotice] = useState("");
@@ -107,12 +108,17 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     const [apiMessages, setApiMessages] = useState<ChatMessage[]>([]);
     const [apiRefreshKey, setApiRefreshKey] = useState(0);
     const [submitting, setSubmitting] = useState(false);
+
+    // 헤더 언어가 바뀌면 이전 번역문을 숨기고 원문으로 되돌린다.
+    if (translatedLocale !== locale) {
+        setTranslatedLocale(locale);
+        setTranslatedIds(new Set());
+    }
     const sendTimesRef = useRef<number[]>([]);
     const freezeTimerRef = useRef<number | null>(null);
 
     // 실채팅 UUID 방만 STOMP 구독한다. 목업 roomId로는 구독하지 않는다.
-    const subscribeRoomId =
-        useApi && roomId && isChatRoomUuid(roomId) ? roomId : undefined;
+    const subscribeRoomId = useApi && roomId && isChatRoomUuid(roomId) ? roomId : undefined;
 
     // 방 메시지 구독. 수신 스키마가 확정되면 스레드 반영으로 교체한다.
     const chatSocketStatus = useChatRoomSubscription(subscribeRoomId, (payload) => {
@@ -193,7 +199,9 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             if (roomId && !isChatRoomUuid(roomId)) {
                 setUseApi(false);
                 setAllowMockFallback(true);
-                setNotice("목업 채팅방입니다. 상품 상세에서 1:1 채팅으로 실제 방을 다시 만들어 주세요.");
+                setNotice(
+                    "목업 채팅방입니다. 상품 상세에서 1:1 채팅으로 실제 방을 다시 만들어 주세요.",
+                );
                 setChatListReady(true);
                 return;
             }
@@ -316,13 +324,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         return messageOverrides[roomId] ?? getChatMessages(roomId);
     }, [roomId, chatStoreSnapshot, messageOverrides]);
 
-    const rooms = !chatListReady
-        ? []
-        : useApi
-          ? apiRooms
-          : allowMockFallback
-            ? mockRooms
-            : [];
+    const rooms = !chatListReady ? [] : useApi ? apiRooms : allowMockFallback ? mockRooms : [];
     const activeRoom = !chatListReady
         ? null
         : useApi
@@ -635,11 +637,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             return;
         }
 
-        const next = updatePurchasePhase(
-            roomId,
-            message.purchaseId,
-            CHAT_PURCHASE_PHASE.REJECTED,
-        );
+        const next = updatePurchasePhase(roomId, message.purchaseId, CHAT_PURCHASE_PHASE.REJECTED);
 
         if (!next) {
             return;

@@ -15,10 +15,7 @@ import { Header } from "@/components/organisms/Header";
 import { LoginRequiredDialog } from "@/components/organisms/LoginRequiredDialog";
 import type { HeaderAccountActions } from "@/components/organisms/HeaderMain";
 import { CategoryNav } from "@/components/organisms/CategoryNav";
-import {
-    isMemberOnlyPath,
-    shouldAutoRedirectMemberPath,
-} from "@/features/auth/model/MemberPath";
+import { isMemberOnlyPath, shouldAutoRedirectMemberPath } from "@/features/auth/model/MemberPath";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 import { useUnreadChatCount } from "@/features/chat/api/GetChatList";
 import { searchProductSuggestionList } from "@/features/product/api/GetHomeProductList";
@@ -136,12 +133,7 @@ function CurrentCategoryLinks({
     const pathname = usePathname();
 
     return (
-        <CategoryLinks
-            label={label}
-            pathname={pathname}
-            categories={categories}
-            locale={locale}
-        />
+        <CategoryLinks label={label} pathname={pathname} categories={categories} locale={locale} />
     );
 }
 
@@ -314,11 +306,7 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
                     ]}
                     hours={translate(locale, "footerHours")}
                     email="help@spark.market"
-                    companyLines={[
-                        translate(locale, "footerCompanyLine1"),
-                        translate(locale, "footerCompanyLine2"),
-                        translate(locale, "footerCompanyLine3"),
-                    ]}
+                    companyLines={[translate(locale, "footerCompanyLine3")]}
                 />
             </div>
         </PageLocaleContext.Provider>
