@@ -149,8 +149,16 @@ export function canConfirmPurchase(order: Order): boolean {
         return false;
     }
 
-    // 배송 완료 이후에만 구매 확정 UI를 보여 준다.
-    return order.phase === "DELIVERED" || order.status === TRADE_STATUS.DELIVERED;
+    // 백엔드 구매 확정은 PAID/SHIPPING/DELIVERED만 받는다. 배송 완료 전 확정은 수령 확인으로 처리한다.
+    if (order.phase === "PAID" || order.phase === "SHIPPING" || order.phase === "DELIVERED") {
+        return true;
+    }
+
+    return (
+        order.status === TRADE_STATUS.IN_PROGRESS ||
+        order.status === TRADE_STATUS.SHIPPING ||
+        order.status === TRADE_STATUS.DELIVERED
+    );
 }
 
 export function canCancelTrade(order: Order): boolean {
@@ -226,14 +234,6 @@ export function getOrderDetailHref(
 }
 
 export function getOrderListActions(order: Order): OrderListAction[] {
-    if (!canConfirmPurchase(order) && !canCancelTrade(order)) {
-        return [];
-    }
-
-    if (order.tab !== ORDER_TAB.BUY) {
-        return [];
-    }
-
     const actions: OrderListAction[] = [];
 
     if (canConfirmPurchase(order)) {

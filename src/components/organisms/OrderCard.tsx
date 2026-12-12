@@ -76,7 +76,8 @@ export function OrderCard({ order, listFilter, onAction }: OrderCardProps) {
             <p className="mt-2 text-xs leading-5 text-[#6B678A]">{getCounterpartyLabel(order)}</p>
             {order.tab === ORDER_TAB.BUY && canConfirmPurchase(order) ? (
                 <p className="mt-2 text-xs leading-5 text-[#6B678A]">
-                    배송완료 후 5일이 지나면 자동 구매확정됩니다.
+                    결제 완료 이후 구매 확정이 가능하고, 배송완료 후 5일이 지나면 자동
+                    구매확정됩니다.
                 </p>
             ) : null}
             {actions.length > 0 ? (
@@ -84,9 +85,7 @@ export function OrderCard({ order, listFilter, onAction }: OrderCardProps) {
                     {actions.map((action) => (
                         <Button
                             key={action}
-                            variant={
-                                action === ORDER_LIST_ACTION.CONFIRM ? "accent" : "secondary"
-                            }
+                            variant={action === ORDER_LIST_ACTION.CONFIRM ? "accent" : "secondary"}
                             className="flex-1 text-xs"
                             onClick={() => onAction(order, action)}
                         >

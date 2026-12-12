@@ -1,9 +1,10 @@
 "use server";
 
-// 구매/배송 서비스는 브라우저 CORS를 열지 않는다. 주문 화면은 이 서버 함수로만 호출한다.
-// 조회 주체는 서명·만료가 검증된 로그인 JWT의 sub(회원 UUID)다.
+// 구매/배송 API는 Gateway로만 호출한다. Access Token은 Authorization에 두고,
+// X-Member-UUID·X-Internal-Token은 Gateway가 붙인다. 조회 주체 UUID는 매핑에만 쓴다.
 import {
     clearAuthSession,
+    readAuthAccessToken,
     readAuthMemberSession,
 } from "@/features/auth/api/AuthSessionCookie";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
@@ -62,7 +63,7 @@ async function readTradeMemberUuid(): Promise<string> {
         throw new Error(AUTH_SESSION_EXPIRED_MESSAGE);
     }
 
-    throw new Error("로그인한 회원으로만 주문을 조회할 수 있습니다.");
+    throw new Error("로그인한 회원으로만 주문을 처리할 수 있습니다.");
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -111,15 +112,32 @@ async function readErrorMessage(response: Response): Promise<string | undefined>
     return undefined;
 }
 
-async function requestTradeApi(path: string): Promise<unknown> {
-    const memberId = await readTradeMemberUuid();
+async function requestTradeApi(
+    path: string,
+    init?: {
+        method?: "GET" | "POST";
+        body?: unknown;
+    },
+): Promise<unknown> {
+    await readTradeMemberUuid();
+    const authorization = await readAuthAccessToken();
+
+    if (!authorization) {
+        throw new Error("로그인이 필요합니다.");
+    }
+
+    const method = init?.method ?? "GET";
     let response: Response;
 
     try {
         response = await fetch(`${readTradeApiUrl()}${path}`, {
+            method,
             headers: {
-                "X-Member-UUID": memberId,
+                Accept: "application/json",
+                Authorization: authorization,
+                ...(init?.body !== undefined ? { "Content-Type": "application/json" } : {}),
             },
+            body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
             signal: AbortSignal.timeout(TRADE_API_TIMEOUT_MS),
             cache: "no-store",
         });
@@ -134,6 +152,60 @@ async function requestTradeApi(path: string): Promise<unknown> {
     }
 
     return response.json() as Promise<unknown>;
+}
+
+function requireTradeUuid(tradeId: string): string {
+    const trimmed = tradeId.trim();
+
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed)) {
+        throw new Error("거래 ID 형식이 올바르지 않습니다.");
+    }
+
+    return trimmed;
+}
+
+export type CancelReason = {
+    reasonCode: string;
+    label: string;
+    sortOrder: number;
+};
+
+export type TradeActionResult = {
+    tradeId: string;
+    phase: TradePhase;
+    message: string;
+};
+
+function parseTradeAction(value: unknown, fallbackMessage: string): TradeActionResult {
+    if (!isRecord(value)) {
+        throw new Error("거래 처리 응답 형식이 다릅니다.");
+    }
+
+    const tradeId = readString(value.tradeId);
+    const phase = readString(value.phase) as TradePhase | undefined;
+    const message = readString(value.message)?.trim() || fallbackMessage;
+
+    if (!tradeId || !phase) {
+        throw new Error("거래 처리 응답에 필수 값이 없습니다.");
+    }
+
+    return { tradeId, phase, message };
+}
+
+function parseCancelReason(value: unknown): CancelReason | undefined {
+    if (!isRecord(value)) {
+        return undefined;
+    }
+
+    const reasonCode = readString(value.reasonCode)?.trim();
+    const label = readString(value.label)?.trim();
+    const sortOrder = readNumber(value.sortOrder);
+
+    if (!reasonCode || !label || sortOrder === undefined) {
+        return undefined;
+    }
+
+    return { reasonCode, label, sortOrder };
 }
 
 function mapTradePhaseToStatus(phase: TradePhase): TradeStatus {
@@ -307,9 +379,7 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
     // 계약: 거래 상세는 해당 주문의 결제 UUID를 paymentUuid(또는 paymentId)로 내려준다.
     // 선행 backend-purchase-delivery#34. develop에 없으면 결제 상세 보강이 건너뛰어질 수 있다.
     const paymentUuid =
-        readString(value.paymentUuid)?.trim() ||
-        readString(value.paymentId)?.trim() ||
-        undefined;
+        readString(value.paymentUuid)?.trim() || readString(value.paymentId)?.trim() || undefined;
     const paymentMethod = readString(value.paymentMethod);
     const paymentStatus = toPaymentStatusLabel(readString(value.paymentStatus));
     const settlementAmount = readNumber(value.settlementAmount);
@@ -327,7 +397,9 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
     if (
         tab === ORDER_TAB.SALE &&
         phase === "CONFIRMED" &&
-        (settlementAmount !== undefined || Boolean(settlementStatus) || Boolean(settlementCompletedAt))
+        (settlementAmount !== undefined ||
+            Boolean(settlementStatus) ||
+            Boolean(settlementCompletedAt))
     ) {
         status = TRADE_STATUS.SETTLED;
     }
@@ -409,7 +481,53 @@ export async function fetchSellTradeList(): Promise<Order[]> {
 
 export async function fetchTradeDetail(tradeId: string, tab: OrderTab): Promise<Order> {
     const memberId = await readTradeMemberUuid();
-    const body = await requestTradeApi(`/api/v1/orders/${tradeId}`);
+    const body = await requestTradeApi(`/api/v1/orders/${requireTradeUuid(tradeId)}`);
 
     return parseDetail(body, tab, memberId);
+}
+
+// GET /api/v1/cancel-reasons. sortOrder 오름차순, 없으면 빈 배열.
+export async function fetchCancelReasons(): Promise<CancelReason[]> {
+    const body = await requestTradeApi("/api/v1/cancel-reasons");
+
+    if (!Array.isArray(body)) {
+        throw new Error("취소 사유 응답 형식이 다릅니다.");
+    }
+
+    return body
+        .map(parseCancelReason)
+        .filter((reason): reason is CancelReason => reason !== undefined)
+        .sort((left, right) => left.sortOrder - right.sortOrder);
+}
+
+// POST /api/v1/orders/{tradeId}/confirm. 구매자만, PAID/SHIPPING/DELIVERED.
+export async function confirmTrade(tradeId: string): Promise<TradeActionResult> {
+    const body = await requestTradeApi(`/api/v1/orders/${requireTradeUuid(tradeId)}/confirm`, {
+        method: "POST",
+    });
+
+    return parseTradeAction(body, "구매가 확정되었습니다");
+}
+
+// POST /api/v1/orders/{tradeId}/cancel. 당사자만. 결제 후는 CANCEL_REQUESTED.
+export async function cancelTrade(
+    tradeId: string,
+    input: { cancelReasonCode: string; cancelDetail?: string },
+): Promise<TradeActionResult> {
+    const cancelReasonCode = input.cancelReasonCode.trim();
+    const cancelDetail = input.cancelDetail?.trim();
+
+    if (cancelReasonCode === "") {
+        throw new Error("취소 사유를 선택해 주세요.");
+    }
+
+    const body = await requestTradeApi(`/api/v1/orders/${requireTradeUuid(tradeId)}/cancel`, {
+        method: "POST",
+        body: {
+            cancelReasonCode,
+            ...(cancelDetail ? { cancelDetail } : {}),
+        },
+    });
+
+    return parseTradeAction(body, "취소 요청이 접수되었습니다");
 }
