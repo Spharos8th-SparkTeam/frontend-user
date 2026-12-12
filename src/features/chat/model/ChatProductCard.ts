@@ -4,21 +4,20 @@ function isPlaceholderProductTitle(title: string): boolean {
     return trimmed === "" || trimmed === "상품";
 }
 
-// 0은 유효한 가격이다. preferred가 플레이스홀더 방의 기본 0일 때만 fallback을 쓴다.
+// 가격 미제공은 undefined로 두고, 실제 0은 유효한 가격으로 유지한다.
 export function pickMergedProductPrice(
-    preferred: number,
+    preferred: number | undefined,
     fallback: number | undefined,
-    preferredTitle: string,
-): number {
-    if (preferred > 0 || !isPlaceholderProductTitle(preferredTitle)) {
+): number | undefined {
+    if (typeof preferred === "number" && Number.isFinite(preferred)) {
         return preferred;
     }
 
-    if (typeof fallback === "number" && !Number.isNaN(fallback)) {
+    if (typeof fallback === "number" && Number.isFinite(fallback)) {
         return fallback;
     }
 
-    return preferred;
+    return undefined;
 }
 
 export function isChatProductPlaceholderTitle(title: string): boolean {

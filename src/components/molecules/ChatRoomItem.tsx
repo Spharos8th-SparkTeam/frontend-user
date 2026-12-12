@@ -42,11 +42,13 @@ export function ChatRoomItem({ room, active }: ChatRoomItemProps) {
             <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-2">
                     <p className="truncate text-sm font-semibold text-[#29264B]">{room.peerName}</p>
-                    <span className="shrink-0 text-[11px] text-[#6B678A]">{room.lastMessageAt}</span>
+                    <span className="shrink-0 text-[11px] text-[#6B678A]">
+                        {room.lastMessageAt}
+                    </span>
                 </div>
                 <p className="mt-0.5 truncate text-xs text-[#6B678A]">
                     {title}
-                    {room.productPrice > 0 ? ` · ${formatUsd(room.productPrice)}` : ""}
+                    {room.productPrice != null ? ` · ${formatUsd(room.productPrice)}` : ""}
                 </p>
                 <p className="mt-1 line-clamp-1 text-sm text-[#6B678A]">{room.lastMessage}</p>
             </div>

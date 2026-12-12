@@ -258,12 +258,9 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                         productPrice: pickMergedProductPrice(
                             detail.room.productPrice,
                             listed?.productPrice,
-                            detail.room.productTitle,
                         ),
                         productStatus:
-                            detail.room.productStatus.trim() ||
-                            listed?.productStatus.trim() ||
-                            "",
+                            detail.room.productStatus.trim() || listed?.productStatus.trim() || "",
                         lastMessage: listed?.lastMessage || detail.room.lastMessage,
                         lastMessageAt: listed?.lastMessageAt || detail.room.lastMessageAt,
                         unreadCount: detail.room.unreadCount,
@@ -736,7 +733,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             productId: activeRoom.productId,
             productTitle: activeRoom.productTitle,
             productImageUrl: activeRoom.productImageUrl,
-            productPrice: activeRoom.productPrice,
+            productPrice: activeRoom.productPrice ?? 0,
         });
         setMessageOverrides((prev) => {
             const next = { ...prev };
@@ -847,7 +844,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                     memberScope={memberScope}
                     memberId={memberId}
                     productTitle={activeRoom.productTitle}
-                    productPrice={activeRoom.productPrice}
+                    productPrice={activeRoom.productPrice ?? 0}
                     submitting={approveSubmitting}
                     onClose={() => setApproveTarget(null)}
                     onConfirm={handleApproveConfirm}

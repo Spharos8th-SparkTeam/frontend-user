@@ -18,11 +18,12 @@ import {
     type ChatSystemCode,
 } from "@/features/chat/model/Chat";
 import { pickMergedProductPrice } from "@/features/chat/model/ChatProductCard";
-import { rememberChatPeerNickname } from "@/features/chat/api/FetchMemberNickname";
 import {
     buildFallbackChatPeerName,
     enrichChatRoomPeerName,
     enrichChatRoomPeerNameAsync,
+    enrichChatRoomsPeerNameAsync,
+    isPlaceholderChatPeerName,
 } from "@/features/chat/model/ChatPeerName";
 import { isChatRoomUuid } from "@/features/chat/model/ChatRoomId";
 import { resolveChatMediaUrl } from "@/features/chat/api/ResolveChatMediaUrl";
@@ -413,7 +414,19 @@ function readProductSnapshot(raw: Record<string, unknown>): {
 
 async function enrichChatRoomDisplay(room: ChatRoom): Promise<ChatRoom> {
     // 상품 상세 GET은 조회수를 올리므로, 카드는 채팅 스냅샷만 쓴다.
-    return enrichChatRoomPeerNameAsync(room);
+    try {
+        return await enrichChatRoomPeerNameAsync(room);
+    } catch {
+        return enrichChatRoomPeerName(room);
+    }
+}
+
+async function enrichChatRoomsDisplay(rooms: ChatRoom[]): Promise<ChatRoom[]> {
+    try {
+        return await enrichChatRoomsPeerNameAsync(rooms);
+    } catch {
+        return rooms.map((room) => enrichChatRoomPeerName(room));
+    }
 }
 
 function mapSummaryRoom(raw: unknown, _memberId: string): ChatRoom | null {
@@ -438,7 +451,7 @@ function mapSummaryRoom(raw: unknown, _memberId: string): ChatRoom | null {
         productId,
         productTitle: snapshot.productTitle || "상품",
         productImageUrl: snapshot.productImageUrl || "",
-        productPrice: snapshot.productPrice ?? 0,
+        productPrice: snapshot.productPrice,
         productStatus: "",
         sellerId: counterpartMemberId,
         peerName: buildFallbackChatPeerName(counterpartMemberId),
@@ -486,7 +499,7 @@ function mapCreateRoom(
         // API 스냅샷을 우선하고, 없을 때만 생성 요청에 넘긴 상품 메타로 채운다.
         productTitle: snapshot.productTitle || productMeta?.productTitle?.trim() || "상품",
         productImageUrl: snapshot.productImageUrl || productMeta?.productImageUrl?.trim() || "",
-        productPrice: snapshot.productPrice ?? productMeta?.productPrice ?? 0,
+        productPrice: snapshot.productPrice ?? productMeta?.productPrice,
         productStatus: productMeta?.productStatus?.trim() || "",
         sellerId,
         peerName: productMeta?.peerName?.trim() || buildFallbackChatPeerName(peerId),
@@ -597,7 +610,7 @@ export async function listChatRooms(): Promise<ListChatRoomsResult> {
     const mapped = list
         .map((item) => mapSummaryRoom(item, auth.memberId))
         .filter((item): item is ChatRoom => item !== null);
-    const rooms = await Promise.all(mapped.map((room) => enrichChatRoomDisplay(room)));
+    const rooms = await enrichChatRoomsDisplay(mapped);
 
     return { ok: true, rooms, memberId: auth.memberId };
 }
@@ -690,7 +703,6 @@ export async function findChatRoomByProductId(
                 productPrice: pickMergedProductPrice(
                     detail.room.productPrice,
                     matched.productPrice,
-                    detail.room.productTitle,
                 ),
                 productStatus:
                     detail.room.productStatus.trim() || matched.productStatus.trim() || "",
@@ -744,12 +756,12 @@ export async function createChatRoom(input: {
     const existing = await findChatRoomByProductId(productId);
 
     if (existing.ok) {
-        const peerHandle = input.peerHandle?.trim() || existing.room.peerHandle;
-        const peerName = input.peerName?.trim() || existing.room.peerName;
-
-        if (peerHandle && peerName) {
-            rememberChatPeerNickname(peerHandle, peerName);
-        }
+        // 클라이언트 닉네임은 초기 화면 표시에만 쓰고, 서버 공용 캐시에는 넣지 않는다.
+        const peerHandle = existing.room.peerHandle;
+        const peerId = existing.room.peerHandle.trim();
+        const peerName = !isPlaceholderChatPeerName(existing.room.peerName, peerId)
+            ? existing.room.peerName
+            : input.peerName?.trim() || existing.room.peerName;
 
         return {
             ok: true,
@@ -764,7 +776,6 @@ export async function createChatRoom(input: {
                 productPrice: pickMergedProductPrice(
                     existing.room.productPrice,
                     input.productPrice,
-                    existing.room.productTitle,
                 ),
                 productStatus: input.productStatus?.trim() || existing.room.productStatus,
                 peerName,
@@ -811,10 +822,6 @@ export async function createChatRoom(input: {
             message: "채팅방 생성 응답 형식이 올바르지 않아요.",
             fallbackMock: false,
         };
-    }
-
-    if (mapped.peerHandle && input.peerName?.trim()) {
-        rememberChatPeerNickname(mapped.peerHandle, input.peerName);
     }
 
     const room = await enrichChatRoomDisplay(mapped);

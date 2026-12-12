@@ -24,7 +24,7 @@ export function isPlaceholderChatPeerName(peerName: string, peerMemberId: string
     return /^회원 [0-9a-f]{8}$/i.test(name);
 }
 
-// counterpartMemberId(회원 UUID)로 공개 닉네임·캐시를 조회한다.
+// counterpartMemberId(회원 UUID)로 판매자 공개 프로필 닉네임을 읽는다.
 export function resolveChatPeerNameByMemberId(memberId: string): string | undefined {
     const id = memberId.trim();
 
@@ -52,6 +52,28 @@ export function resolveChatPeerMemberId(
     }
 
     return "";
+}
+
+function applyResolvedChatPeerName(room: ChatRoom, peerId: string, nickname?: string): ChatRoom {
+    if (!peerId) {
+        return room;
+    }
+
+    if (!isPlaceholderChatPeerName(room.peerName, peerId) && !nickname) {
+        if (peerId === room.peerHandle) {
+            return room;
+        }
+
+        return { ...room, peerHandle: peerId };
+    }
+
+    const resolved = nickname?.trim() || resolveChatPeerNameByMemberId(peerId);
+
+    return {
+        ...room,
+        peerHandle: peerId,
+        peerName: resolved || room.peerName.trim() || buildFallbackChatPeerName(peerId),
+    };
 }
 
 export function enrichChatRoomPeerName(room: ChatRoom): ChatRoom {
@@ -86,15 +108,59 @@ export async function enrichChatRoomPeerNameAsync(room: ChatRoom): Promise<ChatR
         return withSync;
     }
 
-    const nickname = await resolveMemberNickname(peerId);
+    try {
+        const nickname = await resolveMemberNickname(peerId);
 
-    if (!nickname) {
+        if (!nickname) {
+            return withSync;
+        }
+
+        return applyResolvedChatPeerName(withSync, peerId, nickname);
+    } catch {
         return withSync;
     }
+}
 
-    return {
-        ...withSync,
-        peerHandle: peerId,
-        peerName: nickname,
-    };
+export async function enrichChatRoomsPeerNameAsync(rooms: ChatRoom[]): Promise<ChatRoom[]> {
+    const uniquePeerIds = [
+        ...new Set(
+            rooms
+                .map((room) => {
+                    const peerId = resolveChatPeerMemberId(room);
+
+                    if (!peerId || !isPlaceholderChatPeerName(room.peerName, peerId)) {
+                        return "";
+                    }
+
+                    return peerId;
+                })
+                .filter(Boolean),
+        ),
+    ];
+    const nicknameByMemberId = new Map<string, string>();
+
+    await Promise.all(
+        uniquePeerIds.map(async (peerId) => {
+            try {
+                const nickname = await resolveMemberNickname(peerId);
+
+                if (nickname) {
+                    nicknameByMemberId.set(peerId, nickname);
+                }
+            } catch {
+                // 닉네임 조회 실패는 해당 방만 플레이스홀더로 두고 목록은 반환한다.
+            }
+        }),
+    );
+
+    return rooms.map((room) => {
+        const withSync = enrichChatRoomPeerName(room);
+        const peerId = resolveChatPeerMemberId(withSync);
+
+        if (!peerId) {
+            return withSync;
+        }
+
+        return applyResolvedChatPeerName(withSync, peerId, nicknameByMemberId.get(peerId));
+    });
 }

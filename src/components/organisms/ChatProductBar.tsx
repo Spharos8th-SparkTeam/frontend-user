@@ -65,9 +65,11 @@ export function ChatProductBar({ room, onPurchaseRequest }: ChatProductBarProps)
                 <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-[#29264B]">{title}</p>
                     <div className="mt-1 flex flex-wrap items-center gap-2">
-                        <p className="text-sm font-medium text-[#29264B]">
-                            {formatUsd(room.productPrice)}
-                        </p>
+                        {room.productPrice != null ? (
+                            <p className="text-sm font-medium text-[#29264B]">
+                                {formatUsd(room.productPrice)}
+                            </p>
+                        ) : null}
                         {statusLabel ? (
                             <Badge
                                 kind="status"

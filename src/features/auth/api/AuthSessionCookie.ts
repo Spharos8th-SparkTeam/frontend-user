@@ -30,9 +30,7 @@ function isDemoAuthEnabled(): boolean {
 }
 
 function isUuid(value: string): boolean {
-    return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-        value,
-    );
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
 function readBearerToken(authorization: string): string | undefined {
@@ -144,20 +142,19 @@ export async function readAuthAccessToken(): Promise<string | undefined> {
 }
 
 export type AuthMemberSession =
-    | { ok: true; memberId: string }
-    | { ok: false; reason: "missing" | "expired" | "invalid" };
+    { ok: true; memberId: string } | { ok: false; reason: "missing" | "expired" | "invalid" };
 
 export async function readAuthMemberSession(): Promise<AuthMemberSession> {
     const jar = await cookies();
     const authorization = jar.get(ACCESS_TOKEN_COOKIE)?.value?.trim();
-    const memberIdCookie = jar.get(MEMBER_ID_COOKIE)?.value?.trim();
+    const memberId = jar.get(MEMBER_ID_COOKIE)?.value?.trim();
 
-    // access token만 있어도 JWT sub로 회원 식별이 가능하다. member-id 쿠키는 보조다.
-    if (!authorization) {
+    // 서명 검증 전이라, 필수 쿠키가 빠진 세션은 JWT sub만으로 복구하지 않는다.
+    if (!authorization || !memberId) {
         return { ok: false, reason: "missing" };
     }
 
-    if (memberIdCookie && !isUuid(memberIdCookie)) {
+    if (!isUuid(memberId)) {
         return { ok: false, reason: "invalid" };
     }
 
@@ -167,25 +164,13 @@ export async function readAuthMemberSession(): Promise<AuthMemberSession> {
         return { ok: false, reason: "invalid" };
     }
 
-    const claims = readAccessTokenClaims(
-        token,
-        memberIdCookie && isUuid(memberIdCookie) ? memberIdCookie : undefined,
-    );
+    const claims = readAccessTokenClaims(token, memberId);
 
     if (!claims.ok) {
         return { ok: false, reason: claims.reason };
     }
 
-    // 구 로그인 세션처럼 member-id 쿠키가 비어 있으면 JWT sub로 채운다.
-    if (!memberIdCookie) {
-        try {
-            jar.set(MEMBER_ID_COOKIE, claims.memberId, AUTH_COOKIE_OPTIONS);
-        } catch {
-            // 렌더 경로 등에서 set이 막히면 읽기 결과만 반환한다.
-        }
-    }
-
-    return { ok: true, memberId: claims.memberId };
+    return { ok: true, memberId };
 }
 
 export async function readVerifiedAuthMemberId(): Promise<string | undefined> {
