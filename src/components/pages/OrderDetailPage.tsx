@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/atoms/Button";
 import { ConfirmDialog } from "@/components/organisms/ConfirmDialog";
+import { OrderCancelDialog } from "@/components/organisms/OrderCancelDialog";
 import { OrderPaymentSection } from "@/components/organisms/OrderPaymentSection";
 import { OrderProductSection } from "@/components/organisms/OrderProductSection";
 import { OrderReviewForm } from "@/components/organisms/OrderReviewForm";
@@ -12,6 +13,12 @@ import { OrderDetailTemplate } from "@/components/templates/OrderDetailTemplate"
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 import { getOrderById } from "@/features/order/api/GetOrderList";
+import {
+    cancelOrderTrade,
+    confirmOrderTrade,
+    getOrderShipment,
+} from "@/features/order/api/TradeActionApi";
+import type { ShipmentDetail } from "@/features/order/api/TradeApi";
 import {
     ORDER_FILTER,
     ORDER_TAB,
@@ -43,6 +50,18 @@ export function OrderDetailPage({
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [trackOpen, setTrackOpen] = useState(false);
     const [message, setMessage] = useState("");
+    const [actionError, setActionError] = useState("");
+    const [submitting, setSubmitting] = useState(false);
+    const [reloadKey, setReloadKey] = useState(0);
+
+    const expireSession = useCallback(
+        (detail: string) => {
+            clearDisplayMember();
+            setLoadError(detail);
+            router.replace(`/login?next=${encodeURIComponent(`/orders/${orderId}?tab=${tab}`)}`);
+        },
+        [clearDisplayMember, orderId, router, tab],
+    );
 
     useEffect(() => {
         let cancelled = false;
@@ -72,6 +91,27 @@ export function OrderDetailPage({
                 }
 
                 setOrder(detail);
+
+                const shipmentResult = await getOrderShipment(orderId);
+
+                if (cancelled) {
+                    return;
+                }
+
+                if (!shipmentResult.ok) {
+                    if (shipmentResult.expired) {
+                        expireSession(shipmentResult.message);
+                    }
+
+                    return;
+                }
+
+                if (shipmentResult.shipment) {
+                    setOrder({
+                        ...detail,
+                        trackingNumber: shipmentResult.shipment.trackingNumber,
+                    });
+                }
             } catch (error) {
                 if (cancelled) {
                     return;
@@ -80,16 +120,10 @@ export function OrderDetailPage({
                 setOrder(null);
 
                 const detail =
-                    error instanceof Error
-                        ? error.message
-                        : "거래 상세를 불러오지 못했습니다.";
+                    error instanceof Error ? error.message : "거래 상세를 불러오지 못했습니다.";
 
                 if (detail === AUTH_SESSION_EXPIRED_MESSAGE) {
-                    clearDisplayMember();
-                    setLoadError(detail);
-                    router.replace(
-                        `/login?next=${encodeURIComponent(`/orders/${orderId}?tab=${tab}`)}`,
-                    );
+                    expireSession(detail);
                     return;
                 }
 
@@ -106,7 +140,75 @@ export function OrderDetailPage({
         return () => {
             cancelled = true;
         };
-    }, [orderId, tab, member, clearDisplayMember, router]);
+    }, [orderId, tab, member, expireSession, reloadKey]);
+
+    const handleExpired = useCallback(
+        (detail: string) => {
+            setCancelOpen(false);
+            setConfirmOpen(false);
+            setTrackOpen(false);
+            expireSession(detail);
+        },
+        [expireSession],
+    );
+
+    async function confirmTradeAction() {
+        if (!order || submitting) {
+            return;
+        }
+
+        setSubmitting(true);
+        setActionError("");
+
+        const result = await confirmOrderTrade(order.id);
+
+        setSubmitting(false);
+
+        if (!result.ok) {
+            if (result.expired) {
+                handleExpired(result.message);
+                return;
+            }
+
+            setActionError(result.message);
+            return;
+        }
+
+        setConfirmOpen(false);
+        setMessage(result.result.message);
+        setReloadKey((key) => key + 1);
+    }
+
+    async function cancelTradeAction(input: { cancelReasonCode: string; cancelDetail?: string }) {
+        if (!order || submitting) {
+            return;
+        }
+
+        setSubmitting(true);
+        setActionError("");
+
+        const result = await cancelOrderTrade({
+            tradeId: order.id,
+            cancelReasonCode: input.cancelReasonCode,
+            cancelDetail: input.cancelDetail,
+        });
+
+        setSubmitting(false);
+
+        if (!result.ok) {
+            if (result.expired) {
+                handleExpired(result.message);
+                return;
+            }
+
+            setActionError(result.message);
+            return;
+        }
+
+        setCancelOpen(false);
+        setMessage(result.result.message);
+        setReloadKey((key) => key + 1);
+    }
 
     if (loading) {
         return (
@@ -124,7 +226,6 @@ export function OrderDetailPage({
         );
     }
 
-    const showTrack = order.tab === ORDER_TAB.BUY || Boolean(order.trackingNumber);
     const showChat = order.tab === ORDER_TAB.BUY;
     const showCancel = canCancelTrade(order);
     const showConfirm = canConfirmPurchase(order);
@@ -142,37 +243,52 @@ export function OrderDetailPage({
                 actions={
                     <>
                         {message ? <p className="text-sm text-[#2F7D4A]">{message}</p> : null}
+                        {actionError ? (
+                            <p className="text-sm text-[#8454E8]">{actionError}</p>
+                        ) : null}
                         <div className="flex flex-wrap gap-2">
-                            {showTrack ? (
-                                <Button variant="secondary" onClick={() => setTrackOpen(true)}>
-                                    배송 조회
-                                </Button>
-                            ) : null}
+                            <Button variant="secondary" onClick={() => setTrackOpen(true)}>
+                                배송 조회
+                            </Button>
                             {showChat ? (
                                 <Button variant="secondary" href="/chat">
                                     채팅하기
                                 </Button>
                             ) : null}
                             {showConfirm ? (
-                                <Button variant="accent" onClick={() => setConfirmOpen(true)}>
+                                <Button
+                                    variant="accent"
+                                    onClick={() => {
+                                        setActionError("");
+                                        setMessage("");
+                                        setConfirmOpen(true);
+                                    }}
+                                >
                                     구매 확정하기
                                 </Button>
                             ) : null}
                             {showCancel ? (
-                                <Button variant="secondary" onClick={() => setCancelOpen(true)}>
+                                <Button
+                                    variant="secondary"
+                                    onClick={() => {
+                                        setActionError("");
+                                        setMessage("");
+                                        setCancelOpen(true);
+                                    }}
+                                >
                                     거래 취소
                                 </Button>
                             ) : null}
                         </div>
                         {showConfirm ? (
                             <p className="text-sm leading-6 text-[#6B678A]">
-                                배송완료 후 5일이 지나면 자동으로 구매 확정됩니다. 구매 확정
-                                이후에는 거래 취소할 수 없어요.
+                                결제 완료 이후 구매 확정이 가능하고, 배송완료 후 5일이 지나면
+                                자동으로 구매 확정됩니다. 구매 확정 이후에는 거래 취소할 수 없어요.
                             </p>
                         ) : null}
                         {showCancel && !showConfirm ? (
                             <p className="text-sm leading-6 text-[#6B678A]">
-                                결제 완료 이전은 바로 취소되고, 배송 완료 이후는 관리자 확인 후
+                                결제 완료 이전은 바로 취소되고, 결제 이후는 관리자 확인 후
                                 처리됩니다.
                             </p>
                         ) : null}
@@ -190,34 +306,57 @@ export function OrderDetailPage({
                 <OrderPaymentSection order={order} />
             </OrderDetailTemplate>
             {cancelOpen ? (
-                <ConfirmDialog
-                    message="거래를 취소할까요? 취소 API는 아직 준비 중입니다."
-                    cancelLabel="닫기"
-                    confirmLabel="거래 취소"
-                    onCancel={() => setCancelOpen(false)}
-                    onConfirm={() => {
-                        setCancelOpen(false);
-                        setMessage("거래 취소 API는 아직 준비 중입니다.");
+                <OrderCancelDialog
+                    productTitle={order.productTitle}
+                    submitting={submitting}
+                    errorMessage={actionError}
+                    onCancel={() => {
+                        if (!submitting) {
+                            setCancelOpen(false);
+                        }
                     }}
+                    onConfirm={(input) => {
+                        void cancelTradeAction(input);
+                    }}
+                    onExpired={handleExpired}
                 />
             ) : null}
             {confirmOpen ? (
                 <ConfirmDialog
-                    message="구매를 확정할까요? 확정 API는 아직 준비 중입니다."
+                    message="구매를 확정할까요? 결제 완료 이후 확정할 수 있고, 확정 뒤에는 취소할 수 없어요."
                     cancelLabel="닫기"
                     confirmLabel="구매 확정"
-                    onCancel={() => setConfirmOpen(false)}
+                    submitting={submitting}
+                    onCancel={() => {
+                        if (!submitting) {
+                            setConfirmOpen(false);
+                        }
+                    }}
                     onConfirm={() => {
-                        setConfirmOpen(false);
-                        setMessage("구매 확정 API는 아직 준비 중입니다.");
+                        void confirmTradeAction();
                     }}
                 />
             ) : null}
             {trackOpen ? (
                 <TrackingDialog
-                    trackingNumber={order.trackingNumber ?? "운송장 번호 대기중"}
+                    tradeId={order.id}
                     productTitle={order.productTitle}
                     onClose={() => setTrackOpen(false)}
+                    onExpired={handleExpired}
+                    onLoaded={(shipment: ShipmentDetail | null) => {
+                        if (!shipment) {
+                            return;
+                        }
+
+                        setOrder((current) =>
+                            current
+                                ? {
+                                      ...current,
+                                      trackingNumber: shipment.trackingNumber,
+                                  }
+                                : current,
+                        );
+                    }}
                 />
             ) : null}
         </>
