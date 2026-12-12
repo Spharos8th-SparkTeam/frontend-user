@@ -187,6 +187,11 @@ export function canWriteReview(order: Order): boolean {
     return order.tab === ORDER_TAB.BUY && order.status === TRADE_STATUS.CONFIRMED;
 }
 
+export function canRegisterShipment(order: Order): boolean {
+    // 운송장 등록은 판매자·결제 완료(PAID)만 받는다. 등록 뒤에는 SHIPPING이 된다.
+    return order.tab === ORDER_TAB.SALE && order.phase === "PAID" && !order.trackingNumber;
+}
+
 export function parseOrderTab(value: string | null | undefined): OrderTab {
     return value === ORDER_TAB.SALE ? ORDER_TAB.SALE : ORDER_TAB.BUY;
 }

@@ -637,6 +637,41 @@ export async function fetchTradeShipment(tradeId: string): Promise<ShipmentDetai
     return parseShipment(body);
 }
 
+// POST /api/v1/orders/{tradeId}/shipments. 판매자만, PAID일 때. 등록 후 SHIPPING.
+export async function registerTradeShipment(
+    tradeId: string,
+    input: { courierName: string; trackingNumber: string },
+): Promise<ShipmentDetail> {
+    const courierName = input.courierName.trim();
+    const trackingNumber = input.trackingNumber.trim();
+
+    if (courierName === "") {
+        throw new Error("택배사 이름을 입력해 주세요.");
+    }
+
+    if (courierName.length > 50) {
+        throw new Error("택배사 이름은 50자까지입니다.");
+    }
+
+    if (trackingNumber === "") {
+        throw new Error("운송장 번호를 입력해 주세요.");
+    }
+
+    if (trackingNumber.length > 64) {
+        throw new Error("운송장 번호는 64자까지입니다.");
+    }
+
+    const body = await requestTradeApi(`/api/v1/orders/${requireTradeUuid(tradeId)}/shipments`, {
+        method: "POST",
+        body: {
+            courierName,
+            trackingNumber,
+        },
+    });
+
+    return parseShipment(body);
+}
+
 // POST /api/v1/orders/{tradeId}/cancel. 당사자만. 결제 후는 CANCEL_REQUESTED.
 export async function cancelTrade(
     tradeId: string,
