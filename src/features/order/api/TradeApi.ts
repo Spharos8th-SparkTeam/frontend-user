@@ -1,9 +1,12 @@
 "use server";
 
-// 구매/배송 서비스는 브라우저 CORS를 열지 않는다. 주문 화면은 이 서버 함수로만 호출한다.
-// 조회 주체는 서명·만료가 검증된 로그인 JWT의 sub(회원 UUID)다.
-import { clearAuthSession, readAuthMemberSession } from "@/features/auth/api/AuthSessionCookie";
-import { issueGatewayInternalToken } from "@/features/auth/api/GatewayInternalToken";
+// 구매/배송 API는 Gateway로만 호출한다. Access Token은 Authorization에 두고,
+// X-Member-UUID·X-Internal-Token은 Gateway가 붙인다. 조회 주체 UUID는 매핑에만 쓴다.
+import {
+    clearAuthSession,
+    readAuthAccessToken,
+    readAuthMemberSession,
+} from "@/features/auth/api/AuthSessionCookie";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import {
     ORDER_TAB,
@@ -110,17 +113,20 @@ async function readErrorMessage(response: Response): Promise<string | undefined>
 }
 
 async function requestTradeApi(path: string): Promise<unknown> {
-    const memberId = await readTradeMemberUuid();
-    // 구매/배송 서비스는 X-Member-UUID만으로는 403이다. 로컬 직접 호출도 내부 토큰이 필요하다.
-    const internalToken = await issueGatewayInternalToken(memberId);
+    await readTradeMemberUuid();
+    const authorization = await readAuthAccessToken();
+
+    if (!authorization) {
+        throw new Error("로그인이 필요합니다.");
+    }
+
     let response: Response;
 
     try {
         response = await fetch(`${readTradeApiUrl()}${path}`, {
             headers: {
                 Accept: "application/json",
-                "X-Member-UUID": memberId,
-                "X-Internal-Token": internalToken,
+                Authorization: authorization,
             },
             signal: AbortSignal.timeout(TRADE_API_TIMEOUT_MS),
             cache: "no-store",

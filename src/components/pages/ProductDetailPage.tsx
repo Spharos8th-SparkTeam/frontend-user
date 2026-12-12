@@ -285,7 +285,8 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                         {sold ? null : (
                             <p className="mt-3 text-xs leading-5 text-[#6B678A]">
                                 구매신청은 채팅으로 전달됩니다. 실채팅에서는 구매 API 연동 전까지
-                                완료 안내 없이 채팅방만 엽니다.
+                                완료 안내 없이 채팅방만 엽니다. 목업 채팅방에서는 승인·결제
+                                프로토타입을 이어서 확인할 수 있어요.
                             </p>
                         )}
                         {actionMessage ? (
@@ -361,9 +362,7 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
 
                                 setDeleteOpen(false);
                                 router.push(
-                                    member?.memberId
-                                        ? `/sellers/${member.memberId}`
-                                        : "/mypage",
+                                    member?.memberId ? `/sellers/${member.memberId}` : "/mypage",
                                 );
                             } catch (error) {
                                 setDeleteError(

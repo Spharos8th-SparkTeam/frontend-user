@@ -7,7 +7,6 @@ import {
     readAuthAccessToken,
     readAuthMemberSession,
 } from "@/features/auth/api/AuthSessionCookie";
-import { issueGatewayInternalToken } from "@/features/auth/api/GatewayInternalToken";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 
 const PAYMENT_API_TIMEOUT_MS = 60_000;
@@ -161,23 +160,6 @@ function readPaymentApiUrl(): string {
     return url;
 }
 
-function isPaymentApiViaGateway(): boolean {
-    const flag = process.env.PAYMENT_API_VIA_GATEWAY?.trim().toLowerCase();
-
-    // 명시 설정을 URL 추론보다 우선한다. false인데 포트 8000이면 직접 호출(X-Internal-Token)이다.
-    if (flag === "true") {
-        return true;
-    }
-
-    if (flag === "false") {
-        return false;
-    }
-
-    const url = process.env.PAYMENT_API_URL?.trim() ?? "";
-
-    return /:\/\/[^/]*:8000(?:\/|$)/.test(url) || /\/\/localhost:8000(?:\/|$)/.test(url);
-}
-
 function toStatusLabel(status: string): string {
     return PAYMENT_STATUS_LABEL[status] ?? status;
 }
@@ -271,31 +253,17 @@ function parsePaymentDetail(value: unknown): PaymentDetail {
     };
 }
 
-async function buildPaymentHeaders(
-    memberId: string,
-    options?: { requireInternalToken?: boolean },
-): Promise<Record<string, string>> {
-    const headers: Record<string, string> = {
+async function buildPaymentHeaders(): Promise<Record<string, string>> {
+    const authorization = await readAuthAccessToken();
+
+    if (!authorization) {
+        throw new Error("로그인이 필요해요. Gateway 결제 API는 Access Token이 필요합니다.");
+    }
+
+    return {
         Accept: "application/json",
-        "X-Member-UUID": memberId,
+        Authorization: authorization,
     };
-
-    // 결제 생성은 거래 조회용 X-Internal-Token이 필수다. Gateway 경유여도 함께 보낸다.
-    if (options?.requireInternalToken || !isPaymentApiViaGateway()) {
-        headers["X-Internal-Token"] = await issueGatewayInternalToken(memberId);
-    }
-
-    if (isPaymentApiViaGateway()) {
-        const authorization = await readAuthAccessToken();
-
-        if (!authorization) {
-            throw new Error("로그인이 필요해요. Gateway 결제 API는 Access Token이 필요합니다.");
-        }
-
-        headers.Authorization = authorization;
-    }
-
-    return headers;
 }
 
 function parseCreatePayment(
@@ -367,8 +335,8 @@ export async function createPayment(input: CreatePaymentInput): Promise<CreatePa
     }
 
     try {
-        const memberId = await readPaymentMemberId();
-        const headers = await buildPaymentHeaders(memberId, { requireInternalToken: true });
+        await readPaymentMemberId();
+        const headers = await buildPaymentHeaders();
         headers["Content-Type"] = "application/json";
         headers["Idempotency-Key"] = idempotencyKey;
 
@@ -436,8 +404,8 @@ export async function getPaymentDetail(paymentUuid: string): Promise<PaymentDeta
     }
 
     try {
-        const memberId = await readPaymentMemberId();
-        const headers = await buildPaymentHeaders(memberId);
+        await readPaymentMemberId();
+        const headers = await buildPaymentHeaders();
         const response = await fetch(`${readPaymentApiUrl()}${PAYMENT_API_PATH}/${id}`, {
             method: "GET",
             headers,
@@ -526,8 +494,8 @@ export async function cancelPayment(paymentUuid: string): Promise<CancelPaymentR
     }
 
     try {
-        const memberId = await readPaymentMemberId();
-        const headers = await buildPaymentHeaders(memberId, { requireInternalToken: true });
+        await readPaymentMemberId();
+        const headers = await buildPaymentHeaders();
         const response = await fetch(`${readPaymentApiUrl()}${PAYMENT_API_PATH}/${id}/cancel`, {
             method: "POST",
             headers,
