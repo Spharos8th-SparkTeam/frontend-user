@@ -192,6 +192,7 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                                 <Avatar
                                     initial={sellerDisplayName}
                                     imageUrl={sellerDisplayImageUrl}
+                                    fallbackImageUrl={seller.imageUrl}
                                 />
                                 <div>
                                     <p className="text-sm font-medium text-[#29264B]">
@@ -206,7 +207,7 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                             </div>
                             <p className="mt-3 text-sm leading-6 text-[#6B678A]">{seller.bio}</p>
                             <p className="mt-2 text-xs text-[#6B678A]">
-                                {seller.city} · 프로필 보기
+                                프로필 보기
                             </p>
                         </Link>
                         {reserved ? (

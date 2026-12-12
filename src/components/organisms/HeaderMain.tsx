@@ -36,6 +36,7 @@ export type MemberHeaderActions = {
     chatHref: string;
     userName: string;
     userImageUrl?: string;
+    userFallbackImageUrl?: string;
     onUserMenuClick?: () => void;
     logoutLabel: string;
     onLogout: () => void | Promise<void>;
@@ -118,6 +119,7 @@ export function HeaderMain({
                             <UserMenuButton
                                 name={accountActions.userName}
                                 imageUrl={accountActions.userImageUrl}
+                                fallbackImageUrl={accountActions.userFallbackImageUrl}
                                 onClick={accountActions.onUserMenuClick}
                             />
                             <Button variant="ghost" onClick={accountActions.onLogout}>
