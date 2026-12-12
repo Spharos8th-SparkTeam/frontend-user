@@ -31,6 +31,8 @@ export type ChatAttachment = {
     url?: string;
     // 로컬 선택 파일. 실채팅 전송 전 S3 업로드에 쓴다.
     file?: File;
+    // 업로드가 끝난 S3 object key. 부분 실패 후 재시도 시 다시 올리지 않는다.
+    objectKey?: string;
 };
 
 export type ChatMessage = {
@@ -73,27 +75,45 @@ export const CHAT_RATE_LIMIT_COUNT = 5;
 export const CHAT_RATE_LIMIT_WINDOW_MS = 1_000;
 export const CHAT_RATE_LIMIT_FREEZE_MS = 10_000;
 
-export function isAllowedChatMedia(file: File): boolean {
-    const contentType = file.type.trim().toLowerCase();
+const CHAT_MEDIA_CONTENT_TYPE_BY_EXTENSION: Readonly<Record<string, string>> = {
+    png: "image/png",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    mp4: "video/mp4",
+    mov: "video/quicktime",
+};
 
-    if (
-        contentType === "image/png" ||
-        contentType === "image/jpeg" ||
-        contentType === "video/mp4" ||
-        contentType === "video/quicktime"
-    ) {
-        return true;
+const CHAT_MEDIA_ALLOWED_CONTENT_TYPES = new Set([
+    "image/png",
+    "image/jpeg",
+    "video/mp4",
+    "video/quicktime",
+]);
+
+function readChatMediaExtension(fileName: string): string {
+    const normalized = fileName.trim().toLowerCase();
+    const dotIndex = normalized.lastIndexOf(".");
+
+    if (dotIndex < 0 || dotIndex === normalized.length - 1) {
+        return "";
     }
 
-    // contentType이 비어 있는 환경에서는 확장자로 허용한다.
-    const name = file.name.toLowerCase();
-    return (
-        name.endsWith(".png") ||
-        name.endsWith(".jpg") ||
-        name.endsWith(".jpeg") ||
-        name.endsWith(".mp4") ||
-        name.endsWith(".mov")
-    );
+    return normalized.slice(dotIndex + 1);
+}
+
+// MIME이 비거나 허용 목록 밖이어도 확장자로 보정한다. 첨부·업로드가 같은 기준을 쓰게 한다.
+export function readChatMediaContentType(file: File): string | undefined {
+    const contentType = file.type.trim().toLowerCase().split(";")[0]?.trim() ?? "";
+
+    if (CHAT_MEDIA_ALLOWED_CONTENT_TYPES.has(contentType)) {
+        return contentType;
+    }
+
+    return CHAT_MEDIA_CONTENT_TYPE_BY_EXTENSION[readChatMediaExtension(file.name)];
+}
+
+export function isAllowedChatMedia(file: File): boolean {
+    return Boolean(readChatMediaContentType(file));
 }
 
 export function toChatAttachmentKind(file: File): ChatAttachment["kind"] {

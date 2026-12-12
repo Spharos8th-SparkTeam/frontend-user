@@ -1,9 +1,7 @@
+import { readChatMediaContentType } from "@/features/chat/model/Chat";
 import { requestMediaUploadUrl } from "@/features/media/api/RequestMediaUploadUrl";
 import { uploadMediaToS3 } from "@/features/media/api/UploadMediaToS3";
-import {
-    MEDIA_UPLOAD_PURPOSE,
-    readProductMediaFileType,
-} from "@/features/media/model/MediaUpload";
+import { MEDIA_UPLOAD_PURPOSE, readProductMediaFileType } from "@/features/media/model/MediaUpload";
 
 export type UploadChatMediaFileResult =
     | {
@@ -12,9 +10,9 @@ export type UploadChatMediaFileResult =
       }
     | { ok: false; message: string };
 
-// 채팅 미디어: URL 발급(chat/) → S3 PUT. 채팅은 mediaKeys(object key)만 쓰므로 상품 TEMP는 호출하지 않는다.
+// 채팅 미디어: URL 발급(chat/{memberId}/) → S3 PUT. 채팅은 mediaKeys(object key)만 쓰므로 상품 TEMP는 호출하지 않는다.
 export async function uploadChatMediaFile(file: File): Promise<UploadChatMediaFileResult> {
-    const contentType = file.type.trim().toLowerCase();
+    const contentType = readChatMediaContentType(file) ?? "";
     const fileType = readProductMediaFileType(contentType);
 
     if (!fileType) {

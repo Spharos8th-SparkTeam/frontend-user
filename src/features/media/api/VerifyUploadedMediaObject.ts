@@ -20,11 +20,46 @@ export type VerifiedUploadedMedia = {
 };
 
 export type VerifyUploadedMediaResult =
-    | { ok: true; data: VerifiedUploadedMedia }
-    | { ok: false; message: string; status: number };
+    { ok: true; data: VerifiedUploadedMedia } | { ok: false; message: string; status: number };
 
 function normalizeContentType(value: string | undefined): string {
     return (value ?? "").trim().toLowerCase().split(";")[0]?.trim() ?? "";
+}
+
+const MEDIA_FILE_NAME_PATTERN =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|jpeg|mp4|mov)$/i;
+
+function isAllowedUploadedObjectKey(params: {
+    config: { productUploadPrefix: string; chatUploadPrefix: string };
+    memberId: string;
+    objectKey: string;
+}): boolean {
+    const productPrefix = `${params.config.productUploadPrefix}/`;
+    const chatPrefix = `${params.config.chatUploadPrefix}/`;
+
+    if (params.objectKey.startsWith(productPrefix)) {
+        const relativeKey = params.objectKey.slice(productPrefix.length);
+        return relativeKey !== "" && !relativeKey.includes("/");
+    }
+
+    if (!params.objectKey.startsWith(chatPrefix)) {
+        return false;
+    }
+
+    const relativeKey = params.objectKey.slice(chatPrefix.length);
+    const parts = relativeKey.split("/");
+
+    if (parts.length !== 2) {
+        return false;
+    }
+
+    const [ownerId, fileName] = parts;
+
+    return (
+        Boolean(ownerId) &&
+        ownerId.toLowerCase() === params.memberId.toLowerCase() &&
+        MEDIA_FILE_NAME_PATTERN.test(fileName)
+    );
 }
 
 async function deleteUploadedObject(objectKey: string): Promise<void> {
@@ -53,16 +88,9 @@ export async function verifyUploadedMediaObject(params: {
     const memberId = params.memberId.trim();
     const objectKey = params.objectKey.trim();
     const { config } = createMediaS3Client();
-    // 소유 검증은 grant(memberId+objectKey)로 한다. 경로에는 회원 UUID를 두지 않는다.
-    const allowedPrefixes = [
-        `${config.productUploadPrefix}/`,
-        `${config.chatUploadPrefix}/`,
-    ];
-    const matchedPrefix = allowedPrefixes.find((prefix) => objectKey.startsWith(prefix));
-    const relativeKey = matchedPrefix ? objectKey.slice(matchedPrefix.length) : "";
-
-    // {product|chat}/{uuid}.ext 형태만 허용한다.
-    if (relativeKey === "" || relativeKey.includes("/")) {
+    // 상품 키는 {prefix}/{uuid}.ext. 채팅 키는 {prefix}/{memberId}/{uuid}.ext.
+    // 소유는 grant와 함께, 채팅 경로의 memberId도 요청 회원과 맞춘다.
+    if (!isAllowedUploadedObjectKey({ config, memberId, objectKey })) {
         return {
             ok: false,
             status: 403,
@@ -103,8 +131,7 @@ export async function verifyUploadedMediaObject(params: {
             }),
         );
 
-        headContentLength =
-            typeof head.ContentLength === "number" ? head.ContentLength : undefined;
+        headContentLength = typeof head.ContentLength === "number" ? head.ContentLength : undefined;
         headContentType = normalizeContentType(head.ContentType);
     } catch (error) {
         const errorName = (error as { name?: string })?.name ?? "";

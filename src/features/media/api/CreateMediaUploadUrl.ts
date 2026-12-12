@@ -11,9 +11,14 @@ import {
     type MediaUploadUrlRequest,
 } from "@/features/media/model/MediaUpload";
 
+const MEMBER_UUID_PATTERN =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 function buildObjectKey(params: {
     uploadPrefix: string;
     contentType: string;
+    purpose: string;
+    memberId: string;
 }): string {
     const extension = readMediaExtensionForContentType(params.contentType);
 
@@ -22,7 +27,17 @@ function buildObjectKey(params: {
     }
 
     // 클라이언트 fileName은 object key로 쓰지 않는다. 경로 조작·충돌을 막기 위함이다.
-    // 회원 구분은 grant 토큰으로 하고, S3 경로는 {prefix}/{uuid}.ext 만 쓴다.
+    // 상품: {prefix}/{uuid}.ext. 채팅: backend-chat 계약 {prefix}/{memberId}/{uuid}.ext
+    if (params.purpose === MEDIA_UPLOAD_PURPOSE.CHAT) {
+        const memberId = params.memberId.trim();
+
+        if (!MEMBER_UUID_PATTERN.test(memberId)) {
+            throw new Error("업로드 회원 정보가 올바르지 않아요.");
+        }
+
+        return `${params.uploadPrefix}/${memberId}/${randomUUID()}.${extension}`;
+    }
+
     return `${params.uploadPrefix}/${randomUUID()}.${extension}`;
 }
 
@@ -40,6 +55,8 @@ export async function createMediaUploadUrl(params: {
     const objectKey = buildObjectKey({
         uploadPrefix,
         contentType,
+        purpose,
+        memberId: params.memberId,
     });
 
     // ContentLength를 서명에 넣어 검증한 크기보다 큰 PUT을 S3에서 거절한다.

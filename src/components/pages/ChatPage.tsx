@@ -106,8 +106,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     const freezeTimerRef = useRef<number | null>(null);
 
     // 실채팅 UUID 방만 STOMP 구독한다. 목업 roomId로는 구독하지 않는다.
-    const subscribeRoomId =
-        useApi && roomId && isChatRoomUuid(roomId) ? roomId : undefined;
+    const subscribeRoomId = useApi && roomId && isChatRoomUuid(roomId) ? roomId : undefined;
 
     // 방 메시지 구독. 수신 스키마가 확정되면 스레드 반영으로 교체한다.
     const chatSocketStatus = useChatRoomSubscription(subscribeRoomId, (payload) => {
@@ -188,7 +187,9 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             if (roomId && !isChatRoomUuid(roomId)) {
                 setUseApi(false);
                 setAllowMockFallback(true);
-                setNotice("목업 채팅방입니다. 상품 상세에서 1:1 채팅으로 실제 방을 다시 만들어 주세요.");
+                setNotice(
+                    "목업 채팅방입니다. 상품 상세에서 1:1 채팅으로 실제 방을 다시 만들어 주세요.",
+                );
                 setChatListReady(true);
                 return;
             }
@@ -311,13 +312,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         return messageOverrides[roomId] ?? getChatMessages(roomId);
     }, [roomId, chatStoreSnapshot, messageOverrides]);
 
-    const rooms = !chatListReady
-        ? []
-        : useApi
-          ? apiRooms
-          : allowMockFallback
-            ? mockRooms
-            : [];
+    const rooms = !chatListReady ? [] : useApi ? apiRooms : allowMockFallback ? mockRooms : [];
     const activeRoom = !chatListReady
         ? null
         : useApi
@@ -438,8 +433,16 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             setSubmitting(true);
 
             const mediaKeys: string[] = [];
+            const uploadedAttachments = pending.map((attachment) => ({ ...attachment }));
 
-            for (const attachment of pending) {
+            for (let index = 0; index < uploadedAttachments.length; index += 1) {
+                const attachment = uploadedAttachments[index];
+
+                if (attachment.objectKey?.trim()) {
+                    mediaKeys.push(attachment.objectKey.trim());
+                    continue;
+                }
+
                 if (!attachment.file) {
                     setSubmitting(false);
                     setNotice("첨부 파일을 다시 선택해 주세요.");
@@ -454,7 +457,12 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                     return;
                 }
 
-                // 채팅은 mediaKeys에 S3 object key를 넣는다. TEMP 응답 fileName과 동일하다.
+                // 채팅은 mediaKeys에 S3 object key를 넣는다. 재시도 시 같은 키를 재사용한다.
+                uploadedAttachments[index] = {
+                    ...attachment,
+                    objectKey: uploaded.objectKey,
+                };
+                setAttachments([...uploadedAttachments]);
                 mediaKeys.push(uploaded.objectKey);
             }
 
@@ -606,11 +614,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             return;
         }
 
-        const next = updatePurchasePhase(
-            roomId,
-            message.purchaseId,
-            CHAT_PURCHASE_PHASE.REJECTED,
-        );
+        const next = updatePurchasePhase(roomId, message.purchaseId, CHAT_PURCHASE_PHASE.REJECTED);
 
         if (!next) {
             return;
