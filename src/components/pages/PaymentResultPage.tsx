@@ -1,0 +1,422 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Button } from "@/components/atoms/Button";
+import { Text } from "@/components/atoms/Text";
+import { LoginRequiredDialog } from "@/components/organisms/LoginRequiredDialog";
+import { PaymentCheckoutTemplate } from "@/components/templates/PaymentCheckoutTemplate";
+import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
+import { useMemberSession } from "@/features/auth/model/MemberSession";
+import {
+    cancelPayment,
+    createPayment,
+    getPaymentDetail,
+    type PaymentDetail,
+} from "@/features/payment/api/PaymentApi";
+import {
+    PAYMENT_TERMS_CODE,
+    PAYMENT_TERMS_VERSION,
+    clearPaymentIdempotencyKeyIfCurrent,
+    isOpenPaymentStatus,
+    isRetryableTerminalPaymentStatus,
+    isTerminalPaymentStatus,
+    readPaymentIdempotencyKey,
+    replacePaymentIdempotencyKey,
+    savePaymentAttemptUuid,
+} from "@/features/payment/model/PaymentCreate";
+import { formatUsd } from "@/features/product/model/Product";
+
+type PaymentResultPageProps = {
+    kind: "success" | "cancel";
+};
+
+const PAYMENT_POLL_MAX = 8;
+const PAYMENT_POLL_INTERVAL_MS = 2500;
+
+export function PaymentResultPage({ kind }: PaymentResultPageProps) {
+    const router = useRouter();
+    const searchParams = useSearchParams();
+    const paymentUuid = searchParams.get("paymentUuid")?.trim() ?? "";
+    const { member, clearDisplayMember } = useMemberSession();
+    const [detail, setDetail] = useState<PaymentDetail | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+    const [notice, setNotice] = useState("");
+    const [loginOpen, setLoginOpen] = useState(false);
+    const [acting, setActing] = useState(false);
+
+    const title = kind === "success" ? "결제 결과 확인" : "결제 취소·중단";
+    const description =
+        kind === "success"
+            ? "Stripe Checkout 이후 결제 상태를 확인해요. 최종 승인은 웹훅 반영 후 SUCCEEDED로 바뀝니다."
+            : "Cancel URL 도달만으로 자동 취소되지 않아요. 열린 Checkout은 이어서 결제하거나, 취소를 확정한 뒤 다시 시작할 수 있어요.";
+
+    useEffect(() => {
+        let cancelled = false;
+        let attempts = 0;
+        let timer: number | undefined;
+
+        function scheduleNext(run: () => void) {
+            timer = window.setTimeout(run, PAYMENT_POLL_INTERVAL_MS);
+        }
+
+        async function loadDetail() {
+            if (!member) {
+                setDetail(null);
+                setNotice("");
+                setLoading(false);
+                setError("로그인이 필요합니다.");
+                setLoginOpen(true);
+                return;
+            }
+
+            if (!paymentUuid) {
+                setDetail(null);
+                setNotice("");
+                setLoading(false);
+                setError("paymentUuid가 없어 결제 상태를 확인할 수 없어요.");
+                return;
+            }
+
+            if (attempts === 0) {
+                setDetail(null);
+                setNotice("");
+                setLoading(true);
+                setError("");
+            }
+
+            const result = await getPaymentDetail(paymentUuid);
+
+            if (cancelled) {
+                return;
+            }
+
+            attempts += 1;
+
+            if (!result.ok) {
+                if (
+                    result.message === AUTH_SESSION_EXPIRED_MESSAGE ||
+                    result.message.includes("로그인")
+                ) {
+                    clearDisplayMember();
+                    setLoginOpen(true);
+                    setDetail(null);
+                    setNotice("");
+                    setError(result.message);
+                    setLoading(false);
+                    return;
+                }
+
+                // 조회 실패도 횟수에 포함한다. 한도를 넘기면 폴링을 멈춘다.
+                if (kind === "success" && attempts < PAYMENT_POLL_MAX) {
+                    setError(result.message);
+                    setLoading(false);
+                    scheduleNext(() => {
+                        void loadDetail();
+                    });
+                    return;
+                }
+
+                setDetail(null);
+                setError(result.message);
+                setLoading(false);
+                return;
+            }
+
+            setDetail(result.detail);
+            setError("");
+
+            if (isTerminalPaymentStatus(result.detail.status) && result.detail.tradeUuid) {
+                clearPaymentIdempotencyKeyIfCurrent(
+                    result.detail.tradeUuid,
+                    result.detail.paymentUuid,
+                );
+            }
+
+            setLoading(false);
+
+            // PROCESSING이면 웹훅 반영을 기다리며 이전 조회가 끝난 뒤에만 다음 요청을 예약한다.
+            if (
+                kind === "success" &&
+                result.detail.status === "PROCESSING" &&
+                attempts < PAYMENT_POLL_MAX
+            ) {
+                scheduleNext(() => {
+                    void loadDetail();
+                });
+            }
+        }
+
+        void loadDetail();
+
+        return () => {
+            cancelled = true;
+
+            if (timer !== undefined) {
+                window.clearTimeout(timer);
+            }
+        };
+    }, [clearDisplayMember, kind, member, paymentUuid]);
+
+    async function handleResumeCheckout() {
+        if (!detail?.tradeUuid || acting) {
+            return;
+        }
+
+        const storedKey = readPaymentIdempotencyKey(detail.tradeUuid);
+
+        if (!storedKey) {
+            setError("이전 결제 요청 키를 찾지 못했어요. 취소를 확정한 뒤 다시 결제해 주세요.");
+            return;
+        }
+
+        setActing(true);
+        setNotice("");
+        setError("");
+
+        try {
+            let idempotencyKey = storedKey;
+            let created = await createPayment({
+                tradeUuid: detail.tradeUuid,
+                methodCode: "CARD",
+                termsCode: PAYMENT_TERMS_CODE,
+                termsVersion: PAYMENT_TERMS_VERSION,
+                termsAgreed: true,
+                idempotencyKey,
+            });
+
+            // 4904는 키를 유지한다. 조회한 결제가 FAILED/CANCELED일 때만 새 키로 재시도한다.
+            if (!created.ok && created.retryWithNewKey) {
+                const current = await getPaymentDetail(detail.paymentUuid);
+
+                if (current.ok && isRetryableTerminalPaymentStatus(current.detail.status)) {
+                    idempotencyKey = replacePaymentIdempotencyKey(detail.tradeUuid);
+                    created = await createPayment({
+                        tradeUuid: detail.tradeUuid,
+                        methodCode: "CARD",
+                        termsCode: PAYMENT_TERMS_CODE,
+                        termsVersion: PAYMENT_TERMS_VERSION,
+                        termsAgreed: true,
+                        idempotencyKey,
+                    });
+                }
+            }
+
+            if (!created.ok) {
+                if (
+                    created.message === AUTH_SESSION_EXPIRED_MESSAGE ||
+                    created.message.includes("로그인")
+                ) {
+                    clearDisplayMember();
+                    setLoginOpen(true);
+                }
+
+                setError(created.message);
+                setActing(false);
+                return;
+            }
+
+            savePaymentAttemptUuid(detail.tradeUuid, created.payment.paymentUuid);
+            setNotice("기존 Checkout으로 이동해요.");
+            window.location.assign(created.payment.checkoutUrl);
+        } catch {
+            setError("결제 페이지로 이동하지 못했어요. 다시 시도해 주세요.");
+            setActing(false);
+        }
+    }
+
+    async function handleConfirmCancel() {
+        if (!detail || acting) {
+            return;
+        }
+
+        setActing(true);
+        setNotice("");
+        setError("");
+
+        const canceled = await cancelPayment(detail.paymentUuid);
+
+        if (!canceled.ok) {
+            if (
+                canceled.message === AUTH_SESSION_EXPIRED_MESSAGE ||
+                canceled.message.includes("로그인")
+            ) {
+                clearDisplayMember();
+                setLoginOpen(true);
+            }
+
+            setError(canceled.message);
+            setActing(false);
+            return;
+        }
+
+        if (detail.tradeUuid) {
+            clearPaymentIdempotencyKeyIfCurrent(detail.tradeUuid, detail.paymentUuid);
+        }
+
+        const refreshed = await getPaymentDetail(detail.paymentUuid);
+
+        if (refreshed.ok) {
+            setDetail(refreshed.detail);
+        } else {
+            setDetail({
+                ...detail,
+                status: canceled.status,
+                statusLabel: "결제 취소",
+                canceledAt: canceled.canceledAt,
+            });
+        }
+
+        setNotice("결제를 취소했어요. 다시 결제하려면 새 요청으로 시작합니다.");
+        setActing(false);
+    }
+
+    const sessionOpen = Boolean(detail && isOpenPaymentStatus(detail.status));
+    // Success PROCESSING은 웹훅 대기일 수 있어 이어하기 버튼을 두지 않는다.
+    const canResumeCheckout = kind !== "success" && sessionOpen;
+    const canStartNewPayment = Boolean(
+        detail?.tradeUuid &&
+        (detail.status === "FAILED" ||
+            detail.status === "CANCELED" ||
+            detail.status === "CANCELLED"),
+    );
+
+    return (
+        <>
+            <PaymentCheckoutTemplate
+                backHref="/orders?tab=buy"
+                backLabel="구매 내역으로"
+                description={description}
+            >
+                <section className="clay-panel rounded-clay p-5 sm:p-6">
+                    <Text variant="eyebrow">PAYMENT</Text>
+                    <h1 className="mt-2 text-xl font-semibold text-[#29264B]">{title}</h1>
+
+                    {loading ? (
+                        <p className="mt-4 text-sm text-clay-muted">
+                            결제 상태를 불러오는 중이에요.
+                        </p>
+                    ) : null}
+
+                    {notice ? (
+                        <p className="mt-4 rounded-2xl bg-clay-butter/80 px-4 py-3 text-sm text-clay-navy">
+                            {notice}
+                        </p>
+                    ) : null}
+
+                    {!loading && error ? (
+                        <p className="mt-4 text-sm text-[#8454E8]">{error}</p>
+                    ) : null}
+
+                    {!loading && detail ? (
+                        <dl className="mt-6 grid gap-3 text-sm text-[#29264B]">
+                            <div className="flex justify-between gap-4">
+                                <dt className="text-clay-muted">상태</dt>
+                                <dd className="font-medium">{detail.statusLabel}</dd>
+                            </div>
+                            <div className="flex justify-between gap-4">
+                                <dt className="text-clay-muted">금액</dt>
+                                <dd className="font-medium">
+                                    {formatUsd(detail.amount)} {detail.currencyCode}
+                                </dd>
+                            </div>
+                            <div className="flex justify-between gap-4">
+                                <dt className="text-clay-muted">수단</dt>
+                                <dd>{detail.methodLabel}</dd>
+                            </div>
+                            {detail.productName ? (
+                                <div className="flex justify-between gap-4">
+                                    <dt className="text-clay-muted">상품</dt>
+                                    <dd className="text-right">{detail.productName}</dd>
+                                </div>
+                            ) : null}
+                            {detail.approvedAt ? (
+                                <div className="flex justify-between gap-4">
+                                    <dt className="text-clay-muted">승인 시각</dt>
+                                    <dd>{detail.approvedAt}</dd>
+                                </div>
+                            ) : null}
+                            {kind === "success" && detail.status === "PROCESSING" ? (
+                                <p className="mt-2 text-xs text-clay-muted">
+                                    아직 승인 웹훅이 반영되지 않았을 수 있어요. 잠시 후 주문
+                                    상세에서도 확인할 수 있어요.
+                                </p>
+                            ) : null}
+                            {kind === "cancel" && sessionOpen ? (
+                                <p className="mt-2 text-xs text-clay-muted">
+                                    Stripe 세션이 아직 열려 있을 수 있어요. 이어서 결제하거나 취소를
+                                    확정한 뒤에만 새 결제를 시작해 주세요.
+                                </p>
+                            ) : null}
+                        </dl>
+                    ) : null}
+
+                    <div className="mt-8 flex flex-wrap gap-3">
+                        {canResumeCheckout ? (
+                            <Button
+                                disabled={acting}
+                                onClick={() => {
+                                    void handleResumeCheckout();
+                                }}
+                            >
+                                {acting ? "처리 중" : "결제 이어하기"}
+                            </Button>
+                        ) : null}
+                        {kind === "cancel" && sessionOpen ? (
+                            <Button
+                                variant="secondary"
+                                disabled={acting}
+                                onClick={() => {
+                                    void handleConfirmCancel();
+                                }}
+                            >
+                                결제 취소 확정
+                            </Button>
+                        ) : null}
+                        {canStartNewPayment && detail?.tradeUuid ? (
+                            <Button
+                                onClick={() => {
+                                    router.push(
+                                        `/payments/checkout/${encodeURIComponent(detail.tradeUuid)}`,
+                                    );
+                                }}
+                            >
+                                다시 결제하기
+                            </Button>
+                        ) : null}
+                        <Button variant="secondary" onClick={() => router.push("/orders?tab=buy")}>
+                            구매 내역
+                        </Button>
+                        <Link
+                            href="/chat"
+                            className="inline-flex items-center text-sm font-medium text-[#8454E8]"
+                        >
+                            채팅으로
+                        </Link>
+                    </div>
+                </section>
+            </PaymentCheckoutTemplate>
+
+            {loginOpen ? (
+                <LoginRequiredDialog
+                    message="로그인이 필요한 서비스입니다."
+                    cancelLabel="취소"
+                    confirmLabel="확인"
+                    onCancel={() => setLoginOpen(false)}
+                    onConfirm={() => {
+                        const nextPath = paymentUuid
+                            ? kind === "success"
+                                ? `/payments/success?paymentUuid=${encodeURIComponent(paymentUuid)}`
+                                : `/payments/cancel?paymentUuid=${encodeURIComponent(paymentUuid)}`
+                            : kind === "success"
+                              ? "/payments/success"
+                              : "/payments/cancel";
+                        router.push(`/login?next=${encodeURIComponent(nextPath)}`);
+                    }}
+                />
+            ) : null}
+        </>
+    );
+}
