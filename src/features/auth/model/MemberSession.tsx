@@ -12,7 +12,7 @@ import type { SocialProvider } from "@/components/molecules/SocialAuthGroup";
 import {
     clearAuthSession,
     setDemoMemberSession,
-} from "@/features/auth/api/AuthSessionCookie";
+} from "@/features/auth/api/AuthSessionActions";
 import { loginWithEmail } from "@/features/auth/api/LoginApi";
 import { TEST_ACCOUNT } from "@/features/auth/model/TestAccount";
 import {
