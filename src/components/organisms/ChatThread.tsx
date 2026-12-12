@@ -16,6 +16,7 @@ type ChatThreadProps = {
     freezeMessage?: string;
     notice?: string;
     attachDisabled?: boolean;
+    sending?: boolean;
     onDraftChange: (value: string) => void;
     onAttach: (files: FileList | null) => void;
     onRemoveAttachment: (id: string) => void;
@@ -38,6 +39,7 @@ export function ChatThread({
     freezeMessage,
     notice,
     attachDisabled = false,
+    sending = false,
     onDraftChange,
     onAttach,
     onRemoveAttachment,
@@ -93,7 +95,10 @@ export function ChatThread({
                     {notice}
                 </p>
             ) : null}
-            <div ref={messageListRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
+            <div
+                ref={messageListRef}
+                className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4"
+            >
                 {messages.map((message) =>
                     message.sender === "system" ? (
                         <ChatSystemCard
@@ -118,7 +123,7 @@ export function ChatThread({
                 <ChatComposer
                     value={draft}
                     attachments={attachments}
-                    disabled={Boolean(freezeMessage)}
+                    disabled={Boolean(freezeMessage) || sending}
                     attachDisabled={attachDisabled}
                     freezeMessage={freezeMessage}
                     onChange={onDraftChange}

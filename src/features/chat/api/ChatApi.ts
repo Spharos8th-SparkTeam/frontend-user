@@ -17,38 +17,30 @@ import {
     type ChatSystemCode,
 } from "@/features/chat/model/Chat";
 import { isChatRoomUuid } from "@/features/chat/model/ChatRoomId";
+import { resolveChatMediaUrl } from "@/features/chat/api/ResolveChatMediaUrl";
 
 const CHAT_API_TIMEOUT_MS = 60_000;
 const CHAT_API_PATH = "/api/v1/chats";
 
-export type ChatApiFailure =
-    | { ok: false; message: string; status?: number; fallbackMock: boolean };
+export type ChatApiFailure = { ok: false; message: string; status?: number; fallbackMock: boolean };
 
 export type ListChatRoomsResult =
-    | { ok: true; rooms: ChatRoom[]; memberId: string }
-    | ChatApiFailure;
+    { ok: true; rooms: ChatRoom[]; memberId: string } | ChatApiFailure;
 
-export type GetChatRoomResult =
-    | { ok: true; room: ChatRoom; memberId: string }
-    | ChatApiFailure;
+export type GetChatRoomResult = { ok: true; room: ChatRoom; memberId: string } | ChatApiFailure;
 
-export type CreateChatRoomResult =
-    | { ok: true; room: ChatRoom; memberId: string }
-    | ChatApiFailure;
+export type CreateChatRoomResult = { ok: true; room: ChatRoom; memberId: string } | ChatApiFailure;
 
 export type LeaveChatRoomResult = { ok: true; chatRoomId: string } | ChatApiFailure;
 
 export type MarkChatRoomReadResult =
-    | { ok: true; chatRoomId: string; unreadCount: number }
-    | ChatApiFailure;
+    { ok: true; chatRoomId: string; unreadCount: number } | ChatApiFailure;
 
 export type ListChatMessagesResult =
-    | { ok: true; messages: ChatMessage[]; memberId: string }
-    | ChatApiFailure;
+    { ok: true; messages: ChatMessage[]; memberId: string } | ChatApiFailure;
 
 export type SendChatMessageResult =
-    | { ok: true; message: ChatMessage; memberId: string }
-    | ChatApiFailure;
+    { ok: true; message: ChatMessage; memberId: string } | ChatApiFailure;
 
 export type TranslateChatMessageResult =
     | {
@@ -146,6 +138,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null;
 }
 
+function readChatMediaStringList(value: unknown): string[] {
+    if (!Array.isArray(value)) {
+        return [];
+    }
+
+    return value
+        .filter((item): item is string => typeof item === "string")
+        .map((item) => item.trim())
+        .filter(Boolean);
+}
+
 function readString(value: unknown): string | undefined {
     return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
 }
@@ -173,11 +176,7 @@ function readUuid(value: unknown): string | undefined {
         return undefined;
     }
 
-    if (
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-            text,
-        )
-    ) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(text)) {
         return undefined;
     }
 
@@ -193,16 +192,19 @@ function readDateTime(value: unknown): string | undefined {
     if (Array.isArray(value) && value.length >= 3) {
         const [year, month, day, hour = 0, minute = 0, second = 0] = value;
 
-        if (
-            typeof year !== "number" ||
-            typeof month !== "number" ||
-            typeof day !== "number"
-        ) {
+        if (typeof year !== "number" || typeof month !== "number" || typeof day !== "number") {
             return undefined;
         }
 
         const iso = new Date(
-            Date.UTC(year, month - 1, day, Number(hour) || 0, Number(minute) || 0, Number(second) || 0),
+            Date.UTC(
+                year,
+                month - 1,
+                day,
+                Number(hour) || 0,
+                Number(minute) || 0,
+                Number(second) || 0,
+            ),
         );
 
         return Number.isNaN(iso.getTime()) ? undefined : iso.toISOString();
@@ -396,8 +398,7 @@ function mapCreateRoom(
         return null;
     }
 
-    const myRole: ChatRole =
-        memberId === sellerId ? CHAT_ROLE.SELLER : CHAT_ROLE.BUYER;
+    const myRole: ChatRole = memberId === sellerId ? CHAT_ROLE.SELLER : CHAT_ROLE.BUYER;
     const peerId = myRole === CHAT_ROLE.BUYER ? sellerId : buyerId;
 
     return {
@@ -431,9 +432,9 @@ function mapMessage(raw: unknown, memberId: string): ChatMessage | null {
 
     const systemCode = mapSystemCode(raw.systemCode);
     const senderId = readUuid(raw.senderId);
-    const mediaKeys = Array.isArray(raw.mediaKeys)
-        ? raw.mediaKeys.filter((item): item is string => typeof item === "string")
-        : [];
+    const mediaKeys = readChatMediaStringList(raw.mediaKeys);
+    const mediaUrls = readChatMediaStringList(raw.mediaUrls);
+    const mediaCount = Math.max(mediaKeys.length, mediaUrls.length);
 
     let sender: ChatMessage["sender"] = "peer";
 
@@ -449,11 +450,23 @@ function mapMessage(raw: unknown, memberId: string): ChatMessage | null {
         sender,
         content: readString(raw.content) ?? "",
         createdAt: readDateTime(raw.createdAt) ?? new Date().toISOString(),
-        attachments: mediaKeys.map((key, index) => ({
-            id: `${messageId}-media-${index}`,
-            name: key.split("/").pop() || key,
-            kind: /\.(mp4|mov)$/i.test(key) ? "video" : "image",
-        })),
+        attachments: Array.from({ length: mediaCount }, (_, index) => {
+            const key = mediaKeys[index] ?? "";
+            const remoteUrl = mediaUrls[index] ?? "";
+            const source = remoteUrl !== "" ? remoteUrl : key;
+            const kindSource = key !== "" ? key : remoteUrl;
+            const kind = /\.(mp4|mov)(?:\?|$)/i.test(kindSource)
+                ? ("video" as const)
+                : ("image" as const);
+
+            return {
+                id: `${messageId}-media-${index}`,
+                name: (key || remoteUrl).split("/").pop() || key || remoteUrl,
+                kind,
+                // mediaUrls가 있으면 BE 공개 URL을 쓰고, 없으면 object key로 표시 URL을 만든다.
+                url: source !== "" ? resolveChatMediaUrl(source) : undefined,
+            };
+        }),
         systemCode,
         purchaseId: readUuid(raw.purchaseId),
         purchasePhase: undefined as ChatPurchasePhase | undefined,
@@ -557,7 +570,9 @@ export async function getChatRoom(chatRoomId: string): Promise<GetChatRoomResult
 
 export async function findChatRoomByProductId(
     productId: string,
-): Promise<GetChatRoomResult | { ok: false; message: string; fallbackMock: boolean; notFound: true }> {
+): Promise<
+    GetChatRoomResult | { ok: false; message: string; fallbackMock: boolean; notFound: true }
+> {
     const trimmedProductId = productId.trim();
     const listed = await listChatRooms();
 
@@ -683,7 +698,11 @@ export async function createChatRoom(input: {
     const room = mapCreateRoom(result.body, auth.memberId, input);
 
     if (!room) {
-        return { ok: false, message: "채팅방 생성 응답 형식이 올바르지 않아요.", fallbackMock: false };
+        return {
+            ok: false,
+            message: "채팅방 생성 응답 형식이 올바르지 않아요.",
+            fallbackMock: false,
+        };
     }
 
     return { ok: true, room, memberId: auth.memberId };

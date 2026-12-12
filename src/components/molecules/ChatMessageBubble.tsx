@@ -17,9 +17,10 @@ export function ChatMessageBubble({
     const mine = message.sender === "me";
     const body =
         !showOriginal && message.translatedContent ? message.translatedContent : message.content;
+    const hasBody = body.trim() !== "";
+    const attachments = message.attachments ?? [];
     // 본문 없는(미디어만) 메시지는 backend-chat이 번역을 거절한다.
-    const canTranslate =
-        !mine && message.sender === "peer" && message.content.trim() !== "";
+    const canTranslate = !mine && message.sender === "peer" && message.content.trim() !== "";
 
     return (
         <div className={`flex ${mine ? "justify-end" : "justify-start"}`}>
@@ -31,17 +32,33 @@ export function ChatMessageBubble({
                             : "border border-clay-line bg-white/90 text-[#29264B]"
                     }`}
                 >
-                    {body.trim() !== "" ? (
-                        <p className="whitespace-pre-wrap">{body}</p>
-                    ) : null}
-                    {message.attachments && message.attachments.length > 0 ? (
-                        <ul className={`space-y-1 ${body.trim() !== "" ? "mt-2" : ""}`}>
-                            {message.attachments.map((file) => (
-                                <li
-                                    key={file.id}
-                                    className={`text-xs ${mine ? "text-white/80" : "text-[#6B678A]"}`}
-                                >
-                                    {file.kind === "video" ? "동영상" : "사진"} · {file.name}
+                    {hasBody ? <p className="whitespace-pre-wrap">{body}</p> : null}
+                    {attachments.length > 0 ? (
+                        <ul className={`space-y-2 ${hasBody ? "mt-2" : ""}`}>
+                            {attachments.map((file) => (
+                                <li key={file.id}>
+                                    {file.kind === "image" && file.url ? (
+                                        // eslint-disable-next-line @next/next/no-img-element -- 채팅 첨부는 동적 S3 URL이라 img로 바로 표시한다.
+                                        <img
+                                            src={file.url}
+                                            alt={file.name}
+                                            className="max-h-64 max-w-full rounded-xl object-cover"
+                                        />
+                                    ) : file.kind === "video" && file.url ? (
+                                        <video
+                                            src={file.url}
+                                            controls
+                                            playsInline
+                                            className="max-h-64 max-w-full rounded-xl bg-black/40"
+                                        />
+                                    ) : (
+                                        <span
+                                            className={`text-xs ${mine ? "text-white/80" : "text-[#6B678A]"}`}
+                                        >
+                                            {file.kind === "video" ? "동영상" : "사진"} ·{" "}
+                                            {file.name}
+                                        </span>
+                                    )}
                                 </li>
                             ))}
                         </ul>

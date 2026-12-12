@@ -49,7 +49,7 @@ function readTradeApiUrl(): string {
     return url;
 }
 
-// 검증된 로그인 JWT의 sub만 조회 주체로 쓴다. 만료는 일반 미로그인과 구분한다.
+// 로그인 쿠키의 회원 UUID를 조회 주체로 쓴다. 만료는 일반 미로그인과 구분한다.
 async function readTradeMemberUuid(): Promise<string> {
     const session = await readAuthMemberSession();
 
