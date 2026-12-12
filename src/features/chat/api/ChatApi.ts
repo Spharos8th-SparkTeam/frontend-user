@@ -5,7 +5,6 @@ import {
     readAuthAccessToken,
     readAuthMemberSession,
 } from "@/features/auth/api/AuthSessionCookie";
-import { issueGatewayInternalToken } from "@/features/auth/api/GatewayInternalToken";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import {
     CHAT_ROLE,
@@ -114,24 +113,6 @@ function readChatApiUrl(): string {
     }
 
     return url;
-}
-
-// Gateway로 붙일 때는 Access Token을 넣고, 채팅 서비스 직접 호출 시 Internal Token을 쓴다.
-// CHAT_API_VIA_GATEWAY가 true/false면 그 값을 쓰고, 비어 있을 때만 URL 포트로 추론한다.
-function isChatApiViaGateway(): boolean {
-    const flag = process.env.CHAT_API_VIA_GATEWAY?.trim().toLowerCase();
-
-    if (flag === "true") {
-        return true;
-    }
-
-    if (flag === "false") {
-        return false;
-    }
-
-    const url = process.env.CHAT_API_URL?.trim() ?? "";
-
-    return /:\/\/[^/]*:8000(?:\/|$)/.test(url) || /\/\/localhost:8000(?:\/|$)/.test(url);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -258,7 +239,6 @@ async function chatFetch(
     path: string,
     init: {
         method: "GET" | "POST";
-        memberId: string;
         body?: unknown;
     },
 ): Promise<{ response: Response; body: unknown } | { error: string; fallbackMock: boolean }> {
@@ -267,35 +247,17 @@ async function chatFetch(
         ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
     };
 
-    if (isChatApiViaGateway()) {
-        const authorization = await readAuthAccessToken();
+    // Gateway가 Access Token을 검증한 뒤 X-Member-UUID·X-Internal-Token을 붙인다.
+    const authorization = await readAuthAccessToken();
 
-        if (!authorization) {
-            return {
-                error: "로그인이 필요해요. Gateway 채팅 API는 Access Token이 필요합니다.",
-                fallbackMock: false,
-            };
-        }
-
-        headers.Authorization = authorization;
-    } else {
-        let internalToken: string;
-
-        try {
-            internalToken = await issueGatewayInternalToken(init.memberId);
-        } catch (error) {
-            return {
-                error:
-                    error instanceof Error && error.message.trim() !== ""
-                        ? error.message.trim()
-                        : "내부 인증 토큰을 만들지 못했어요.",
-                fallbackMock: false,
-            };
-        }
-
-        headers["X-Member-UUID"] = init.memberId;
-        headers["X-Internal-Token"] = internalToken;
+    if (!authorization) {
+        return {
+            error: "로그인이 필요해요. Gateway 채팅 API는 Access Token이 필요합니다.",
+            fallbackMock: false,
+        };
     }
+
+    headers.Authorization = authorization;
 
     let response: Response;
 
@@ -482,7 +444,6 @@ export async function listChatRooms(): Promise<ListChatRoomsResult> {
 
     const result = await chatFetch(CHAT_API_PATH, {
         method: "GET",
-        memberId: auth.memberId,
     });
 
     if ("error" in result) {
@@ -540,7 +501,6 @@ export async function getChatRoom(chatRoomId: string): Promise<GetChatRoomResult
 
     const result = await chatFetch(`${CHAT_API_PATH}/${roomId}`, {
         method: "GET",
-        memberId: auth.memberId,
     });
 
     if ("error" in result) {
@@ -668,7 +628,6 @@ export async function createChatRoom(input: {
 
     const result = await chatFetch(CHAT_API_PATH, {
         method: "POST",
-        memberId: auth.memberId,
         body: { productId, sellerId },
     });
 
@@ -727,7 +686,6 @@ export async function leaveChatRoomApi(chatRoomId: string): Promise<LeaveChatRoo
 
     const result = await chatFetch(`${CHAT_API_PATH}/${roomId}/leave`, {
         method: "POST",
-        memberId: auth.memberId,
     });
 
     if ("error" in result) {
@@ -768,7 +726,6 @@ export async function markChatRoomReadApi(chatRoomId: string): Promise<MarkChatR
 
     const result = await chatFetch(`${CHAT_API_PATH}/${roomId}/read`, {
         method: "POST",
-        memberId: auth.memberId,
     });
 
     if ("error" in result) {
@@ -814,7 +771,6 @@ export async function listChatMessages(chatRoomId: string): Promise<ListChatMess
 
     const result = await chatFetch(`${CHAT_API_PATH}/${roomId}/messages`, {
         method: "GET",
-        memberId: auth.memberId,
     });
 
     if ("error" in result) {
@@ -870,7 +826,6 @@ export async function sendChatMessageApi(input: {
 
     const result = await chatFetch(`${CHAT_API_PATH}/${roomId}/messages`, {
         method: "POST",
-        memberId: auth.memberId,
         body: {
             content: content === "" ? null : content,
             mediaKeys,
@@ -922,7 +877,6 @@ export async function translateChatMessageApi(input: {
     // backend-chat Google Cloud Translation Basic(v2). 같은 언어는 서버 캐시를 반환한다.
     const result = await chatFetch(`${CHAT_API_PATH}/messages/${messageId}/translate`, {
         method: "POST",
-        memberId: auth.memberId,
         body: { targetLanguage },
     });
 
