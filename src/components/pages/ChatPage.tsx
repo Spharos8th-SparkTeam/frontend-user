@@ -98,6 +98,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     const [notice, setNotice] = useState("");
     const [freezeUntil, setFreezeUntil] = useState(0);
     const [leaveOpen, setLeaveOpen] = useState(false);
+    const [rejectTarget, setRejectTarget] = useState<ChatMessage | null>(null);
     const [approveTarget, setApproveTarget] = useState<ChatMessage | null>(null);
     const [approveSubmitting, setApproveSubmitting] = useState(false);
     const [clockTick, setClockTick] = useState(0);
@@ -662,6 +663,14 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             return;
         }
 
+        // 실채팅에는 로컬 거래 카드를 올리지 않는다.
+        if (useApi || isChatRoomUuid(roomId)) {
+            setNotice(
+                "구매 승인 API 연동 전입니다. 목업 채팅방에서만 승인 흐름을 확인할 수 있어요.",
+            );
+            return;
+        }
+
         if (!member || !memberId) {
             setNotice("로그인이 필요해요. 다시 로그인해 주세요.");
             return;
@@ -672,7 +681,15 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     }
 
     function handleApproveConfirm(selection: SellerPurchaseApproveConfirm) {
-        if (!roomId || !approveTarget?.purchaseId) {
+        if (!roomId || !approveTarget?.purchaseId || !activeRoom) {
+            return;
+        }
+
+        if (useApi || isChatRoomUuid(roomId)) {
+            setApproveTarget(null);
+            setNotice(
+                "구매 승인 API 연동 전입니다. 목업 채팅방에서만 승인 흐름을 확인할 수 있어요.",
+            );
             return;
         }
 
@@ -705,7 +722,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
 
         setMessageOverrides((prev) => ({ ...prev, [roomId]: next }));
         setApproveTarget(null);
-        setNotice("판매를 승인했어요. 구매자에게 결제 요청을 보냈습니다.");
+        setNotice("판매를 승인했어요. 목업 방에서 결제 요청 카드를 확인할 수 있어요.");
     }
 
     function handleReject(message: ChatMessage) {
@@ -713,9 +730,39 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             return;
         }
 
-        const next = updatePurchasePhase(roomId, message.purchaseId, CHAT_PURCHASE_PHASE.REJECTED);
+        if (useApi || isChatRoomUuid(roomId)) {
+            setNotice(
+                "구매 거절 API 연동 전입니다. 목업 채팅방에서만 거절 흐름을 확인할 수 있어요.",
+            );
+            return;
+        }
+
+        setRejectTarget(message);
+    }
+
+    function confirmReject() {
+        if (!roomId || !rejectTarget?.purchaseId) {
+            return;
+        }
+
+        if (useApi || isChatRoomUuid(roomId)) {
+            setRejectTarget(null);
+            setNotice(
+                "구매 거절 API 연동 전입니다. 목업 채팅방에서만 거절 흐름을 확인할 수 있어요.",
+            );
+            return;
+        }
+
+        const next = updatePurchasePhase(
+            roomId,
+            rejectTarget.purchaseId,
+            CHAT_PURCHASE_PHASE.REJECTED,
+        );
+
+        setRejectTarget(null);
 
         if (!next) {
+            setNotice("거절할 구매 신청을 찾지 못했어요.");
             return;
         }
 
@@ -726,6 +773,9 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     function handlePurchaseRequest() {
         // 실채팅은 구매 API 연동 전이라 목업 구매신청을 보내지 않는다.
         if (!roomId || !activeRoom || useApi || isChatRoomUuid(roomId)) {
+            if (useApi || (roomId && isChatRoomUuid(roomId))) {
+                setNotice("구매 신청 API 연동 전입니다. 채팅에서 판매자와 상의해 주세요.");
+            }
             return;
         }
 
@@ -773,18 +823,21 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         <>
             <ChatTemplate
                 roleToggle={
-                    <ChatTradeRoleToggle
-                        value={simulatedTradeRole}
-                        fallbackRole={activeRoom?.myRole ?? CHAT_ROLE.BUYER}
-                        onChange={(role) => {
-                            setSimulatedChatTradeRole(role);
-                            setNotice(
-                                role === CHAT_ROLE.SELLER
-                                    ? "판매자 역할로 전환했어요. 승인 대기 카드에서 승인을 확인할 수 있어요."
-                                    : "구매자 역할로 전환했어요. 구매신청하기를 확인할 수 있어요.",
-                            );
-                        }}
-                    />
+                    // 실채팅 myRole은 API 값을 쓰고, 역할 전환은 목업 방에만 둔다.
+                    !useApi && allowMockFallback ? (
+                        <ChatTradeRoleToggle
+                            value={simulatedTradeRole}
+                            fallbackRole={activeRoom?.myRole ?? CHAT_ROLE.BUYER}
+                            onChange={(role) => {
+                                setSimulatedChatTradeRole(role);
+                                setNotice(
+                                    role === CHAT_ROLE.SELLER
+                                        ? "목업 판매자 역할로 전환했어요. 승인 대기 카드에서 승인을 확인할 수 있어요."
+                                        : "목업 구매자 역할로 전환했어요. 구매신청하기를 확인할 수 있어요.",
+                                );
+                            }}
+                        />
+                    ) : null
                 }
                 roomList={
                     <ChatRoomList
@@ -839,12 +892,27 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                     }}
                 />
             ) : null}
+            {rejectTarget ? (
+                <ConfirmDialog
+                    message="구매 신청을 거절할까요? 상품은 판매중으로 유지돼요."
+                    cancelLabel="닫기"
+                    confirmLabel="거절하기"
+                    onCancel={() => setRejectTarget(null)}
+                    onConfirm={confirmReject}
+                />
+            ) : null}
             {approveTarget && activeRoom && memberId ? (
                 <SellerPurchaseApproveDialog
                     memberScope={memberScope}
                     memberId={memberId}
-                    productTitle={activeRoom.productTitle}
-                    productPrice={activeRoom.productPrice ?? 0}
+                    productTitle={
+                        approveTarget.purchaseProductTitle?.trim() || activeRoom.productTitle
+                    }
+                    productPrice={
+                        typeof approveTarget.purchaseProductPrice === "number"
+                            ? approveTarget.purchaseProductPrice
+                            : (activeRoom.productPrice ?? 0)
+                    }
                     submitting={approveSubmitting}
                     onClose={() => setApproveTarget(null)}
                     onConfirm={handleApproveConfirm}
