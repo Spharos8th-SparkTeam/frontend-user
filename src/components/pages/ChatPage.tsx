@@ -11,6 +11,7 @@ import {
     type SellerPurchaseApproveConfirm,
 } from "@/components/organisms/SellerPurchaseApproveDialog";
 import { ChatTemplate } from "@/components/templates/ChatTemplate";
+import { usePageLocale } from "@/components/templates/MainTemplate";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 import {
     getChatRoom,
@@ -52,6 +53,8 @@ import {
 import { isChatRoomUuid } from "@/features/chat/model/ChatRoomId";
 import { recordSellerPurchaseApproveSelection } from "@/features/chat/model/SellerPurchaseApprove";
 import { useChatRoomSubscription } from "@/features/chat/model/ChatWebSocketSession";
+import { uploadChatMediaFile } from "@/features/media/api/UploadChatMediaFile";
+import { MEDIA_UPLOAD_MAX_BYTES } from "@/features/media/model/MediaUpload";
 
 type ChatPageProps = {
     roomId?: string;
@@ -76,6 +79,7 @@ function readMemberScope(member: { memberId?: string; email: string } | null): s
 
 function ChatPageSession({ roomId }: ChatPageProps) {
     const router = useRouter();
+    const locale = usePageLocale();
     const { member } = useMemberSession();
     const memberScope = readMemberScope(member);
     const memberId = member?.memberId?.trim() ?? "";
@@ -83,6 +87,12 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     const [draft, setDraft] = useState("");
     const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
     const [translatedIds, setTranslatedIds] = useState<Set<string>>(new Set());
+    // 메시지별 마지막 번역 언어. 같은 언어면 API를 다시 치지 않는다.
+    const [translatedLanguageById, setTranslatedLanguageById] = useState<Record<string, string>>(
+        {},
+    );
+    const [translatedLocale, setTranslatedLocale] = useState(locale);
+    const [translatingMessageId, setTranslatingMessageId] = useState<string>();
     const [messageOverrides, setMessageOverrides] = useState<Record<string, ChatMessage[]>>({});
     const [notice, setNotice] = useState("");
     const [freezeUntil, setFreezeUntil] = useState(0);
@@ -100,12 +110,17 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     const [apiMessages, setApiMessages] = useState<ChatMessage[]>([]);
     const [apiRefreshKey, setApiRefreshKey] = useState(0);
     const [submitting, setSubmitting] = useState(false);
+
+    // 헤더 언어가 바뀌면 이전 번역문을 숨기고 원문으로 되돌린다.
+    if (translatedLocale !== locale) {
+        setTranslatedLocale(locale);
+        setTranslatedIds(new Set());
+    }
     const sendTimesRef = useRef<number[]>([]);
     const freezeTimerRef = useRef<number | null>(null);
 
     // 실채팅 UUID 방만 STOMP 구독한다. 목업 roomId로는 구독하지 않는다.
-    const subscribeRoomId =
-        useApi && roomId && isChatRoomUuid(roomId) ? roomId : undefined;
+    const subscribeRoomId = useApi && roomId && isChatRoomUuid(roomId) ? roomId : undefined;
 
     // 방 메시지 구독. 수신 스키마가 확정되면 스레드 반영으로 교체한다.
     const chatSocketStatus = useChatRoomSubscription(subscribeRoomId, (payload) => {
@@ -186,7 +201,9 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             if (roomId && !isChatRoomUuid(roomId)) {
                 setUseApi(false);
                 setAllowMockFallback(true);
-                setNotice("목업 채팅방입니다. 상품 상세에서 1:1 채팅으로 실제 방을 다시 만들어 주세요.");
+                setNotice(
+                    "목업 채팅방입니다. 상품 상세에서 1:1 채팅으로 실제 방을 다시 만들어 주세요.",
+                );
                 setChatListReady(true);
                 return;
             }
@@ -309,13 +326,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         return messageOverrides[roomId] ?? getChatMessages(roomId);
     }, [roomId, chatStoreSnapshot, messageOverrides]);
 
-    const rooms = !chatListReady
-        ? []
-        : useApi
-          ? apiRooms
-          : allowMockFallback
-            ? mockRooms
-            : [];
+    const rooms = !chatListReady ? [] : useApi ? apiRooms : allowMockFallback ? mockRooms : [];
     const activeRoom = !chatListReady
         ? null
         : useApi
@@ -332,6 +343,11 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             : [];
     const listLoadingNotice = !chatListReady ? "채팅 목록을 불러오는 중이에요." : "";
     const threadNotice = notice || listLoadingNotice;
+    const roomListEmptyMessage = !chatListReady
+        ? "채팅 목록을 불러오는 중이에요."
+        : !useApi && !allowMockFallback && notice.trim() !== ""
+          ? notice
+          : undefined;
 
     const freezeLeftMs = Math.max(0, freezeUntil - clockTick);
     const freezeMessage =
@@ -372,10 +388,18 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                 continue;
             }
 
+            if (file.size > MEDIA_UPLOAD_MAX_BYTES) {
+                setNotice(
+                    `파일은 최대 ${Math.floor(MEDIA_UPLOAD_MAX_BYTES / (1024 * 1024))}MB까지 올릴 수 있어요.`,
+                );
+                continue;
+            }
+
             next.push({
-                id: `file-${Date.now()}-${file.name}`,
+                id: `file-${Date.now()}-${file.name}-${file.size}`,
                 name: file.name,
                 kind: toChatAttachmentKind(file),
+                file,
             });
         }
 
@@ -423,17 +447,48 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         }
 
         if (useApi) {
-            // 실채팅 첨부 업로드(S3 object key) 연동 전에는 텍스트만 전송한다.
-            if (attachments.length > 0) {
-                setNotice("실채팅 첨부 업로드가 준비되기 전에는 텍스트만 보낼 수 있어요.");
-                return;
-            }
-
+            const pending = attachments;
             const sentDraft = content;
             setSubmitting(true);
+
+            const mediaKeys: string[] = [];
+            const uploadedAttachments = pending.map((attachment) => ({ ...attachment }));
+
+            for (let index = 0; index < uploadedAttachments.length; index += 1) {
+                const attachment = uploadedAttachments[index];
+
+                if (attachment.objectKey?.trim()) {
+                    mediaKeys.push(attachment.objectKey.trim());
+                    continue;
+                }
+
+                if (!attachment.file) {
+                    setSubmitting(false);
+                    setNotice("첨부 파일을 다시 선택해 주세요.");
+                    return;
+                }
+
+                const uploaded = await uploadChatMediaFile(attachment.file);
+
+                if (!uploaded.ok) {
+                    setSubmitting(false);
+                    setNotice(uploaded.message);
+                    return;
+                }
+
+                // 채팅은 mediaKeys에 S3 object key를 넣는다. 재시도 시 같은 키를 재사용한다.
+                uploadedAttachments[index] = {
+                    ...attachment,
+                    objectKey: uploaded.objectKey,
+                };
+                setAttachments([...uploadedAttachments]);
+                mediaKeys.push(uploaded.objectKey);
+            }
+
             const sent = await sendChatMessageApi({
                 chatRoomId: roomId,
                 content: sentDraft,
+                mediaKeys,
             });
             setSubmitting(false);
 
@@ -462,28 +517,79 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     }
 
     async function handleToggleTranslate(messageId: string) {
-        if (!roomId) {
+        if (!roomId || translatingMessageId) {
             return;
         }
 
-        if (useApi) {
-            const translated = await translateChatMessageApi({
-                messageId,
-                targetLanguage: "ko",
-            });
+        const targetLanguage = locale.trim().toLowerCase() || "ko";
+        const currentMessages = useApi
+            ? apiMessages
+            : (messageOverrides[roomId] ?? getChatMessages(roomId));
+        const target = currentMessages.find((message) => message.id === messageId);
 
-            if (!translated.ok) {
-                setNotice(translated.message);
-                return;
+        if (!target || target.sender !== "peer") {
+            return;
+        }
+
+        if (target.content.trim() === "") {
+            setNotice("번역할 본문이 없어요. 미디어만 있는 메시지는 번역할 수 없어요.");
+            return;
+        }
+
+        // 이미 번역 문장을 보고 있으면 원문으로만 되돌린다. API는 다시 호출하지 않는다.
+        if (translatedIds.has(messageId)) {
+            setTranslatedIds((prev) => {
+                const next = new Set(prev);
+                next.delete(messageId);
+                return next;
+            });
+            return;
+        }
+
+        const cachedLanguage = translatedLanguageById[messageId];
+        const hasCachedTranslation =
+            Boolean(target.translatedContent) && cachedLanguage === targetLanguage;
+
+        if (useApi && !hasCachedTranslation) {
+            setTranslatingMessageId(messageId);
+            setNotice("");
+
+            try {
+                // backend-chat Google Cloud Translation. targetLanguage는 화면 언어(LocaleId).
+                const translated = await translateChatMessageApi({
+                    messageId,
+                    targetLanguage,
+                });
+
+                if (!translated.ok) {
+                    setNotice(translated.message);
+                    return;
+                }
+
+                setApiMessages((current) =>
+                    current.map((message) =>
+                        message.id === messageId
+                            ? { ...message, translatedContent: translated.translatedContent }
+                            : message,
+                    ),
+                );
+                setTranslatedLanguageById((prev) => ({
+                    ...prev,
+                    [messageId]: translated.targetLanguage,
+                }));
+                setTranslatedIds((prev) => {
+                    const next = new Set(prev);
+                    next.add(messageId);
+                    return next;
+                });
+            } finally {
+                setTranslatingMessageId(undefined);
             }
 
-            setApiMessages((current) =>
-                current.map((message) =>
-                    message.id === messageId
-                        ? { ...message, translatedContent: translated.translatedContent }
-                        : message,
-                ),
-            );
+            return;
+        }
+
+        if (useApi && hasCachedTranslation) {
             setTranslatedIds((prev) => {
                 const next = new Set(prev);
                 next.add(messageId);
@@ -492,13 +598,12 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             return;
         }
 
-        const base = messageOverrides[roomId] ?? getChatMessages(roomId);
-        const nextMessages = base.map((message) => {
+        const nextMessages = currentMessages.map((message) => {
             if (message.id !== messageId) {
                 return message;
             }
 
-            if (message.translatedContent) {
+            if (message.translatedContent && cachedLanguage === targetLanguage) {
                 return message;
             }
 
@@ -509,15 +614,10 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         });
 
         setMessageOverrides((prev) => ({ ...prev, [roomId]: nextMessages }));
+        setTranslatedLanguageById((prev) => ({ ...prev, [messageId]: targetLanguage }));
         setTranslatedIds((prev) => {
             const next = new Set(prev);
-
-            if (next.has(messageId)) {
-                next.delete(messageId);
-            } else {
-                next.add(messageId);
-            }
-
+            next.add(messageId);
             return next;
         });
     }
@@ -578,11 +678,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             return;
         }
 
-        const next = updatePurchasePhase(
-            roomId,
-            message.purchaseId,
-            CHAT_PURCHASE_PHASE.REJECTED,
-        );
+        const next = updatePurchasePhase(roomId, message.purchaseId, CHAT_PURCHASE_PHASE.REJECTED);
 
         if (!next) {
             return;
@@ -655,7 +751,13 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                         }}
                     />
                 }
-                roomList={<ChatRoomList rooms={rooms} activeRoomId={roomId} />}
+                roomList={
+                    <ChatRoomList
+                        rooms={rooms}
+                        activeRoomId={roomId}
+                        emptyMessage={roomListEmptyMessage}
+                    />
+                }
                 thread={
                     <ChatThread
                         room={activeRoom}
@@ -663,9 +765,11 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                         draft={draft}
                         attachments={attachments}
                         translatedIds={translatedIds}
+                        translatingMessageId={translatingMessageId}
                         freezeMessage={freezeMessage}
                         notice={threadNotice}
-                        attachDisabled={useApi}
+                        attachDisabled={false}
+                        sending={submitting}
                         onDraftChange={setDraft}
                         onAttach={handleAttach}
                         onRemoveAttachment={(id) =>
