@@ -2,10 +2,7 @@
 
 // 구매/배송 서비스는 브라우저 CORS를 열지 않는다. 주문 화면은 이 서버 함수로만 호출한다.
 // 조회 주체는 서명·만료가 검증된 로그인 JWT의 sub(회원 UUID)다.
-import {
-    clearAuthSession,
-    readAuthMemberSession,
-} from "@/features/auth/api/AuthSessionCookie";
+import { clearAuthSession, readAuthMemberSession } from "@/features/auth/api/AuthSessionCookie";
 import { issueGatewayInternalToken } from "@/features/auth/api/GatewayInternalToken";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import {
@@ -312,9 +309,7 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
     // 계약: 거래 상세는 해당 주문의 결제 UUID를 paymentUuid(또는 paymentId)로 내려준다.
     // 선행 backend-purchase-delivery#34. develop에 없으면 결제 상세 보강이 건너뛰어질 수 있다.
     const paymentUuid =
-        readString(value.paymentUuid)?.trim() ||
-        readString(value.paymentId)?.trim() ||
-        undefined;
+        readString(value.paymentUuid)?.trim() || readString(value.paymentId)?.trim() || undefined;
     const paymentMethod = readString(value.paymentMethod);
     const paymentStatus = toPaymentStatusLabel(readString(value.paymentStatus));
     const settlementAmount = readNumber(value.settlementAmount);
@@ -332,7 +327,9 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
     if (
         tab === ORDER_TAB.SALE &&
         phase === "CONFIRMED" &&
-        (settlementAmount !== undefined || Boolean(settlementStatus) || Boolean(settlementCompletedAt))
+        (settlementAmount !== undefined ||
+            Boolean(settlementStatus) ||
+            Boolean(settlementCompletedAt))
     ) {
         status = TRADE_STATUS.SETTLED;
     }
@@ -342,6 +339,8 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
         readString(value.buyerAddressDetail) ?? null,
         readString(value.buyerPostcode) ?? null,
     );
+    const shippingRecipientName = readString(value.buyerRecipientName)?.trim();
+    const customsClearanceCode = readString(value.customsClearanceCode)?.trim();
 
     return {
         id: tradeId,
@@ -366,7 +365,8 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
         paymentStatus,
         paidAt,
         shippingAddress,
-        customsCode: "-",
+        shippingRecipientName: shippingRecipientName || undefined,
+        customsCode: customsClearanceCode || "-",
         shippingFee: deliveryFee,
         settlementAmount,
         settlementStatus,

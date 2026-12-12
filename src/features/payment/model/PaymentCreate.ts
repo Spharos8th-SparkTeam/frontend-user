@@ -6,15 +6,18 @@ export const PAYMENT_TERMS_VERSION = "2026-01";
 
 const IDEMPOTENCY_KEY_PREFIX = "respark-payment-idempotency";
 
+export type PaymentAttempt = {
+    idempotencyKey: string;
+    paymentUuid?: string;
+};
+
 // 시드·테스트 trade UUID(eeeeeeee-… 등)는 RFC version/variant가 아닐 수 있어 형식만 본다.
 export function isPaymentTradeUuid(value: string | undefined): boolean {
     if (!value) {
         return false;
     }
 
-    return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-        value.trim(),
-    );
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.trim());
 }
 
 export function toPaymentApiMethodCode(
@@ -39,30 +42,124 @@ function idempotencyStorageKey(tradeUuid: string): string {
     return `${IDEMPOTENCY_KEY_PREFIX}:${tradeUuid.trim()}`;
 }
 
-export function readPaymentIdempotencyKey(tradeUuid: string): string | undefined {
+function createIdempotencyKey(): string {
+    if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+        return crypto.randomUUID();
+    }
+
+    return `pay-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+function parseStoredAttempt(raw: string): PaymentAttempt | null {
+    const trimmed = raw.trim();
+
+    if (trimmed === "") {
+        return null;
+    }
+
+    if (trimmed.startsWith("{")) {
+        try {
+            const parsed = JSON.parse(trimmed) as {
+                idempotencyKey?: unknown;
+                paymentUuid?: unknown;
+            };
+            const idempotencyKey =
+                typeof parsed.idempotencyKey === "string" ? parsed.idempotencyKey.trim() : "";
+
+            if (idempotencyKey === "") {
+                return null;
+            }
+
+            const paymentUuid =
+                typeof parsed.paymentUuid === "string" ? parsed.paymentUuid.trim() : "";
+
+            return {
+                idempotencyKey,
+                paymentUuid: paymentUuid === "" ? undefined : paymentUuid,
+            };
+        } catch {
+            return null;
+        }
+    }
+
+    return { idempotencyKey: trimmed };
+}
+
+export function readPaymentAttempt(tradeUuid: string): PaymentAttempt | null {
     if (typeof window === "undefined") {
-        return undefined;
+        return null;
     }
 
     try {
         const value = window.sessionStorage.getItem(idempotencyStorageKey(tradeUuid));
 
-        return value?.trim() || undefined;
+        return value ? parseStoredAttempt(value) : null;
     } catch {
-        return undefined;
+        return null;
     }
 }
 
-export function savePaymentIdempotencyKey(tradeUuid: string, idempotencyKey: string): void {
+export function readPaymentIdempotencyKey(tradeUuid: string): string | undefined {
+    return readPaymentAttempt(tradeUuid)?.idempotencyKey;
+}
+
+export function savePaymentAttempt(tradeUuid: string, attempt: PaymentAttempt): void {
     if (typeof window === "undefined") {
         return;
     }
 
     try {
-        window.sessionStorage.setItem(idempotencyStorageKey(tradeUuid), idempotencyKey.trim());
+        window.sessionStorage.setItem(
+            idempotencyStorageKey(tradeUuid),
+            JSON.stringify({
+                idempotencyKey: attempt.idempotencyKey.trim(),
+                paymentUuid: attempt.paymentUuid?.trim() || undefined,
+            }),
+        );
     } catch {
-        // 멱등 키 저장 실패는 결제 요청을 막지 않는다.
+        // 멱등 키 저장 실패는 현재 탭의 재시도를 막지 않는다.
     }
+}
+
+export function savePaymentIdempotencyKey(tradeUuid: string, idempotencyKey: string): void {
+    const current = readPaymentAttempt(tradeUuid);
+
+    savePaymentAttempt(tradeUuid, {
+        idempotencyKey,
+        paymentUuid: current?.paymentUuid,
+    });
+}
+
+export function savePaymentAttemptUuid(tradeUuid: string, paymentUuid: string): void {
+    const current = readPaymentAttempt(tradeUuid);
+
+    if (!current) {
+        return;
+    }
+
+    savePaymentAttempt(tradeUuid, {
+        idempotencyKey: current.idempotencyKey,
+        paymentUuid,
+    });
+}
+
+// 최초 요청 전에 키를 만들어 보관한다. 네트워크 오류 재시도는 같은 키를 쓴다.
+export function ensurePaymentIdempotencyKey(tradeUuid: string): string {
+    const existing = readPaymentIdempotencyKey(tradeUuid);
+
+    if (existing) {
+        return existing;
+    }
+
+    const idempotencyKey = createIdempotencyKey();
+    savePaymentIdempotencyKey(tradeUuid, idempotencyKey);
+    return idempotencyKey;
+}
+
+export function replacePaymentIdempotencyKey(tradeUuid: string): string {
+    const idempotencyKey = createIdempotencyKey();
+    savePaymentAttempt(tradeUuid, { idempotencyKey });
+    return idempotencyKey;
 }
 
 export function clearPaymentIdempotencyKey(tradeUuid: string): void {
@@ -91,4 +188,18 @@ export function getPaymentCancelHref(paymentUuid?: string): string {
     }
 
     return `/payments/cancel?paymentUuid=${encodeURIComponent(paymentUuid.trim())}`;
+}
+
+export function isOpenPaymentStatus(status: string): boolean {
+    return status === "READY" || status === "PROCESSING";
+}
+
+export function isTerminalPaymentStatus(status: string): boolean {
+    return (
+        status === "SUCCEEDED" ||
+        status === "FAILED" ||
+        status === "CANCELED" ||
+        status === "CANCELLED" ||
+        status === "REFUNDED"
+    );
 }

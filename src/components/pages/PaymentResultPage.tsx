@@ -9,13 +9,30 @@ import { LoginRequiredDialog } from "@/components/organisms/LoginRequiredDialog"
 import { PaymentCheckoutTemplate } from "@/components/templates/PaymentCheckoutTemplate";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
-import { getPaymentDetail, type PaymentDetail } from "@/features/payment/api/PaymentApi";
-import { clearPaymentIdempotencyKey } from "@/features/payment/model/PaymentCreate";
+import {
+    cancelPayment,
+    createPayment,
+    getPaymentDetail,
+    type PaymentDetail,
+} from "@/features/payment/api/PaymentApi";
+import {
+    PAYMENT_TERMS_CODE,
+    PAYMENT_TERMS_VERSION,
+    clearPaymentIdempotencyKey,
+    isOpenPaymentStatus,
+    isTerminalPaymentStatus,
+    readPaymentIdempotencyKey,
+    replacePaymentIdempotencyKey,
+    savePaymentAttemptUuid,
+} from "@/features/payment/model/PaymentCreate";
 import { formatUsd } from "@/features/product/model/Product";
 
 type PaymentResultPageProps = {
     kind: "success" | "cancel";
 };
+
+const PAYMENT_POLL_MAX = 8;
+const PAYMENT_POLL_INTERVAL_MS = 2500;
 
 export function PaymentResultPage({ kind }: PaymentResultPageProps) {
     const router = useRouter();
@@ -25,16 +42,24 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
     const [detail, setDetail] = useState<PaymentDetail | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [notice, setNotice] = useState("");
     const [loginOpen, setLoginOpen] = useState(false);
+    const [acting, setActing] = useState(false);
 
     const title = kind === "success" ? "결제 결과 확인" : "결제 취소·중단";
     const description =
         kind === "success"
             ? "Stripe Checkout 이후 결제 상태를 확인해요. 최종 승인은 웹훅 반영 후 SUCCEEDED로 바뀝니다."
-            : "결제를 취소했거나 창을 닫았어요. 상태만 확인하고, 필요하면 다시 결제할 수 있어요.";
+            : "Cancel URL 도달만으로 자동 취소되지 않아요. 열린 Checkout은 이어서 결제하거나, 취소를 확정한 뒤 다시 시작할 수 있어요.";
 
     useEffect(() => {
         let cancelled = false;
+        let attempts = 0;
+        let timer: number | undefined;
+
+        function scheduleNext(run: () => void) {
+            timer = window.setTimeout(run, PAYMENT_POLL_INTERVAL_MS);
+        }
 
         async function loadDetail() {
             if (!member) {
@@ -50,14 +75,18 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                 return;
             }
 
-            setLoading(true);
-            setError("");
+            if (attempts === 0) {
+                setLoading(true);
+                setError("");
+            }
 
             const result = await getPaymentDetail(paymentUuid);
 
             if (cancelled) {
                 return;
             }
+
+            attempts += 1;
 
             if (!result.ok) {
                 if (
@@ -66,6 +95,20 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                 ) {
                     clearDisplayMember();
                     setLoginOpen(true);
+                    setDetail(null);
+                    setError(result.message);
+                    setLoading(false);
+                    return;
+                }
+
+                // 조회 실패도 횟수에 포함한다. 한도를 넘기면 폴링을 멈춘다.
+                if (kind === "success" && attempts < PAYMENT_POLL_MAX) {
+                    setError(result.message);
+                    setLoading(false);
+                    scheduleNext(() => {
+                        void loadDetail();
+                    });
+                    return;
                 }
 
                 setDetail(null);
@@ -75,60 +118,152 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
             }
 
             setDetail(result.detail);
+            setError("");
 
-            // 성공·만료 후에는 같은 거래의 멱등 키를 비워 재결제가 새 키를 쓰게 한다.
-            if (
-                result.detail.status === "SUCCEEDED" ||
-                result.detail.status === "CANCELED" ||
-                result.detail.status === "CANCELLED" ||
-                result.detail.status === "FAILED"
-            ) {
-                if (result.detail.tradeUuid) {
-                    clearPaymentIdempotencyKey(result.detail.tradeUuid);
-                }
+            if (isTerminalPaymentStatus(result.detail.status) && result.detail.tradeUuid) {
+                clearPaymentIdempotencyKey(result.detail.tradeUuid);
             }
 
             setLoading(false);
+
+            // PROCESSING이면 웹훅 반영을 기다리며 이전 조회가 끝난 뒤에만 다음 요청을 예약한다.
+            if (
+                kind === "success" &&
+                result.detail.status === "PROCESSING" &&
+                attempts < PAYMENT_POLL_MAX
+            ) {
+                scheduleNext(() => {
+                    void loadDetail();
+                });
+            }
         }
 
         void loadDetail();
 
         return () => {
             cancelled = true;
-        };
-    }, [clearDisplayMember, member, paymentUuid]);
 
-    // PROCESSING이면 웹훅 반영을 기다리며 몇 번 더 조회한다.
-    useEffect(() => {
-        if (!detail || detail.status !== "PROCESSING" || kind !== "success") {
+            if (timer !== undefined) {
+                window.clearTimeout(timer);
+            }
+        };
+    }, [clearDisplayMember, kind, member, paymentUuid]);
+
+    async function handleResumeCheckout() {
+        if (!detail?.tradeUuid || acting) {
             return;
         }
 
-        let cancelled = false;
-        let attempts = 0;
-        const timer = window.setInterval(() => {
-            attempts += 1;
+        const storedKey = readPaymentIdempotencyKey(detail.tradeUuid);
 
-            void (async () => {
-                const result = await getPaymentDetail(detail.paymentUuid);
+        if (!storedKey) {
+            setError("이전 결제 요청 키를 찾지 못했어요. 취소를 확정한 뒤 다시 결제해 주세요.");
+            return;
+        }
 
-                if (cancelled || !result.ok) {
-                    return;
+        setActing(true);
+        setNotice("");
+        setError("");
+
+        try {
+            let idempotencyKey = storedKey;
+            let created = await createPayment({
+                tradeUuid: detail.tradeUuid,
+                methodCode: "CARD",
+                termsCode: PAYMENT_TERMS_CODE,
+                termsVersion: PAYMENT_TERMS_VERSION,
+                termsAgreed: true,
+                idempotencyKey,
+            });
+
+            if (!created.ok && created.retryWithNewKey) {
+                idempotencyKey = replacePaymentIdempotencyKey(detail.tradeUuid);
+                created = await createPayment({
+                    tradeUuid: detail.tradeUuid,
+                    methodCode: "CARD",
+                    termsCode: PAYMENT_TERMS_CODE,
+                    termsVersion: PAYMENT_TERMS_VERSION,
+                    termsAgreed: true,
+                    idempotencyKey,
+                });
+            }
+
+            if (!created.ok) {
+                if (
+                    created.message === AUTH_SESSION_EXPIRED_MESSAGE ||
+                    created.message.includes("로그인")
+                ) {
+                    clearDisplayMember();
+                    setLoginOpen(true);
                 }
 
-                setDetail(result.detail);
+                setError(created.message);
+                setActing(false);
+                return;
+            }
 
-                if (result.detail.status !== "PROCESSING" || attempts >= 8) {
-                    window.clearInterval(timer);
-                }
-            })();
-        }, 2500);
+            savePaymentAttemptUuid(detail.tradeUuid, created.payment.paymentUuid);
+            setNotice("기존 Checkout으로 이동해요.");
+            window.location.assign(created.payment.checkoutUrl);
+        } catch {
+            setError("결제 페이지로 이동하지 못했어요. 다시 시도해 주세요.");
+            setActing(false);
+        }
+    }
 
-        return () => {
-            cancelled = true;
-            window.clearInterval(timer);
-        };
-    }, [detail, kind]);
+    async function handleConfirmCancel() {
+        if (!detail || acting) {
+            return;
+        }
+
+        setActing(true);
+        setNotice("");
+        setError("");
+
+        const canceled = await cancelPayment(detail.paymentUuid);
+
+        if (!canceled.ok) {
+            if (
+                canceled.message === AUTH_SESSION_EXPIRED_MESSAGE ||
+                canceled.message.includes("로그인")
+            ) {
+                clearDisplayMember();
+                setLoginOpen(true);
+            }
+
+            setError(canceled.message);
+            setActing(false);
+            return;
+        }
+
+        if (detail.tradeUuid) {
+            clearPaymentIdempotencyKey(detail.tradeUuid);
+        }
+
+        const refreshed = await getPaymentDetail(detail.paymentUuid);
+
+        if (refreshed.ok) {
+            setDetail(refreshed.detail);
+        } else {
+            setDetail({
+                ...detail,
+                status: canceled.status,
+                statusLabel: "결제 취소",
+                canceledAt: canceled.canceledAt,
+            });
+        }
+
+        setNotice("결제를 취소했어요. 다시 결제하려면 새 요청으로 시작합니다.");
+        setActing(false);
+    }
+
+    const sessionOpen = Boolean(detail && isOpenPaymentStatus(detail.status));
+    const canStartNewPayment = Boolean(
+        detail?.tradeUuid &&
+        (detail.status === "FAILED" ||
+            detail.status === "CANCELED" ||
+            detail.status === "CANCELLED"),
+    );
 
     return (
         <>
@@ -142,7 +277,15 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                     <h1 className="mt-2 text-xl font-semibold text-[#29264B]">{title}</h1>
 
                     {loading ? (
-                        <p className="mt-4 text-sm text-clay-muted">결제 상태를 불러오는 중이에요.</p>
+                        <p className="mt-4 text-sm text-clay-muted">
+                            결제 상태를 불러오는 중이에요.
+                        </p>
+                    ) : null}
+
+                    {notice ? (
+                        <p className="mt-4 rounded-2xl bg-clay-butter/80 px-4 py-3 text-sm text-clay-navy">
+                            {notice}
+                        </p>
                     ) : null}
 
                     {!loading && error ? (
@@ -183,17 +326,38 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                                     상세에서도 확인할 수 있어요.
                                 </p>
                             ) : null}
-                            {kind === "cancel" ? (
+                            {kind === "cancel" && sessionOpen ? (
                                 <p className="mt-2 text-xs text-clay-muted">
-                                    Cancel URL 도달만으로 자동 취소되지 않아요. 만료·웹훅 이후에
-                                    상태가 바뀔 수 있어요.
+                                    Stripe 세션이 아직 열려 있을 수 있어요. 이어서 결제하거나 취소를
+                                    확정한 뒤에만 새 결제를 시작해 주세요.
                                 </p>
                             ) : null}
                         </dl>
                     ) : null}
 
                     <div className="mt-8 flex flex-wrap gap-3">
-                        {detail?.tradeUuid ? (
+                        {sessionOpen ? (
+                            <Button
+                                disabled={acting}
+                                onClick={() => {
+                                    void handleResumeCheckout();
+                                }}
+                            >
+                                {acting ? "처리 중" : "결제 이어하기"}
+                            </Button>
+                        ) : null}
+                        {kind === "cancel" && sessionOpen ? (
+                            <Button
+                                variant="secondary"
+                                disabled={acting}
+                                onClick={() => {
+                                    void handleConfirmCancel();
+                                }}
+                            >
+                                결제 취소 확정
+                            </Button>
+                        ) : null}
+                        {canStartNewPayment && detail?.tradeUuid ? (
                             <Button
                                 onClick={() => {
                                     router.push(

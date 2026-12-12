@@ -140,8 +140,7 @@ type RawCheckoutExtra = {
 const CHECKOUT_EXTRA_BY_ID = checkoutMocks as Record<string, RawCheckoutExtra>;
 
 function pickDefaultAddressId(addresses: ShippingAddress[]): string {
-    const defaultAddress =
-        addresses.find((address) => address.defaultAddress) ?? addresses[0];
+    const defaultAddress = addresses.find((address) => address.defaultAddress) ?? addresses[0];
 
     return defaultAddress?.id ?? "";
 }
@@ -157,6 +156,10 @@ type CheckoutProductSource = {
     };
     customsCode: string;
     membershipApplied: boolean;
+    shippingFee: number;
+    fromTrade: boolean;
+    orderShippingRecipientName?: string;
+    orderShippingAddress?: string;
 };
 
 function readCheckoutProductFromChat(purchaseUuid: string): CheckoutProductSource | null {
@@ -180,6 +183,8 @@ function readCheckoutProductFromChat(purchaseUuid: string): CheckoutProductSourc
         },
         customsCode: extra?.customsCode?.trim() ?? "",
         membershipApplied: Boolean(extra?.membershipApplied),
+        shippingFee: 0,
+        fromTrade: false,
     };
 }
 
@@ -202,6 +207,10 @@ async function readCheckoutProductFromTrade(tradeUuid: string): Promise<Checkout
             },
             customsCode: order.customsCode !== "-" ? order.customsCode : "",
             membershipApplied: false,
+            shippingFee: order.shippingFee ?? 0,
+            fromTrade: true,
+            orderShippingRecipientName: order.shippingRecipientName,
+            orderShippingAddress: order.shippingAddress,
         };
     } catch (error) {
         const detail = error instanceof Error ? error.message : "";
@@ -265,6 +274,23 @@ export async function getPaymentCheckout(
     expectedMemberId: string,
 ): Promise<PaymentCheckout> {
     const raw = await resolveCheckoutProduct(purchaseUuid);
+
+    // 실거래는 주문 배송지를 보여 준다. 주소록 조회 실패가 결제를 막지 않게 한다.
+    if (raw.fromTrade) {
+        return {
+            purchaseUuid: raw.purchaseUuid,
+            roomId: raw.roomId,
+            product: raw.product,
+            addresses: [],
+            defaultAddressId: "",
+            customsCode: raw.customsCode,
+            amount: calcPaymentAmount(raw.product.price, raw.membershipApplied, raw.shippingFee),
+            lockShippingToOrder: true,
+            orderShippingRecipientName: raw.orderShippingRecipientName,
+            orderShippingAddress: raw.orderShippingAddress,
+        };
+    }
+
     const addressResult = await listShippingAddresses(expectedMemberId);
 
     if (!addressResult.ok) {
@@ -280,7 +306,7 @@ export async function getPaymentCheckout(
         addresses,
         defaultAddressId: pickDefaultAddressId(addresses),
         customsCode: raw.customsCode,
-        amount: calcPaymentAmount(raw.product.price, raw.membershipApplied),
+        amount: calcPaymentAmount(raw.product.price, raw.membershipApplied, raw.shippingFee),
     };
 }
 

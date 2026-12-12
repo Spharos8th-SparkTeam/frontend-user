@@ -34,6 +34,7 @@ export type PaymentCheckoutProduct = {
 
 export type PaymentCheckoutAmount = {
     productAmount: number;
+    shippingFee: number;
     feeRate: number;
     feeAmount: number;
     payAmount: number;
@@ -48,6 +49,10 @@ export type PaymentCheckout = {
     customsCode: string;
     amount: PaymentCheckoutAmount;
     roomId?: string;
+    // 실거래 UUID는 주문에 저장된 배송지를 그대로 보여 주고, 로컬에서 바꾸지 않는다.
+    lockShippingToOrder?: boolean;
+    orderShippingRecipientName?: string;
+    orderShippingAddress?: string;
 };
 
 export type PaymentAgreementId = "safetyPay" | "privacy" | "escrow";
@@ -69,16 +74,19 @@ export function getPaymentCheckoutHref(purchaseUuid: string): string {
 export function calcPaymentAmount(
     productAmount: number,
     membershipApplied: boolean,
+    shippingFee = 0,
 ): PaymentCheckoutAmount {
     const feeRate = membershipApplied ? FEE_RATE_MEMBERSHIP : FEE_RATE_DEFAULT;
-    // 구매자 결제액은 상품가. 수수료는 판매자 정산에서 차감되며 결제 시점 멤버십 요율을 표시한다.
+    // 수수료는 판매자 정산에서 차감한다. 구매자 결제액은 상품가 + 배송비(backend-payment와 동일).
     const feeAmount = Math.round(productAmount * feeRate * 100) / 100;
+    const safeShippingFee = Number.isFinite(shippingFee) && shippingFee > 0 ? shippingFee : 0;
 
     return {
         productAmount,
+        shippingFee: safeShippingFee,
         feeRate,
         feeAmount,
-        payAmount: productAmount,
+        payAmount: Math.round((productAmount + safeShippingFee) * 100) / 100,
         membershipApplied,
     };
 }

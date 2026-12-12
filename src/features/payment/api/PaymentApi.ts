@@ -58,8 +58,8 @@ export type CreatePaymentInput = {
     termsCode: string;
     termsVersion: string;
     termsAgreed: boolean;
-    // 재시도·중복 클릭 시 같은 키를 넘긴다. 없으면 서버 액션에서 새로 만든다.
-    idempotencyKey?: string;
+    // 최초 요청 전에 클라이언트가 만들어 보관한 키. 재시도는 같은 키를 넘긴다.
+    idempotencyKey: string;
 };
 
 export type CreatePaymentDetail = {
@@ -76,7 +76,17 @@ export type CreatePaymentDetail = {
 
 export type CreatePaymentResult =
     | { ok: true; payment: CreatePaymentDetail }
-    | { ok: false; message: string; status?: number; retryWithNewKey?: boolean };
+    | {
+          ok: false;
+          message: string;
+          status?: number;
+          errorCode?: number;
+          retryWithNewKey?: boolean;
+      };
+
+export type CancelPaymentResult =
+    | { ok: true; paymentUuid: string; status: string; canceledAt?: string }
+    | { ok: false; message: string; status?: number };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null;
@@ -93,11 +103,8 @@ function readUuid(value: unknown): string | undefined {
         return undefined;
     }
 
-    if (
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-            text,
-        )
-    ) {
+    // 시드 trade UUID는 RFC version/variant가 아닐 수 있어 결제 생성과 같은 형식만 본다.
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text)) {
         return undefined;
     }
 
@@ -194,18 +201,36 @@ async function readPaymentMemberId(): Promise<string> {
     throw new Error("로그인이 필요합니다.");
 }
 
-async function readErrorMessage(response: Response): Promise<string | undefined> {
-    try {
-        const body: unknown = await response.json();
-
-        if (isRecord(body) && typeof body.message === "string" && body.message.trim() !== "") {
-            return body.message.trim();
-        }
-    } catch {
+function readErrorCode(value: unknown): number | undefined {
+    if (!isRecord(value)) {
         return undefined;
     }
 
-    return undefined;
+    return readNumber(value.code);
+}
+
+async function readErrorPayload(response: Response): Promise<{ message?: string; code?: number }> {
+    try {
+        const body: unknown = await response.json();
+
+        if (!isRecord(body)) {
+            return {};
+        }
+
+        return {
+            message:
+                typeof body.message === "string" && body.message.trim() !== ""
+                    ? body.message.trim()
+                    : undefined,
+            code: readErrorCode(body),
+        };
+    } catch {
+        return {};
+    }
+}
+
+async function readErrorMessage(response: Response): Promise<string | undefined> {
+    return (await readErrorPayload(response)).message;
 }
 
 function parsePaymentDetail(value: unknown): PaymentDetail {
@@ -311,17 +336,26 @@ function parseCreatePayment(
     };
 }
 
+function shouldRetryWithNewKey(status: number, errorCode: number | undefined): boolean {
+    // 같은 키의 실패·취소·세션 만료만 새 키를 쓴다. 활성 결제 충돌(4902)은 키를 바꾸지 않는다.
+    if (status !== 409) {
+        return false;
+    }
+
+    return errorCode === 4900 || errorCode === 4904;
+}
+
 // POST /api/v1/payments — Stripe Checkout Session 생성, checkoutUrl 반환.
 export async function createPayment(input: CreatePaymentInput): Promise<CreatePaymentResult> {
     const tradeUuid = input.tradeUuid.trim();
-    const idempotencyKey =
-        input.idempotencyKey?.trim() ||
-        (typeof crypto !== "undefined" && "randomUUID" in crypto
-            ? crypto.randomUUID()
-            : `${tradeUuid}-${Date.now()}`);
+    const idempotencyKey = input.idempotencyKey.trim();
 
     if (!readUuid(tradeUuid)) {
         return { ok: false, message: "거래 UUID 형식이 올바르지 않아요." };
+    }
+
+    if (idempotencyKey === "") {
+        return { ok: false, message: "결제 요청 키가 없어 다시 시도해 주세요." };
     }
 
     if (!input.termsAgreed) {
@@ -357,6 +391,7 @@ export async function createPayment(input: CreatePaymentInput): Promise<CreatePa
             isRecord(body) && typeof body.message === "string" && body.message.trim() !== ""
                 ? body.message.trim()
                 : undefined;
+        const errorCode = readErrorCode(body);
 
         if (response.status === 201 || response.status === 200) {
             return {
@@ -365,23 +400,15 @@ export async function createPayment(input: CreatePaymentInput): Promise<CreatePa
             };
         }
 
-        // Session 만료·상태 충돌 등은 새 멱등 키로 다시 시도해야 한다.
-        const retryWithNewKey =
-            response.status === 409 ||
-            /만료|expired|INVALID_PAYMENT_STATE|CHECKOUT_SESSION_UNAVAILABLE|멱등/i.test(
-                message ?? "",
-            );
-
         return {
             ok: false,
             status: response.status,
-            retryWithNewKey,
-            message:
-                message ?? `결제 요청에 실패했어요. (${response.status}) ${PAYMENT_API_PATH}`,
+            errorCode,
+            retryWithNewKey: shouldRetryWithNewKey(response.status, errorCode),
+            message: message ?? `결제 요청에 실패했어요. (${response.status}) ${PAYMENT_API_PATH}`,
         };
     } catch (error) {
-        const message =
-            error instanceof Error ? error.message : "결제 요청을 보내지 못했습니다.";
+        const message = error instanceof Error ? error.message : "결제 요청을 보내지 못했습니다.";
 
         if (message === AUTH_SESSION_EXPIRED_MESSAGE || message.includes("로그인이 필요")) {
             return { ok: false, message };
@@ -447,8 +474,7 @@ export async function getPaymentDetail(paymentUuid: string): Promise<PaymentDeta
 
         return { ok: true, detail: parsePaymentDetail(body) };
     } catch (error) {
-        const message =
-            error instanceof Error ? error.message : "결제 상세를 불러오지 못했습니다.";
+        const message = error instanceof Error ? error.message : "결제 상세를 불러오지 못했습니다.";
 
         if (message === AUTH_SESSION_EXPIRED_MESSAGE || message === "로그인이 필요합니다.") {
             return { ok: false, message };
@@ -457,6 +483,91 @@ export async function getPaymentDetail(paymentUuid: string): Promise<PaymentDeta
         return {
             ok: false,
             message: /PAYMENT_API_URL|연결하지|fetch/i.test(message)
+                ? "결제 서비스에 연결하지 못했어요. PAYMENT_API_URL을 확인해 주세요."
+                : message,
+        };
+    }
+}
+
+function parseCancelPayment(value: unknown): {
+    paymentUuid: string;
+    status: string;
+    canceledAt?: string;
+} {
+    if (!isRecord(value)) {
+        throw new Error("결제 취소 응답 형식이 다릅니다.");
+    }
+
+    const data = isRecord(value.data) ? value.data : value;
+    const paymentUuid = readUuid(data.paymentUuid);
+    const status = readString(data.status) ?? "";
+
+    if (!paymentUuid || status === "") {
+        throw new Error("결제 취소 응답에 필수 값이 없습니다.");
+    }
+
+    return {
+        paymentUuid,
+        status,
+        canceledAt: formatDateTime(readString(data.canceledAt)),
+    };
+}
+
+// POST /api/v1/payments/{paymentUuid}/cancel — open Session을 Expire하고 원장을 CANCELED로 맞춘다.
+export async function cancelPayment(paymentUuid: string): Promise<CancelPaymentResult> {
+    const id = paymentUuid.trim();
+
+    if (!readUuid(id)) {
+        return { ok: false, message: "결제 UUID 형식이 올바르지 않아요." };
+    }
+
+    if (!isPaymentApiConfigured()) {
+        return { ok: false, message: "PAYMENT_API_URL이 없어 결제 취소를 보내지 않습니다." };
+    }
+
+    try {
+        const memberId = await readPaymentMemberId();
+        const headers = await buildPaymentHeaders(memberId, { requireInternalToken: true });
+        const response = await fetch(`${readPaymentApiUrl()}${PAYMENT_API_PATH}/${id}/cancel`, {
+            method: "POST",
+            headers,
+            cache: "no-store",
+            signal: AbortSignal.timeout(PAYMENT_API_TIMEOUT_MS),
+        });
+        const body: unknown = await response.json().catch(() => undefined);
+        const message =
+            isRecord(body) && typeof body.message === "string" && body.message.trim() !== ""
+                ? body.message.trim()
+                : undefined;
+
+        if (!response.ok) {
+            return {
+                ok: false,
+                status: response.status,
+                message:
+                    message ??
+                    `결제 취소에 실패했어요. (${response.status}) ${PAYMENT_API_PATH}/{paymentUuid}/cancel`,
+            };
+        }
+
+        try {
+            return { ok: true, ...parseCancelPayment(body) };
+        } catch (error) {
+            return {
+                ok: false,
+                message: error instanceof Error ? error.message : "결제 취소 응답을 읽지 못했어요.",
+            };
+        }
+    } catch (error) {
+        const message = error instanceof Error ? error.message : "결제 취소를 보내지 못했습니다.";
+
+        if (message === AUTH_SESSION_EXPIRED_MESSAGE || message.includes("로그인이 필요")) {
+            return { ok: false, message };
+        }
+
+        return {
+            ok: false,
+            message: /PAYMENT_API_URL|연결하지|fetch|timeout/i.test(message)
                 ? "결제 서비스에 연결하지 못했어요. PAYMENT_API_URL을 확인해 주세요."
                 : message,
         };
