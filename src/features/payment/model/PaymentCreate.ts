@@ -174,6 +174,27 @@ export function clearPaymentIdempotencyKey(tradeUuid: string): void {
     }
 }
 
+// 조회·취소한 결제가 현재 저장된 시도와 같을 때만 키를 지운다. 새 결제 키를 남긴다.
+export function clearPaymentIdempotencyKeyIfCurrent(tradeUuid: string, paymentUuid: string): void {
+    const attempt = readPaymentAttempt(tradeUuid);
+    const currentPaymentUuid = attempt?.paymentUuid?.trim() ?? "";
+    const viewedPaymentUuid = paymentUuid.trim();
+
+    if (currentPaymentUuid === "" || viewedPaymentUuid === "") {
+        return;
+    }
+
+    if (currentPaymentUuid !== viewedPaymentUuid) {
+        return;
+    }
+
+    clearPaymentIdempotencyKey(tradeUuid);
+}
+
+export function isRetryableTerminalPaymentStatus(status: string): boolean {
+    return status === "FAILED" || status === "CANCELED" || status === "CANCELLED";
+}
+
 export function getPaymentSuccessHref(paymentUuid?: string): string {
     if (!paymentUuid?.trim()) {
         return "/payments/success";

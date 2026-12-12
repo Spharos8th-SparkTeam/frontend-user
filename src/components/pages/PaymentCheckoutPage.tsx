@@ -26,12 +26,18 @@ import {
     recordPaymentSubmission,
     reloadPaymentCheckoutAddresses,
 } from "@/features/payment/api/GetPaymentCheckout";
-import { createPayment, isPaymentDetailConfigured } from "@/features/payment/api/PaymentApi";
+import {
+    createPayment,
+    getPaymentDetail,
+    isPaymentDetailConfigured,
+} from "@/features/payment/api/PaymentApi";
 import {
     PAYMENT_TERMS_CODE,
     PAYMENT_TERMS_VERSION,
     ensurePaymentIdempotencyKey,
     isPaymentTradeUuid,
+    isRetryableTerminalPaymentStatus,
+    readPaymentAttempt,
     replacePaymentIdempotencyKey,
     savePaymentAttemptUuid,
     toPaymentApiMethodCode,
@@ -146,6 +152,9 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                 setAddressId(result.defaultAddressId);
                 setAddressSelectedManually(false);
                 setCustomsCode(result.customsCode);
+                if (result.lockShippingToOrder) {
+                    setPaymentMethod(PAYMENT_METHOD.CARD);
+                }
                 setLoginOpen(false);
             } catch (error) {
                 if (cancelled) {
@@ -291,8 +300,17 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
     const lockShippingToOrder = Boolean(checkout?.lockShippingToOrder);
     const hasShippingAddress = lockShippingToOrder || Boolean(selectedAddress);
     const hasRequiredAgreements = areRequiredAgreementsChecked(agreements);
-    // 목업은 배송지 선택, 실거래는 주문 배송지 표시 + 필수 약관 동의 전에는 결제하기를 비활성화한다.
-    const canPay = Boolean(checkout) && hasShippingAddress && hasRequiredAgreements && !submitting;
+    const livePaymentReady = !lockShippingToOrder || paymentApiReady;
+    const paymentMethodOptions = lockShippingToOrder
+        ? PAYMENT_METHOD_OPTIONS.filter((option) => option.value === PAYMENT_METHOD.CARD)
+        : PAYMENT_METHOD_OPTIONS;
+    // 목업은 배송지 선택, 실거래는 주문 배송지·결제 API·필수 약관이 있어야 결제하기를 켠다.
+    const canPay =
+        Boolean(checkout) &&
+        hasShippingAddress &&
+        hasRequiredAgreements &&
+        livePaymentReady &&
+        !submitting;
 
     function updateAgreement(id: PaymentAgreementId, checked: boolean) {
         setAgreements((prev) => ({ ...prev, [id]: checked }));
@@ -308,6 +326,8 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                 setFieldError("배송지를 선택해 주세요.");
             } else if (!hasRequiredAgreements) {
                 setFieldError("필수 약관에 동의해 주세요.");
+            } else if (lockShippingToOrder && !paymentApiReady) {
+                setFieldError("결제 서비스가 아직 준비되지 않아 실거래 결제를 진행할 수 없어요.");
             }
             return;
         }
@@ -333,8 +353,16 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
         setSubmitting(true);
 
         try {
-            // 실거래 UUID + 결제 API면 Stripe Checkout Session을 만들고 리다이렉트한다.
-            if (paymentApiReady && isPaymentTradeUuid(checkout.purchaseUuid)) {
+            // 실거래 UUID는 Stripe만 쓴다. API가 없으면 목업 완료로 넘어가지 않는다.
+            if (isPaymentTradeUuid(checkout.purchaseUuid)) {
+                if (!paymentApiReady) {
+                    setFieldError(
+                        "결제 서비스가 아직 준비되지 않아 실거래 결제를 진행할 수 없어요.",
+                    );
+                    setSubmitting(false);
+                    return;
+                }
+
                 if (paymentMethod !== PAYMENT_METHOD.CARD) {
                     setFieldError("지금은 신용/체크카드(Stripe Checkout)만 지원해요.");
                     setSubmitting(false);
@@ -352,17 +380,29 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                     idempotencyKey,
                 });
 
-                // 실패·취소·세션 만료가 확정된 뒤에만 키를 바꾼다. 네트워크 오류는 같은 키를 유지한다.
+                // 4904·활성 결제는 키를 유지한다. FAILED/CANCELED가 확인된 뒤에만 새 키를 쓴다.
                 if (!created.ok && created.retryWithNewKey) {
-                    idempotencyKey = replacePaymentIdempotencyKey(checkout.purchaseUuid);
-                    created = await createPayment({
-                        tradeUuid: checkout.purchaseUuid,
-                        methodCode: toPaymentApiMethodCode(paymentMethod),
-                        termsCode: PAYMENT_TERMS_CODE,
-                        termsVersion: PAYMENT_TERMS_VERSION,
-                        termsAgreed: true,
-                        idempotencyKey,
-                    });
+                    const attempt = readPaymentAttempt(checkout.purchaseUuid);
+                    const previousPaymentUuid = attempt?.paymentUuid?.trim() ?? "";
+
+                    if (previousPaymentUuid) {
+                        const previous = await getPaymentDetail(previousPaymentUuid);
+
+                        if (
+                            previous.ok &&
+                            isRetryableTerminalPaymentStatus(previous.detail.status)
+                        ) {
+                            idempotencyKey = replacePaymentIdempotencyKey(checkout.purchaseUuid);
+                            created = await createPayment({
+                                tradeUuid: checkout.purchaseUuid,
+                                methodCode: toPaymentApiMethodCode(paymentMethod),
+                                termsCode: PAYMENT_TERMS_CODE,
+                                termsVersion: PAYMENT_TERMS_VERSION,
+                                termsAgreed: true,
+                                idempotencyKey,
+                            });
+                        }
+                    }
                 }
 
                 if (!created.ok) {
@@ -409,7 +449,7 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                 return;
             }
 
-            // 목업 purchaseId(비 UUID) 또는 PAYMENT_API_URL 미설정 시 기존 프로토타입 완료 흐름.
+            // 목업 purchaseId(비 UUID)만 기존 프로토타입 완료 흐름을 쓴다.
             recordPaymentSubmission({
                 purchaseUuid: checkout.purchaseUuid,
                 addressId: selectedAddress.id,
@@ -521,6 +561,11 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                         {notice}
                     </p>
                 ) : null}
+                {lockShippingToOrder && !paymentApiReady ? (
+                    <p className="text-sm text-clay-purple">
+                        결제 서비스가 아직 준비되지 않아 실거래 결제를 진행할 수 없어요.
+                    </p>
+                ) : null}
                 {fieldError ? <p className="text-sm text-clay-purple">{fieldError}</p> : null}
 
                 <Section title="주문 상품">
@@ -623,17 +668,25 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                         안전결제만 이용할 수 있어요.
                     </Text>
                     <div className="grid gap-3 sm:grid-cols-2">
-                        {PAYMENT_METHOD_OPTIONS.map((option) => (
+                        {paymentMethodOptions.map((option) => (
                             <Radio
                                 key={option.value}
                                 name="payment-method"
                                 value={option.value}
                                 checked={paymentMethod === option.value}
                                 label={option.label}
+                                disabled={
+                                    lockShippingToOrder && option.value !== PAYMENT_METHOD.CARD
+                                }
                                 onChange={(value) => setPaymentMethod(value as PaymentMethod)}
                             />
                         ))}
                     </div>
+                    {lockShippingToOrder ? (
+                        <p className="text-xs text-clay-muted">
+                            실거래는 신용/체크카드(Stripe Checkout)만 선택할 수 있어요.
+                        </p>
+                    ) : null}
                 </Section>
 
                 <Section title="결제 금액">

@@ -2,6 +2,9 @@
 
 // 결제 서비스는 브라우저 CORS를 열지 않는다. 서버 액션으로만 호출한다.
 // GET /api/v1/payments/{paymentUuid} — 구매자 본인 결제 상세.
+// 인증은 Gateway에 Access Token만 전달한다. FE는 내부 토큰을 발급하지 않으며,
+// 비서명 JWT의 회원 UUID를 요청 신원으로 쓰지 않는다. Gateway가 토큰을 검증한 뒤
+// X-Member-UUID·X-Internal-Token을 붙인다.
 import {
     clearAuthSession,
     readAuthAccessToken,
@@ -168,11 +171,12 @@ function toMethodLabel(methodCode: string): string {
     return PAYMENT_METHOD_LABEL[methodCode] ?? methodCode;
 }
 
-async function readPaymentMemberId(): Promise<string> {
+async function readPaymentMemberId(): Promise<void> {
+    // 만료·쿠키 쌍만 로컬에서 구분한다. 요청 신원은 Access Token과 Gateway 검증이다.
     const session = await readAuthMemberSession();
 
     if (session.ok) {
-        return session.memberId;
+        return;
     }
 
     if (session.reason === "expired") {
@@ -260,6 +264,7 @@ async function buildPaymentHeaders(): Promise<Record<string, string>> {
         throw new Error("로그인이 필요해요. Gateway 결제 API는 Access Token이 필요합니다.");
     }
 
+    // Gateway가 서명을 검증한 뒤에만 내부 토큰을 발급한다. 클라이언트가 붙인 신원 헤더는 보내지 않는다.
     return {
         Accept: "application/json",
         Authorization: authorization,
@@ -305,12 +310,13 @@ function parseCreatePayment(
 }
 
 function shouldRetryWithNewKey(status: number, errorCode: number | undefined): boolean {
-    // 같은 키의 실패·취소·세션 만료만 새 키를 쓴다. 활성 결제 충돌(4902)은 키를 바꾸지 않는다.
+    // 4900은 같은 키의 실패·취소 원장일 때만 후보로 둔다. 실제 교체는 결제 상태 확인 뒤에 한다.
+    // 4904는 세션 조회 실패·URL 불가에도 나와 활성 결제가 남을 수 있어 키를 바꾸지 않는다.
     if (status !== 409) {
         return false;
     }
 
-    return errorCode === 4900 || errorCode === 4904;
+    return errorCode === 4900;
 }
 
 // POST /api/v1/payments — Stripe Checkout Session 생성, checkoutUrl 반환.
@@ -335,8 +341,8 @@ export async function createPayment(input: CreatePaymentInput): Promise<CreatePa
     }
 
     try {
-        await readPaymentMemberId();
         const headers = await buildPaymentHeaders();
+        await readPaymentMemberId();
         headers["Content-Type"] = "application/json";
         headers["Idempotency-Key"] = idempotencyKey;
 
@@ -404,8 +410,8 @@ export async function getPaymentDetail(paymentUuid: string): Promise<PaymentDeta
     }
 
     try {
-        await readPaymentMemberId();
         const headers = await buildPaymentHeaders();
+        await readPaymentMemberId();
         const response = await fetch(`${readPaymentApiUrl()}${PAYMENT_API_PATH}/${id}`, {
             method: "GET",
             headers,
@@ -494,8 +500,8 @@ export async function cancelPayment(paymentUuid: string): Promise<CancelPaymentR
     }
 
     try {
-        await readPaymentMemberId();
         const headers = await buildPaymentHeaders();
+        await readPaymentMemberId();
         const response = await fetch(`${readPaymentApiUrl()}${PAYMENT_API_PATH}/${id}/cancel`, {
             method: "POST",
             headers,

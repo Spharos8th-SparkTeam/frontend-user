@@ -18,8 +18,9 @@ import {
 import {
     PAYMENT_TERMS_CODE,
     PAYMENT_TERMS_VERSION,
-    clearPaymentIdempotencyKey,
+    clearPaymentIdempotencyKeyIfCurrent,
     isOpenPaymentStatus,
+    isRetryableTerminalPaymentStatus,
     isTerminalPaymentStatus,
     readPaymentIdempotencyKey,
     replacePaymentIdempotencyKey,
@@ -63,6 +64,8 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
 
         async function loadDetail() {
             if (!member) {
+                setDetail(null);
+                setNotice("");
                 setLoading(false);
                 setError("로그인이 필요합니다.");
                 setLoginOpen(true);
@@ -70,12 +73,16 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
             }
 
             if (!paymentUuid) {
+                setDetail(null);
+                setNotice("");
                 setLoading(false);
                 setError("paymentUuid가 없어 결제 상태를 확인할 수 없어요.");
                 return;
             }
 
             if (attempts === 0) {
+                setDetail(null);
+                setNotice("");
                 setLoading(true);
                 setError("");
             }
@@ -96,6 +103,7 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                     clearDisplayMember();
                     setLoginOpen(true);
                     setDetail(null);
+                    setNotice("");
                     setError(result.message);
                     setLoading(false);
                     return;
@@ -121,7 +129,10 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
             setError("");
 
             if (isTerminalPaymentStatus(result.detail.status) && result.detail.tradeUuid) {
-                clearPaymentIdempotencyKey(result.detail.tradeUuid);
+                clearPaymentIdempotencyKeyIfCurrent(
+                    result.detail.tradeUuid,
+                    result.detail.paymentUuid,
+                );
             }
 
             setLoading(false);
@@ -176,16 +187,21 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                 idempotencyKey,
             });
 
+            // 4904는 키를 유지한다. 조회한 결제가 FAILED/CANCELED일 때만 새 키로 재시도한다.
             if (!created.ok && created.retryWithNewKey) {
-                idempotencyKey = replacePaymentIdempotencyKey(detail.tradeUuid);
-                created = await createPayment({
-                    tradeUuid: detail.tradeUuid,
-                    methodCode: "CARD",
-                    termsCode: PAYMENT_TERMS_CODE,
-                    termsVersion: PAYMENT_TERMS_VERSION,
-                    termsAgreed: true,
-                    idempotencyKey,
-                });
+                const current = await getPaymentDetail(detail.paymentUuid);
+
+                if (current.ok && isRetryableTerminalPaymentStatus(current.detail.status)) {
+                    idempotencyKey = replacePaymentIdempotencyKey(detail.tradeUuid);
+                    created = await createPayment({
+                        tradeUuid: detail.tradeUuid,
+                        methodCode: "CARD",
+                        termsCode: PAYMENT_TERMS_CODE,
+                        termsVersion: PAYMENT_TERMS_VERSION,
+                        termsAgreed: true,
+                        idempotencyKey,
+                    });
+                }
             }
 
             if (!created.ok) {
@@ -237,7 +253,7 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
         }
 
         if (detail.tradeUuid) {
-            clearPaymentIdempotencyKey(detail.tradeUuid);
+            clearPaymentIdempotencyKeyIfCurrent(detail.tradeUuid, detail.paymentUuid);
         }
 
         const refreshed = await getPaymentDetail(detail.paymentUuid);
@@ -258,6 +274,8 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
     }
 
     const sessionOpen = Boolean(detail && isOpenPaymentStatus(detail.status));
+    // Success PROCESSING은 웹훅 대기일 수 있어 이어하기 버튼을 두지 않는다.
+    const canResumeCheckout = kind !== "success" && sessionOpen;
     const canStartNewPayment = Boolean(
         detail?.tradeUuid &&
         (detail.status === "FAILED" ||
@@ -336,7 +354,7 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                     ) : null}
 
                     <div className="mt-8 flex flex-wrap gap-3">
-                        {sessionOpen ? (
+                        {canResumeCheckout ? (
                             <Button
                                 disabled={acting}
                                 onClick={() => {
