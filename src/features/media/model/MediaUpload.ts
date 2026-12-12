@@ -42,10 +42,20 @@ export const MEDIA_UPLOAD_CONTENT_TYPE_EXTENSION: Readonly<Record<string, string
 
 export const MEDIA_UPLOAD_MAX_BYTES = 20 * 1024 * 1024;
 
+export const MEDIA_UPLOAD_PURPOSE = {
+    PRODUCT: "product",
+    CHAT: "chat",
+} as const;
+
+export type MediaUploadPurpose =
+    (typeof MEDIA_UPLOAD_PURPOSE)[keyof typeof MEDIA_UPLOAD_PURPOSE];
+
 export type MediaUploadUrlRequest = {
     contentType: string;
     fileName: string;
     fileSize: number;
+    // object key 접두사 구분. 기본 product, 채팅은 chat
+    purpose?: MediaUploadPurpose;
 };
 
 export type MediaUploadUrlPayload = {
@@ -251,12 +261,28 @@ export function validateMediaUploadUrlRequest(
         };
     }
 
+    const purposeRaw =
+        typeof record.purpose === "string" ? record.purpose.trim().toLowerCase() : "";
+    let purpose: MediaUploadPurpose = MEDIA_UPLOAD_PURPOSE.PRODUCT;
+
+    if (purposeRaw !== "") {
+        if (
+            purposeRaw !== MEDIA_UPLOAD_PURPOSE.PRODUCT &&
+            purposeRaw !== MEDIA_UPLOAD_PURPOSE.CHAT
+        ) {
+            return { ok: false, message: "purpose는 product 또는 chat이어야 해요." };
+        }
+
+        purpose = purposeRaw;
+    }
+
     return {
         ok: true,
         data: {
             contentType,
             fileName,
             fileSize,
+            purpose,
         },
     };
 }

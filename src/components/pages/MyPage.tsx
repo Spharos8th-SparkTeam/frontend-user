@@ -1,19 +1,22 @@
 "use client";
 
 import { MyPageTemplate } from "@/components/templates/MyPageTemplate";
+import { usePageLocale } from "@/components/templates/MainTemplate";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 import { EMPTY_MY_PAGE_SUMMARY, getMyPageSummary } from "@/features/mypage/api/GetMyPageSummary";
 import {
     PROFILE_EDIT_HREF,
-    SETTING_MENU_LIST,
+    getSettingMenuList,
     getTradeMenuList,
 } from "@/features/mypage/model/MyPageMenu";
 import { useMemberOwnProfile } from "@/features/mypage/model/MemberOwnProfile";
 import { useWishedIds } from "@/features/product/model/WishList";
+import { translate } from "@/shared/config/Locale";
 
 const GUEST_AVATAR_INITIAL = "S";
 
 export function MyPage() {
+    const locale = usePageLocale();
     const { member } = useMemberSession();
     const ownProfile = useMemberOwnProfile(member?.memberId);
     const wishedIds = useWishedIds();
@@ -27,31 +30,48 @@ export function MyPage() {
                 avatarInitial: displayName ?? GUEST_AVATAR_INITIAL,
                 avatarImageUrl: member ? ownProfile?.imageUrl : undefined,
                 eyebrow: "MY",
-                title: displayName ?? "마이페이지",
-                description: displayEmail ?? "로그인하면 거래와 설정이 이 계정에 모여요.",
+                title: displayName ?? (member ? member.name : translate(locale, "myPageTitle")),
+                description:
+                    displayEmail ??
+                    (member ? member.email : translate(locale, "myPageGuestDescription")),
                 stats: [
-                    { label: "찜", value: member ? wishedIds.size : 0 },
-                    { label: "구매", value: summary.purchaseCount },
-                    { label: "판매", value: summary.saleCount },
+                    {
+                        label: translate(locale, "myPageStatWish"),
+                        value: member ? wishedIds.size : 0,
+                    },
+                    {
+                        label: translate(locale, "myPageStatBuy"),
+                        value: summary.purchaseCount,
+                    },
+                    {
+                        label: translate(locale, "myPageStatSell"),
+                        value: summary.saleCount,
+                    },
                 ],
                 editAction: member
-                    ? { href: PROFILE_EDIT_HREF, label: "회원 정보 수정" }
+                    ? {
+                          href: PROFILE_EDIT_HREF,
+                          label: translate(locale, "myPageEditProfile"),
+                      }
                     : undefined,
                 guestActions: member
                     ? undefined
                     : {
                           loginHref: "/login?next=%2Fmypage",
-                          loginLabel: "로그인",
+                          loginLabel: translate(locale, "login"),
                           signupHref: "/signup",
-                          signupLabel: "회원가입",
+                          signupLabel: translate(locale, "signup"),
                       },
             }}
             groups={[
                 {
-                    title: "거래",
-                    items: getTradeMenuList(member !== null, member?.memberId),
+                    title: translate(locale, "myPageTrade"),
+                    items: getTradeMenuList(locale, member !== null, member?.memberId),
                 },
-                { title: "설정", items: SETTING_MENU_LIST },
+                {
+                    title: translate(locale, "myPageSettings"),
+                    items: getSettingMenuList(locale),
+                },
             ]}
         />
     );

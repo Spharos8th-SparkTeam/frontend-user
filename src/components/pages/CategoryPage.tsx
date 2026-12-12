@@ -20,7 +20,7 @@ import {
     formatUsd,
     type SaleStatus,
 } from "@/features/product/model/Product";
-import { translate, type LocaleId } from "@/shared/config/Locale";
+import { translate, translateCategoryLabel, type LocaleId } from "@/shared/config/Locale";
 
 const COUNTRY_LIST = ["일본", "중국", "대만", "미국", "덴마크", "체코", "독일"] as const;
 
@@ -227,7 +227,10 @@ export function CategoryPage({
     return (
         <CategoryTemplate
             intro={{
-                title: slug === CATEGORY_ALL_SLUG ? "전체 상품" : "상품 목록",
+                title:
+                    slug === CATEGORY_ALL_SLUG
+                        ? translate(locale, "categoryAllProducts")
+                        : translateCategoryLabel(locale, slug || label),
                 description: "원하는 상품을 찾아보세요.",
             }}
             filter={{
@@ -260,7 +263,9 @@ export function CategoryPage({
                 onApplyPrice: applyPrice,
             }}
             catalog={{
-                label: label || "상품 목록",
+                label:
+                    translateCategoryLabel(locale, slug || label) ||
+                    translate(locale, "categoryAllProducts"),
                 countLabel: loading
                     ? "상품을 불러오는 중"
                     : loadError
