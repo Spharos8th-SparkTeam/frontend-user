@@ -15,6 +15,7 @@ type ChatThreadProps = {
     freezeMessage?: string;
     notice?: string;
     attachDisabled?: boolean;
+    sending?: boolean;
     onDraftChange: (value: string) => void;
     onAttach: (files: FileList | null) => void;
     onRemoveAttachment: (id: string) => void;
@@ -36,6 +37,7 @@ export function ChatThread({
     freezeMessage,
     notice,
     attachDisabled = false,
+    sending = false,
     onDraftChange,
     onAttach,
     onRemoveAttachment,
@@ -115,7 +117,7 @@ export function ChatThread({
                 <ChatComposer
                     value={draft}
                     attachments={attachments}
-                    disabled={Boolean(freezeMessage)}
+                    disabled={Boolean(freezeMessage) || sending}
                     attachDisabled={attachDisabled}
                     freezeMessage={freezeMessage}
                     onChange={onDraftChange}
