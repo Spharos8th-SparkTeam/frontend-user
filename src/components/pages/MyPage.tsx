@@ -1,9 +1,11 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { MyPageTemplate } from "@/components/templates/MyPageTemplate";
 import { usePageLocale } from "@/components/templates/MainTemplate";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
-import { EMPTY_MY_PAGE_SUMMARY, getMyPageSummary } from "@/features/mypage/api/GetMyPageSummary";
+import { getMyPageSummary } from "@/features/mypage/api/GetMyPageSummary";
+import { EMPTY_MY_PAGE_SUMMARY, type MyPageSummary } from "@/features/mypage/model/MyPageSummary";
 import {
     PROFILE_EDIT_HREF,
     getSettingMenuList,
@@ -17,10 +19,66 @@ const GUEST_AVATAR_INITIAL = "S";
 
 export function MyPage() {
     const locale = usePageLocale();
-    const { member } = useMemberSession();
+    const { member, clearDisplayMember } = useMemberSession();
     const sellerProfile = useSellerPublicProfile(member?.memberId);
     const wishedIds = useWishedIds();
-    const summary = member ? getMyPageSummary() : EMPTY_MY_PAGE_SUMMARY;
+    const [summary, setSummary] = useState<MyPageSummary | null>(null);
+    const [countError, setCountError] = useState("");
+    const memberId = member?.memberId;
+    const loggedIn = member !== null;
+
+    useEffect(() => {
+        if (!loggedIn) {
+            setSummary(EMPTY_MY_PAGE_SUMMARY);
+            setCountError("");
+            return;
+        }
+
+        let cancelled = false;
+
+        setSummary(null);
+        setCountError("");
+
+        void getMyPageSummary()
+            .then((result) => {
+                if (cancelled) {
+                    return;
+                }
+
+                if (!result.ok) {
+                    if (result.expired) {
+                        clearDisplayMember();
+                        return;
+                    }
+
+                    setSummary(null);
+                    setCountError(result.message);
+                    return;
+                }
+
+                setSummary(result.summary);
+                setCountError("");
+            })
+            .catch((error: unknown) => {
+                if (cancelled) {
+                    return;
+                }
+
+                setSummary(null);
+                setCountError(
+                    error instanceof Error && error.message.trim() !== ""
+                        ? error.message.trim()
+                        : "구매·판매 건수를 불러오지 못했어요.",
+                );
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [clearDisplayMember, loggedIn, memberId]);
+
+    const purchaseCount = loggedIn ? (summary?.purchaseCount ?? null) : 0;
+    const saleCount = loggedIn ? (summary?.saleCount ?? null) : 0;
 
     return (
         <MyPageTemplate
@@ -37,13 +95,14 @@ export function MyPage() {
                     },
                     {
                         label: translate(locale, "myPageStatBuy"),
-                        value: summary.purchaseCount,
+                        value: purchaseCount,
                     },
                     {
                         label: translate(locale, "myPageStatSell"),
-                        value: summary.saleCount,
+                        value: saleCount,
                     },
                 ],
+                countError: loggedIn ? countError || undefined : undefined,
                 editAction: member
                     ? {
                           href: PROFILE_EDIT_HREF,
