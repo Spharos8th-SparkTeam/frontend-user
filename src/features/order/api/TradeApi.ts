@@ -1,9 +1,10 @@
 "use server";
 
-// 구매/배송 서비스는 브라우저 CORS를 열지 않는다. 주문 화면은 이 서버 함수로만 호출한다.
-// 조회 주체는 서명·만료가 검증된 로그인 JWT의 sub(회원 UUID)다.
+// 구매/배송 API는 Gateway로만 호출한다. Access Token은 Authorization에 두고,
+// X-Member-UUID·X-Internal-Token은 Gateway가 붙인다. 조회 주체 UUID는 매핑에만 쓴다.
 import {
     clearAuthSession,
+    readAuthAccessToken,
     readAuthMemberSession,
 } from "@/features/auth/api/AuthSessionCookie";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
@@ -112,13 +113,20 @@ async function readErrorMessage(response: Response): Promise<string | undefined>
 }
 
 async function requestTradeApi(path: string): Promise<unknown> {
-    const memberId = await readTradeMemberUuid();
+    await readTradeMemberUuid();
+    const authorization = await readAuthAccessToken();
+
+    if (!authorization) {
+        throw new Error("로그인이 필요합니다.");
+    }
+
     let response: Response;
 
     try {
         response = await fetch(`${readTradeApiUrl()}${path}`, {
             headers: {
-                "X-Member-UUID": memberId,
+                Accept: "application/json",
+                Authorization: authorization,
             },
             signal: AbortSignal.timeout(TRADE_API_TIMEOUT_MS),
             cache: "no-store",
@@ -307,9 +315,7 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
     // 계약: 거래 상세는 해당 주문의 결제 UUID를 paymentUuid(또는 paymentId)로 내려준다.
     // 선행 backend-purchase-delivery#34. develop에 없으면 결제 상세 보강이 건너뛰어질 수 있다.
     const paymentUuid =
-        readString(value.paymentUuid)?.trim() ||
-        readString(value.paymentId)?.trim() ||
-        undefined;
+        readString(value.paymentUuid)?.trim() || readString(value.paymentId)?.trim() || undefined;
     const paymentMethod = readString(value.paymentMethod);
     const paymentStatus = toPaymentStatusLabel(readString(value.paymentStatus));
     const settlementAmount = readNumber(value.settlementAmount);
@@ -327,7 +333,9 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
     if (
         tab === ORDER_TAB.SALE &&
         phase === "CONFIRMED" &&
-        (settlementAmount !== undefined || Boolean(settlementStatus) || Boolean(settlementCompletedAt))
+        (settlementAmount !== undefined ||
+            Boolean(settlementStatus) ||
+            Boolean(settlementCompletedAt))
     ) {
         status = TRADE_STATUS.SETTLED;
     }
