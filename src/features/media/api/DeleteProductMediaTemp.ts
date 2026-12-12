@@ -1,4 +1,4 @@
-import { issueProductInternalToken } from "@/features/media/api/ProductInternalToken";
+import { readAuthAccessToken } from "@/features/auth/api/AuthSessionCookie";
 import {
     readProductMediaTempDeleteApiPath,
     type ProductMediaTempBulkDeletePayload,
@@ -78,18 +78,14 @@ async function deleteProductMediaTempRequest(params: {
     memberId: string;
     mediaUuid?: string;
 }): Promise<{ response: Response; body: unknown } | { error: string; status?: number }> {
-    let internalToken: string;
+    if (params.memberId.trim() === "") {
+        return { status: 401, error: "로그인이 필요해요." };
+    }
 
-    try {
-        internalToken = await issueProductInternalToken(params.memberId);
-    } catch (error) {
-        return {
-            status: 503,
-            error:
-                error instanceof Error && error.message.trim() !== ""
-                    ? error.message.trim()
-                    : "내부 인증 토큰을 만들지 못했어요.",
-        };
+    const authorization = await readAuthAccessToken();
+
+    if (!authorization) {
+        return { status: 401, error: "로그인이 필요해요." };
     }
 
     try {
@@ -99,8 +95,7 @@ async function deleteProductMediaTempRequest(params: {
                 method: "DELETE",
                 headers: {
                     Accept: "application/json",
-                    "X-Member-UUID": params.memberId,
-                    "X-Internal-Token": internalToken,
+                    Authorization: authorization,
                 },
                 cache: "no-store",
                 signal: AbortSignal.timeout(PRODUCT_API_TIMEOUT_MS),
@@ -125,10 +120,7 @@ async function deleteProductMediaTempRequest(params: {
 
 function mapDeleteHttpFailure(status: number, body: unknown, fallback: string): string {
     if (status === 401 || status === 403) {
-        return readErrorMessage(
-            body,
-            "미디어 삭제 권한이 없어요. 로그인·내부 토큰을 확인해 주세요.",
-        );
+        return readErrorMessage(body, "미디어 삭제 권한이 없어요. 로그인을 확인해 주세요.");
     }
 
     if (status === 404) {

@@ -12,6 +12,8 @@ export type MyPageProfileCardProps = {
     title: string;
     description: string;
     stats: StatItemProps[];
+    // 구매·판매 건수 조회 실패. 실제 0건과 구분한다.
+    countError?: string;
     // 값이 있을 때만 닉네임 옆에 수정 연필을 보여 준다.
     editAction?: {
         href: string;
@@ -33,6 +35,7 @@ export function MyPageProfileCard({
     title,
     description,
     stats,
+    countError,
     editAction,
     guestActions,
 }: MyPageProfileCardProps) {
@@ -76,6 +79,11 @@ export function MyPageProfileCard({
                     <StatItem key={stat.label} {...stat} />
                 ))}
             </dl>
+            {countError ? (
+                <Text variant="catalog" className="font-normal normal-case tracking-normal">
+                    {countError}
+                </Text>
+            ) : null}
         </section>
     );
 }

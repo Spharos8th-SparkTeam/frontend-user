@@ -7,7 +7,6 @@ import {
     readAuthAccessToken,
     readAuthMemberSession,
 } from "@/features/auth/api/AuthSessionCookie";
-import { issueGatewayInternalToken } from "@/features/auth/api/GatewayInternalToken";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 
 const PAYMENT_API_TIMEOUT_MS = 60_000;
@@ -67,11 +66,7 @@ function readUuid(value: unknown): string | undefined {
         return undefined;
     }
 
-    if (
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-            text,
-        )
-    ) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(text)) {
         return undefined;
     }
 
@@ -126,23 +121,6 @@ function readPaymentApiUrl(): string {
     }
 
     return url;
-}
-
-function isPaymentApiViaGateway(): boolean {
-    const flag = process.env.PAYMENT_API_VIA_GATEWAY?.trim().toLowerCase();
-
-    // 명시 설정을 URL 추론보다 우선한다. false인데 포트 8000이면 직접 호출(X-Internal-Token)이다.
-    if (flag === "true") {
-        return true;
-    }
-
-    if (flag === "false") {
-        return false;
-    }
-
-    const url = process.env.PAYMENT_API_URL?.trim() ?? "";
-
-    return /:\/\/[^/]*:8000(?:\/|$)/.test(url) || /\/\/localhost:8000(?:\/|$)/.test(url);
 }
 
 function toStatusLabel(status: string): string {
@@ -220,27 +198,17 @@ function parsePaymentDetail(value: unknown): PaymentDetail {
     };
 }
 
-async function buildPaymentHeaders(memberId: string): Promise<Record<string, string>> {
-    const headers: Record<string, string> = {
-        Accept: "application/json",
-        "X-Member-UUID": memberId,
-    };
+async function buildPaymentHeaders(): Promise<Record<string, string>> {
+    const authorization = await readAuthAccessToken();
 
-    if (isPaymentApiViaGateway()) {
-        const authorization = await readAuthAccessToken();
-
-        if (!authorization) {
-            throw new Error("로그인이 필요해요. Gateway 결제 API는 Access Token이 필요합니다.");
-        }
-
-        headers.Authorization = authorization;
-        return headers;
+    if (!authorization) {
+        throw new Error("로그인이 필요해요. Gateway 결제 API는 Access Token이 필요합니다.");
     }
 
-    // 결제 서비스 직접 호출: Gateway와 같은 X-Internal-Token을 만든다.
-    headers["X-Internal-Token"] = await issueGatewayInternalToken(memberId);
-
-    return headers;
+    return {
+        Accept: "application/json",
+        Authorization: authorization,
+    };
 }
 
 // GET /api/v1/payments/{paymentUuid}
@@ -256,8 +224,8 @@ export async function getPaymentDetail(paymentUuid: string): Promise<PaymentDeta
     }
 
     try {
-        const memberId = await readPaymentMemberId();
-        const headers = await buildPaymentHeaders(memberId);
+        await readPaymentMemberId();
+        const headers = await buildPaymentHeaders();
         const response = await fetch(`${readPaymentApiUrl()}${PAYMENT_API_PATH}/${id}`, {
             method: "GET",
             headers,
@@ -294,8 +262,7 @@ export async function getPaymentDetail(paymentUuid: string): Promise<PaymentDeta
 
         return { ok: true, detail: parsePaymentDetail(body) };
     } catch (error) {
-        const message =
-            error instanceof Error ? error.message : "결제 상세를 불러오지 못했습니다.";
+        const message = error instanceof Error ? error.message : "결제 상세를 불러오지 못했습니다.";
 
         if (message === AUTH_SESSION_EXPIRED_MESSAGE || message === "로그인이 필요합니다.") {
             return { ok: false, message };
