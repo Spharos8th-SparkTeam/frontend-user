@@ -6,13 +6,15 @@ export const MEMBER_PROFILE_MISMATCH_MESSAGE =
 export type MemberProfileFailureReason = "member_mismatch";
 
 export type GetMemberProfileResult =
-    | { ok: true; profile: MemberProfileDto }
+    | { ok: true; profile: MemberProfileDto; imageUrl?: string }
     | { ok: false; message: string; reason?: MemberProfileFailureReason };
 
 export type MemberProfileUpdateInput = {
     nickname: string;
     // 사진을 바꾼 요청에만 넣는다. 없으면 PATCH에서 profileImageKey를 생략한다.
     imageUrl?: string;
+    // 새 사진 업로드 때 받은 서명 증표. 저장 시 현재 회원 소유인지 확인한다.
+    uploadGrant?: string;
     imageTouched: boolean;
     currentNickname: string;
     nicknameChecked: boolean;
@@ -26,7 +28,7 @@ export type MemberProfileUpdateResult =
           imageUrl?: string;
           email: string;
           memberId: string;
-          // data URL은 회원 API 255자 제한으로 못 보낼 수 있다. 상점 프로필 저장이 필요하다.
+          // S3 object key·짧은 URL을 회원 API에 보냈으면 true다.
           remoteImageSaved: boolean;
       }
     | { ok: false; message: string; reason?: MemberProfileFailureReason };

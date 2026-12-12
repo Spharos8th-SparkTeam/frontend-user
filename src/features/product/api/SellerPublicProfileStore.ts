@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { readProfileObjectKey } from "@/features/mypage/api/CreateProfileImageReadUrl";
 import type { Seller } from "@/features/product/model/Seller";
 import { resolveSellerId } from "@/features/product/model/Seller";
 
@@ -21,7 +22,8 @@ function isPersistableImageUrl(value: string | undefined): value is string {
         value &&
             (value.startsWith("data:image/") ||
                 value.startsWith("http://") ||
-                value.startsWith("https://")),
+                value.startsWith("https://") ||
+                Boolean(readProfileObjectKey(value))),
     );
 }
 

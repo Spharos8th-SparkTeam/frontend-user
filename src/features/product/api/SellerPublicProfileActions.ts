@@ -2,6 +2,7 @@
 
 import { readAuthorizedMemberId } from "@/features/auth/api/AuthSessionCookie";
 import { MEMBER_PROFILE_MISMATCH_MESSAGE } from "@/features/mypage/api/MemberProfileResult";
+import { resolveMemberProfileImageUrl } from "@/features/mypage/api/ResolveMemberProfileImageUrl";
 import {
     writeSellerPublicProfile,
     type SellerImageMode,
@@ -43,7 +44,9 @@ export async function publishSellerPublicProfile(input: {
 
         return {
             sellerId: memberId,
-            ...profile,
+            name: profile.name,
+            // 저장은 object key, 화면 캐시는 표시 URL을 쓴다.
+            imageUrl: await resolveMemberProfileImageUrl(profile.imageUrl),
         };
     } catch (error) {
         if (error instanceof Error && error.message.includes("로그인")) {

@@ -11,6 +11,7 @@ import {
     type GetMemberProfileResult,
 } from "@/features/mypage/api/MemberProfileResult";
 import { requireUserAuth } from "@/features/mypage/api/RequireUserAuth";
+import { resolveMemberProfileImageUrl } from "@/features/mypage/api/ResolveMemberProfileImageUrl";
 import { toMemberProfileDto } from "@/features/mypage/model/MemberProfile";
 
 export async function getMemberProfile(
@@ -60,7 +61,12 @@ export async function getMemberProfile(
             };
         }
 
-        return { ok: true, profile };
+        return {
+            ok: true,
+            profile,
+            // private 버킷이면 Presigned GET으로 브라우저 표시 URL을 만든다.
+            imageUrl: await resolveMemberProfileImageUrl(profile.profileImageKey),
+        };
     } catch (error) {
         return {
             ok: false,

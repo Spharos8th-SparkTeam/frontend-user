@@ -1,3 +1,4 @@
+import { resolveMemberProfileImageUrl } from "@/features/mypage/api/ResolveMemberProfileImageUrl";
 import { readSellerPublicProfile } from "@/features/product/api/SellerPublicProfileStore";
 import { resolveSellerId } from "@/features/product/model/Seller";
 
@@ -16,5 +17,12 @@ export async function GET(request: Request) {
         return Response.json({}, { status: 200 });
     }
 
-    return Response.json(profile, { status: 200 });
+    return Response.json(
+        {
+            name: profile.name,
+            // 저장된 object key·unsigned URL은 조회 때 Presigned GET으로 바꾼다.
+            imageUrl: await resolveMemberProfileImageUrl(profile.imageUrl),
+        },
+        { status: 200 },
+    );
 }
