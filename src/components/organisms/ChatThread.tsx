@@ -17,6 +17,7 @@ type ChatThreadProps = {
     notice?: string;
     attachDisabled?: boolean;
     sending?: boolean;
+    purchaseRequesting?: boolean;
     onDraftChange: (value: string) => void;
     onAttach: (files: FileList | null) => void;
     onRemoveAttachment: (id: string) => void;
@@ -40,6 +41,7 @@ export function ChatThread({
     notice,
     attachDisabled = false,
     sending = false,
+    purchaseRequesting = false,
     onDraftChange,
     onAttach,
     onRemoveAttachment,
@@ -88,7 +90,11 @@ export function ChatThread({
                 </div>
             </header>
             <div className="shrink-0 border-b border-clay-line px-4 py-3">
-                <ChatProductBar room={room} onPurchaseRequest={onPurchaseRequest} />
+                <ChatProductBar
+                    room={room}
+                    purchaseRequesting={purchaseRequesting}
+                    onPurchaseRequest={onPurchaseRequest}
+                />
             </div>
             {notice ? (
                 <p className="shrink-0 border-b border-clay-line bg-clay-butter/40 px-4 py-2 text-xs text-[#7A5C00]">

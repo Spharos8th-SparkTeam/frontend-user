@@ -325,6 +325,21 @@ async function chatFetch(
     return { response, body };
 }
 
+function mapPurchasePhase(value: unknown): ChatPurchasePhase | undefined {
+    const text = readString(value);
+
+    if (
+        text === "AWAITING_ACCEPT" ||
+        text === "ACCEPTED" ||
+        text === "REJECTED" ||
+        text === "PAID"
+    ) {
+        return text;
+    }
+
+    return undefined;
+}
+
 function mapSystemCode(value: unknown): ChatSystemCode | undefined {
     const text = readString(value);
 
@@ -469,7 +484,7 @@ function mapMessage(raw: unknown, memberId: string): ChatMessage | null {
         }),
         systemCode,
         purchaseId: readUuid(raw.purchaseId),
-        purchasePhase: undefined as ChatPurchasePhase | undefined,
+        purchasePhase: mapPurchasePhase(raw.purchasePhase),
     };
 }
 

@@ -16,6 +16,7 @@ export type SellerPurchaseApproveSelection = {
     accountId: string;
     productAmount: number;
     feeRate: number;
+    feeAmount: number;
     payoutAmount: number;
 };
 

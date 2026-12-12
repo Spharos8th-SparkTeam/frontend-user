@@ -6,10 +6,15 @@ import { formatUsd } from "@/features/product/model/Product";
 
 type ChatProductBarProps = {
     room: ChatRoom;
+    purchaseRequesting?: boolean;
     onPurchaseRequest?: () => void;
 };
 
-export function ChatProductBar({ room, onPurchaseRequest }: ChatProductBarProps) {
+export function ChatProductBar({
+    room,
+    purchaseRequesting = false,
+    onPurchaseRequest,
+}: ChatProductBarProps) {
     const canPurchase =
         room.myRole === CHAT_ROLE.BUYER &&
         room.productStatus !== "판매완료" &&
@@ -42,8 +47,13 @@ export function ChatProductBar({ room, onPurchaseRequest }: ChatProductBarProps)
                 </div>
             </Link>
             {canPurchase ? (
-                <Button variant="accent" className="shrink-0 text-xs" onClick={onPurchaseRequest}>
-                    구매신청하기
+                <Button
+                    variant="accent"
+                    className="shrink-0 text-xs"
+                    disabled={purchaseRequesting}
+                    onClick={onPurchaseRequest}
+                >
+                    {purchaseRequesting ? "신청 중" : "구매신청하기"}
                 </Button>
             ) : null}
         </div>

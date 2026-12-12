@@ -23,6 +23,7 @@ const LEFT_ROOM_KEY_PREFIX = "respark-chat-left";
 const MESSAGE_OVERRIDE_KEY_PREFIX = "respark-chat-messages";
 const CREATED_ROOM_KEY_PREFIX = "respark-chat-rooms";
 const TRADE_ROLE_KEY_PREFIX = "respark-chat-trade-role";
+const TRADE_CHECKOUT_KEY_PREFIX = "respark-chat-trade-checkout";
 const MEMBER_SESSION_KEY = "respark-member";
 const chatListeners = new Set<() => void>();
 
@@ -169,7 +170,9 @@ function readMessageOverrides(): Record<string, ChatMessage[]> {
         const raw = window.localStorage.getItem(messageOverrideKey());
         const parsed = raw ? (JSON.parse(raw) as unknown) : {};
 
-        return parsed && typeof parsed === "object" ? (parsed as Record<string, ChatMessage[]>) : {};
+        return parsed && typeof parsed === "object"
+            ? (parsed as Record<string, ChatMessage[]>)
+            : {};
     } catch {
         return {};
     }
@@ -256,7 +259,9 @@ export function getChatRoomList(activeRoomId?: string): ChatRoom[] {
         })
         .map(withLatestMessage)
         .map(applySimulatedTradeRole)
-        .sort((leftRoom, rightRoom) => rightRoom.lastMessageAt.localeCompare(leftRoom.lastMessageAt));
+        .sort((leftRoom, rightRoom) =>
+            rightRoom.lastMessageAt.localeCompare(leftRoom.lastMessageAt),
+        );
 }
 
 export function getChatRoomById(roomId: string): ChatRoom | null {
@@ -624,6 +629,68 @@ export type ChatPurchaseCheckoutContext = {
     productPrice: number;
 };
 
+type ChatTradeCheckoutRecord = ChatPurchaseCheckoutContext & {
+    purchasePhase: ChatPurchasePhase;
+    feeRatePercent?: number;
+    feeAmount?: number;
+    netAmount?: number;
+};
+
+function tradeCheckoutKey() {
+    return `${TRADE_CHECKOUT_KEY_PREFIX}:${getChatMemberScope()}`;
+}
+
+function readTradeCheckoutMap(): Record<string, ChatTradeCheckoutRecord> {
+    if (typeof window === "undefined") {
+        return {};
+    }
+
+    try {
+        const raw = window.localStorage.getItem(tradeCheckoutKey());
+        const parsed = raw ? (JSON.parse(raw) as unknown) : {};
+
+        return parsed && typeof parsed === "object"
+            ? (parsed as Record<string, ChatTradeCheckoutRecord>)
+            : {};
+    } catch {
+        return {};
+    }
+}
+
+export function rememberChatTradeCheckout(
+    purchaseId: string,
+    record: ChatTradeCheckoutRecord,
+): void {
+    if (typeof window === "undefined") {
+        return;
+    }
+
+    const key = purchaseId.trim();
+
+    if (key === "") {
+        return;
+    }
+
+    try {
+        const map = readTradeCheckoutMap();
+        map[key] = record;
+        window.localStorage.setItem(tradeCheckoutKey(), JSON.stringify(map));
+        emitChatChange();
+    } catch {
+        // 결제 스냅샷 저장 실패는 신청·승인 흐름을 막지 않는다.
+    }
+}
+
+function readChatTradeCheckout(purchaseId: string): ChatTradeCheckoutRecord | null {
+    const key = purchaseId.trim();
+
+    if (key === "") {
+        return null;
+    }
+
+    return readTradeCheckoutMap()[key] ?? null;
+}
+
 // purchase-${productId}-${Date.now()} 형식에서 상품 ID를 읽는다.
 // 뒤 숫자가 짧은 mock ID(purchase-lego-1)와 구분하려고 타임스탬프 길이를 본다.
 function parseProductIdFromPurchaseId(purchaseId: string): string | null {
@@ -632,9 +699,7 @@ function parseProductIdFromPurchaseId(purchaseId: string): string | null {
     return match?.[1] ?? null;
 }
 
-function parsePurchaseRequestContent(
-    content: string,
-): { title: string; price: number } | null {
+function parsePurchaseRequestContent(content: string): { title: string; price: number } | null {
     // Intl currency 출력($1,200.00)의 천 단위 구분자를 허용한다.
     const match = /^(.+) · \$([0-9,]+(?:\.[0-9]+)?)\s+구매를 신청합니다/.exec(content.trim());
 
@@ -681,11 +746,7 @@ function resolvePurchaseProductSnapshot(
         request.purchaseProductId?.trim() || parseProductIdFromPurchaseId(purchaseId) || "";
 
     // 구매 ID로 상품을 못 찾으면, 신청 본문 제목이 방 상품과 같을 때만 방 정보로 보완한다.
-    if (
-        productId === "" &&
-        fromContent &&
-        fromContent.title === room.productTitle.trim()
-    ) {
+    if (productId === "" && fromContent && fromContent.title === room.productTitle.trim()) {
         productId = room.productId;
     }
 
@@ -716,10 +777,7 @@ function resolvePurchaseProductSnapshot(
             ? request.purchaseProductPrice
             : (fromContent?.price ?? mock?.price ?? fromRoom?.price);
     const productImageUrl =
-        request.purchaseProductImageUrl?.trim() ||
-        mock?.imageUrl ||
-        fromRoom?.imageUrl ||
-        "";
+        request.purchaseProductImageUrl?.trim() || mock?.imageUrl || fromRoom?.imageUrl || "";
 
     if (productTitle === "" || typeof productPrice !== "number" || Number.isNaN(productPrice)) {
         return null;
@@ -819,6 +877,40 @@ function lookupChatPurchaseCheckoutContext(purchaseId: string): {
     }
 
     const left = readLeftRoomIds();
+    const stored = readChatTradeCheckout(trimmedPurchaseId);
+
+    if (
+        stored &&
+        stored.roomId.trim() !== "" &&
+        stored.productId.trim() !== "" &&
+        stored.productTitle.trim() !== "" &&
+        typeof stored.productPrice === "number" &&
+        !Number.isNaN(stored.productPrice) &&
+        !left.has(stored.roomId)
+    ) {
+        return {
+            roomId: stored.roomId,
+            request: {
+                id: `trade-${trimmedPurchaseId}`,
+                roomId: stored.roomId,
+                sender: "system",
+                content: "",
+                createdAt: "",
+                purchaseId: trimmedPurchaseId,
+                purchasePhase: stored.purchasePhase,
+                purchaseProductId: stored.productId,
+                purchaseProductTitle: stored.productTitle,
+                purchaseProductImageUrl: stored.productImageUrl,
+                purchaseProductPrice: stored.productPrice,
+            },
+            snapshot: {
+                productId: stored.productId,
+                productTitle: stored.productTitle,
+                productImageUrl: stored.productImageUrl,
+                productPrice: stored.productPrice,
+            },
+        };
+    }
     const seenRoomIds = new Set<string>();
 
     for (const room of getAllChatRooms()) {
@@ -940,14 +1032,15 @@ export function getChatPurchasePaymentPhase(
             message.systemCode === CHAT_SYSTEM_CODE.PAYMENT_REQUEST,
     );
 
-    return paymentRequest?.purchasePhase ?? null;
+    if (paymentRequest?.purchasePhase) {
+        return paymentRequest.purchasePhase;
+    }
+
+    return readChatTradeCheckout(trimmedPurchaseId)?.purchasePhase ?? null;
 }
 
 // 결제 완료 후: 구매자 방의 ACCEPTED 결제 요청만 PAID로 바꾸고 배송 준비 메시지를 남긴다.
-export function completePurchasePayment(
-    roomId: string,
-    purchaseId: string,
-): ChatMessage[] | null {
+export function completePurchasePayment(roomId: string, purchaseId: string): ChatMessage[] | null {
     const trimmedRoomId = roomId.trim();
     const trimmedPurchaseId = purchaseId.trim();
 
