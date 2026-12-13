@@ -237,15 +237,10 @@ async function readAuthorizedChatMemberId(): Promise<
         return { ok: false, message: AUTH_SESSION_EXPIRED_MESSAGE, fallbackMock: false };
     }
 
-    // Gateway JWT가 없고 데모 세션만 있을 때: 직접 호출이면 Internal Token으로 목록을 연다.
+    // #146 이후 채팅은 Gateway Access Token만 쓴다. 데모 세션만 있으면 목업으로 넘긴다.
     const authorizedMemberId = await readAuthorizedMemberId();
 
-    if (authorizedMemberId && !isChatApiViaGateway()) {
-        return { ok: true, memberId: authorizedMemberId };
-    }
-
-    if (authorizedMemberId && isChatApiViaGateway()) {
-        // Gateway 채팅은 Access Token이 필요해서, 데모 세션만으로는 목업 목록으로 넘긴다.
+    if (authorizedMemberId) {
         return {
             ok: false,
             message: "Gateway 채팅은 이메일 로그인이 필요해요. 목업 목록을 보여 줄게요.",
