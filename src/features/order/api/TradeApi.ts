@@ -415,6 +415,41 @@ export async function fetchSellTradeList(): Promise<Order[]> {
     return parseSummaryList(body, ORDER_TAB.SALE);
 }
 
+export type TradeCountSummary = {
+    purchaseCount: number;
+    saleCount: number;
+};
+
+function readCount(value: unknown): number | undefined {
+    const parsed = readNumber(value);
+
+    if (parsed === undefined || parsed < 0) {
+        return undefined;
+    }
+
+    return Math.trunc(parsed);
+}
+
+export async function fetchTradeCounts(): Promise<TradeCountSummary> {
+    const body = await requestTradeApi("/api/v1/orders/counts");
+
+    if (!isRecord(body)) {
+        throw new Error("구매·판매 건수 응답 형식이 다릅니다.");
+    }
+
+    const purchaseCount = readCount(body.purchaseCount);
+    const saleCount = readCount(body.saleCount);
+
+    if (purchaseCount === undefined || saleCount === undefined) {
+        throw new Error("구매·판매 건수 응답에 필수 값이 없습니다.");
+    }
+
+    return {
+        purchaseCount,
+        saleCount,
+    };
+}
+
 export async function fetchTradeDetail(tradeId: string, tab: OrderTab): Promise<Order> {
     const memberId = await readTradeMemberUuid();
     const body = await requestTradeApi(`/api/v1/orders/${tradeId}`);
