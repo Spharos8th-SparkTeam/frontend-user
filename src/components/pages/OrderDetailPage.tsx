@@ -8,6 +8,7 @@ import { OrderCancelDialog } from "@/components/organisms/OrderCancelDialog";
 import { OrderPaymentSection } from "@/components/organisms/OrderPaymentSection";
 import { OrderProductSection } from "@/components/organisms/OrderProductSection";
 import { OrderReviewForm } from "@/components/organisms/OrderReviewForm";
+import { ShipmentRegisterDialog } from "@/components/organisms/ShipmentRegisterDialog";
 import { TrackingDialog } from "@/components/organisms/TrackingDialog";
 import { OrderDetailTemplate } from "@/components/templates/OrderDetailTemplate";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
@@ -17,6 +18,7 @@ import {
     cancelOrderTrade,
     confirmOrderTrade,
     getOrderShipment,
+    registerOrderShipment,
 } from "@/features/order/api/TradeActionApi";
 import type { ShipmentDetail } from "@/features/order/api/TradeApi";
 import {
@@ -24,6 +26,7 @@ import {
     ORDER_TAB,
     canCancelTrade,
     canConfirmPurchase,
+    canRegisterShipment,
     canWriteReview,
     type Order,
     type OrderFilter,
@@ -49,6 +52,7 @@ export function OrderDetailPage({
     const [cancelOpen, setCancelOpen] = useState(false);
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [trackOpen, setTrackOpen] = useState(false);
+    const [shipOpen, setShipOpen] = useState(false);
     const [message, setMessage] = useState("");
     const [actionError, setActionError] = useState("");
     const [submitting, setSubmitting] = useState(false);
@@ -147,6 +151,7 @@ export function OrderDetailPage({
             setCancelOpen(false);
             setConfirmOpen(false);
             setTrackOpen(false);
+            setShipOpen(false);
             expireSession(detail);
         },
         [expireSession],
@@ -210,6 +215,37 @@ export function OrderDetailPage({
         setReloadKey((key) => key + 1);
     }
 
+    async function registerShipmentAction(input: { courierName: string; trackingNumber: string }) {
+        if (!order || submitting) {
+            return;
+        }
+
+        setSubmitting(true);
+        setActionError("");
+
+        const result = await registerOrderShipment({
+            tradeId: order.id,
+            courierName: input.courierName,
+            trackingNumber: input.trackingNumber,
+        });
+
+        setSubmitting(false);
+
+        if (!result.ok) {
+            if (result.expired) {
+                handleExpired(result.message);
+                return;
+            }
+
+            setActionError(result.message);
+            return;
+        }
+
+        setShipOpen(false);
+        setMessage("운송장을 등록했습니다.");
+        setReloadKey((key) => key + 1);
+    }
+
     if (loading) {
         return (
             <p className="mx-auto max-w-4xl pt-10 text-sm text-[#6B678A]">
@@ -230,6 +266,7 @@ export function OrderDetailPage({
     const showCancel = canCancelTrade(order);
     const showConfirm = canConfirmPurchase(order);
     const showReview = canWriteReview(order);
+    const showRegisterShipment = canRegisterShipment(order);
 
     return (
         <>
@@ -265,6 +302,18 @@ export function OrderDetailPage({
                                     }}
                                 >
                                     구매 확정하기
+                                </Button>
+                            ) : null}
+                            {showRegisterShipment ? (
+                                <Button
+                                    variant="accent"
+                                    onClick={() => {
+                                        setActionError("");
+                                        setMessage("");
+                                        setShipOpen(true);
+                                    }}
+                                >
+                                    운송장 등록
                                 </Button>
                             ) : null}
                             {showCancel ? (
@@ -334,6 +383,21 @@ export function OrderDetailPage({
                     }}
                     onConfirm={() => {
                         void confirmTradeAction();
+                    }}
+                />
+            ) : null}
+            {shipOpen ? (
+                <ShipmentRegisterDialog
+                    productTitle={order.productTitle}
+                    submitting={submitting}
+                    errorMessage={actionError}
+                    onCancel={() => {
+                        if (!submitting) {
+                            setShipOpen(false);
+                        }
+                    }}
+                    onConfirm={(input) => {
+                        void registerShipmentAction(input);
                     }}
                 />
             ) : null}
