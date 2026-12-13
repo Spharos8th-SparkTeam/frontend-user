@@ -9,6 +9,7 @@ import { OrderPaymentSection } from "@/components/organisms/OrderPaymentSection"
 import { OrderProductSection } from "@/components/organisms/OrderProductSection";
 import { OrderRefundDialog } from "@/components/organisms/OrderRefundDialog";
 import { OrderReviewForm } from "@/components/organisms/OrderReviewForm";
+import { ShipmentRegisterDialog } from "@/components/organisms/ShipmentRegisterDialog";
 import { TrackingDialog } from "@/components/organisms/TrackingDialog";
 import { OrderDetailTemplate } from "@/components/templates/OrderDetailTemplate";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
@@ -18,6 +19,7 @@ import {
     cancelOrderTrade,
     confirmOrderTrade,
     getOrderShipment,
+    registerOrderShipment,
 } from "@/features/order/api/TradeActionApi";
 import type { ShipmentDetail } from "@/features/order/api/TradeApi";
 import {
@@ -25,6 +27,7 @@ import {
     ORDER_TAB,
     canCancelTrade,
     canConfirmPurchase,
+    canRegisterShipment,
     canWriteReview,
     type Order,
     type OrderFilter,
@@ -36,8 +39,10 @@ import {
     clearRefundIdempotencyKey,
     ensureRefundIdempotencyKey,
     isOpenRefundStatus,
+    isRefundReasonLocked,
     readRefundAttempt,
     replaceRefundIdempotencyKeyIfFailed,
+    resolveRefundRequestReason,
     type RefundDetail,
 } from "@/features/payment/model/PaymentRefund";
 
@@ -68,6 +73,7 @@ export function OrderDetailPage({
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [refundOpen, setRefundOpen] = useState(false);
     const [trackOpen, setTrackOpen] = useState(false);
+    const [shipOpen, setShipOpen] = useState(false);
     const [message, setMessage] = useState("");
     const [actionError, setActionError] = useState("");
     const [submitting, setSubmitting] = useState(false);
@@ -253,6 +259,7 @@ export function OrderDetailPage({
             setConfirmOpen(false);
             setRefundOpen(false);
             setTrackOpen(false);
+            setShipOpen(false);
             expireSession(detail);
         },
         [expireSession],
@@ -324,11 +331,11 @@ export function OrderDetailPage({
         setSubmitting(true);
         setActionError("");
 
-        const storedReason = readRefundAttempt(order.paymentUuid)?.reason;
-        const requestReason =
-            refund?.refundStatus && refund.refundStatus !== "FAILED" && storedReason
-                ? storedReason
-                : reason;
+        const requestReason = resolveRefundRequestReason({
+            paymentUuid: order.paymentUuid,
+            refundStatus: refund?.refundStatus,
+            submittedReason: reason,
+        });
         const idempotencyKey = ensureRefundIdempotencyKey(order.paymentUuid, requestReason);
         const result = await refundPayment({
             paymentUuid: order.paymentUuid,
@@ -368,6 +375,37 @@ export function OrderDetailPage({
         setReloadKey((key) => key + 1);
     }
 
+    async function registerShipmentAction(input: { courierName: string; trackingNumber: string }) {
+        if (!order || submitting) {
+            return;
+        }
+
+        setSubmitting(true);
+        setActionError("");
+
+        const result = await registerOrderShipment({
+            tradeId: order.id,
+            courierName: input.courierName,
+            trackingNumber: input.trackingNumber,
+        });
+
+        setSubmitting(false);
+
+        if (!result.ok) {
+            if (result.expired) {
+                handleExpired(result.message);
+                return;
+            }
+
+            setActionError(result.message);
+            return;
+        }
+
+        setShipOpen(false);
+        setMessage("운송장을 등록했습니다.");
+        setReloadKey((key) => key + 1);
+    }
+
     if (loading) {
         return (
             <p className="mx-auto max-w-4xl pt-10 text-sm text-[#6B678A]">
@@ -394,11 +432,15 @@ export function OrderDetailPage({
         paymentStatusCode: order.paymentStatusCode,
         refundStatus: refund?.refundStatus,
     });
+    const showRegisterShipment = canRegisterShipment(order);
     const refundInitialReason =
         refund?.refundStatus === "FAILED"
             ? refund.reason
             : ((order.paymentUuid ? readRefundAttempt(order.paymentUuid)?.reason : undefined) ??
               "");
+    const refundReasonLocked = Boolean(
+        order.paymentUuid && isRefundReasonLocked(order.paymentUuid, refund?.refundStatus),
+    );
 
     return (
         <>
@@ -437,6 +479,18 @@ export function OrderDetailPage({
                                     }}
                                 >
                                     구매 확정하기
+                                </Button>
+                            ) : null}
+                            {showRegisterShipment ? (
+                                <Button
+                                    variant="accent"
+                                    onClick={() => {
+                                        setActionError("");
+                                        setMessage("");
+                                        setShipOpen(true);
+                                    }}
+                                >
+                                    운송장 등록
                                 </Button>
                             ) : null}
                             {showCancel ? (
@@ -520,6 +574,7 @@ export function OrderDetailPage({
                 <OrderRefundDialog
                     productTitle={order.productTitle}
                     initialReason={refundInitialReason}
+                    reasonLocked={refundReasonLocked}
                     submitting={submitting}
                     errorMessage={actionError}
                     onCancel={() => {
@@ -545,6 +600,21 @@ export function OrderDetailPage({
                     }}
                     onConfirm={() => {
                         void confirmTradeAction();
+                    }}
+                />
+            ) : null}
+            {shipOpen ? (
+                <ShipmentRegisterDialog
+                    productTitle={order.productTitle}
+                    submitting={submitting}
+                    errorMessage={actionError}
+                    onCancel={() => {
+                        if (!submitting) {
+                            setShipOpen(false);
+                        }
+                    }}
+                    onConfirm={(input) => {
+                        void registerShipmentAction(input);
                     }}
                 />
             ) : null}

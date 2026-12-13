@@ -33,8 +33,10 @@ import {
     clearRefundIdempotencyKey,
     ensureRefundIdempotencyKey,
     isOpenRefundStatus,
+    isRefundReasonLocked,
     readRefundAttempt,
     replaceRefundIdempotencyKeyIfFailed,
+    resolveRefundRequestReason,
     type RefundDetail,
 } from "@/features/payment/model/PaymentRefund";
 import { formatUsd } from "@/features/product/model/Product";
@@ -391,9 +393,11 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
         setError("");
         setNotice("");
 
-        const storedReason = readRefundAttempt(detail.paymentUuid)?.reason;
-        const requestReason =
-            refund && refund.refundStatus !== "FAILED" && storedReason ? storedReason : reason;
+        const requestReason = resolveRefundRequestReason({
+            paymentUuid: detail.paymentUuid,
+            refundStatus: refund?.refundStatus,
+            submittedReason: reason,
+        });
         const idempotencyKey = ensureRefundIdempotencyKey(detail.paymentUuid, requestReason);
         const result = await refundPayment({
             paymentUuid: detail.paymentUuid,
@@ -460,6 +464,9 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
         refund?.refundStatus === "FAILED"
             ? refund.reason
             : ((detail ? readRefundAttempt(detail.paymentUuid)?.reason : undefined) ?? "");
+    const refundReasonLocked = Boolean(
+        detail && isRefundReasonLocked(detail.paymentUuid, refund?.refundStatus),
+    );
 
     return (
         <>
@@ -640,6 +647,7 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                 <OrderRefundDialog
                     productTitle={detail.productName || "이 결제"}
                     initialReason={refundInitialReason}
+                    reasonLocked={refundReasonLocked}
                     submitting={acting}
                     errorMessage={refundError}
                     onCancel={() => {

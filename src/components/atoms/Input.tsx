@@ -13,6 +13,7 @@ type InputProps = {
     required?: boolean;
     readOnly?: boolean;
     disabled?: boolean;
+    maxLength?: number;
     className?: string;
 };
 
@@ -26,6 +27,7 @@ export function Input({
     required = false,
     readOnly = false,
     disabled = false,
+    maxLength,
     className = "",
 }: InputProps) {
     return (
@@ -37,6 +39,7 @@ export function Input({
             required={required}
             readOnly={readOnly}
             disabled={disabled}
+            maxLength={maxLength}
             onChange={(event) => onChange(event.target.value)}
             className={`w-full text-sm outline-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden ${VARIANT_CLASS[variant]} ${
                 readOnly || disabled ? "bg-clay-pink/40 text-clay-muted" : ""

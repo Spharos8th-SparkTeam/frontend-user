@@ -148,12 +148,13 @@ export function saveRefundAttempt(paymentUuid: string, attempt: RefundAttempt): 
     }
 }
 
-// 최초 요청 전에 키를 만들어 보관한다. 네트워크 오류 재시도는 같은 키를 쓴다.
+// 최초 요청 전에 키를 만들어 보관한다. 네트워크 오류 재시도는 같은 키와 같은 사유를 쓴다.
 export function ensureRefundIdempotencyKey(paymentUuid: string, reason?: string): string {
     const existing = readRefundAttempt(paymentUuid);
 
     if (existing) {
-        if (reason !== undefined) {
+        // 같은 키에 사유를 덮어쓰면 백엔드가 IDEMPOTENCY_KEY_CONFLICT를 낸다.
+        if (!existing.reason && reason) {
             saveRefundAttempt(paymentUuid, {
                 idempotencyKey: existing.idempotencyKey,
                 reason,
@@ -166,6 +167,29 @@ export function ensureRefundIdempotencyKey(paymentUuid: string, reason?: string)
     const idempotencyKey = createIdempotencyKey();
     saveRefundAttempt(paymentUuid, { idempotencyKey, reason });
     return idempotencyKey;
+}
+
+// FAILED가 아니면 이전 시도의 사유를 유지한다. 새 사유는 FAILED 재요청에만 쓴다.
+export function resolveRefundRequestReason(input: {
+    paymentUuid: string;
+    refundStatus?: string;
+    submittedReason: string;
+}): string {
+    const submitted = input.submittedReason.trim();
+
+    if (input.refundStatus === REFUND_STATUS.FAILED) {
+        return submitted;
+    }
+
+    return readRefundAttempt(input.paymentUuid)?.reason ?? submitted;
+}
+
+export function isRefundReasonLocked(paymentUuid: string, refundStatus?: string): boolean {
+    if (refundStatus === REFUND_STATUS.FAILED) {
+        return false;
+    }
+
+    return Boolean(readRefundAttempt(paymentUuid)?.reason);
 }
 
 export function replaceRefundIdempotencyKey(paymentUuid: string, reason?: string): string {

@@ -783,6 +783,24 @@ export async function refundPayment(input: RefundPaymentInput): Promise<RefundPa
             };
         }
 
+        if (response.status === 403) {
+            return {
+                ok: false,
+                status: 403,
+                errorCode,
+                message: message ?? "이 결제를 환불할 권한이 없어요.",
+            };
+        }
+
+        if (response.status === 404) {
+            return {
+                ok: false,
+                status: 404,
+                errorCode,
+                message: message ?? "결제 정보를 찾을 수 없어요.",
+            };
+        }
+
         if (!response.ok) {
             return {
                 ok: false,

@@ -9,6 +9,7 @@ import { REFUND_REASON_MAX_LENGTH } from "@/features/payment/model/PaymentRefund
 type OrderRefundDialogProps = {
     productTitle: string;
     initialReason?: string;
+    reasonLocked?: boolean;
     submitting?: boolean;
     errorMessage?: string;
     onCancel: () => void;
@@ -27,6 +28,7 @@ const FOCUSABLE_SELECTOR = [
 export function OrderRefundDialog({
     productTitle,
     initialReason = "",
+    reasonLocked = false,
     submitting = false,
     errorMessage = "",
     onCancel,
@@ -150,7 +152,13 @@ export function OrderRefundDialog({
                             rows={4}
                             maxLength={REFUND_REASON_MAX_LENGTH}
                             required
+                            disabled={reasonLocked || submitting}
                         />
+                        {reasonLocked ? (
+                            <p className="mt-2 text-xs leading-5 text-[#6B678A]">
+                                이전 환불 요청과 같은 사유로 다시 시도해요.
+                            </p>
+                        ) : null}
                     </FormField>
                 </div>
                 <div className="mt-6 flex gap-2">
