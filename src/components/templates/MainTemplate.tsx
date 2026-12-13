@@ -21,7 +21,7 @@ import { useUnreadChatCount } from "@/features/chat/api/GetChatList";
 import { searchProductSuggestionList } from "@/features/product/api/GetHomeProductList";
 import type { ProductCategoryLink } from "@/features/product/api/GetProductApi";
 import { CATEGORY_ALL_SLUG, formatUsd } from "@/features/product/model/Product";
-import { useSellerPublicProfile } from "@/features/product/model/SellerPublicProfile";
+import { useMemberOwnProfile } from "@/features/mypage/model/MemberOwnProfile";
 import {
     applyDocumentLang,
     LOCALE_LIST,
@@ -140,7 +140,7 @@ function CurrentCategoryLinks({
 export function MainTemplate({ children, categories, categoryMessage }: MainTemplateProps) {
     const router = useRouter();
     const { member, logout } = useMemberSession();
-    const mySellerProfile = useSellerPublicProfile(member?.memberId);
+    const ownProfile = useMemberOwnProfile(member?.memberId);
     const unreadChatCount = useUnreadChatCount();
     const [locale, setLocale] = useState<LocaleId>("ko");
     const [query, setQuery] = useState("");
@@ -186,8 +186,9 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
               chatLabel: translate(locale, "chat"),
               chatCount: unreadChatCount,
               chatHref: "/chat",
-              userName: member.name,
-              userImageUrl: mySellerProfile?.imageUrl,
+              userName: ownProfile?.nickname || member.name,
+              userImageUrl: ownProfile?.imageUrl,
+              userFallbackImageUrl: member.imageUrl,
               onUserMenuClick: () => router.push("/mypage"),
               logoutLabel: translate(locale, "logout"),
               onLogout: async () => {

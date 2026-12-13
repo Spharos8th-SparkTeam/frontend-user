@@ -8,10 +8,13 @@ import { StatItem, type StatItemProps } from "@/components/molecules/StatItem";
 export type MyPageProfileCardProps = {
     avatarInitial: string;
     avatarImageUrl?: string;
+    avatarFallbackImageUrl?: string;
     eyebrow: string;
     title: string;
     description: string;
     stats: StatItemProps[];
+    // 구매·판매 건수 조회 실패. 실제 0건과 구분한다.
+    countError?: string;
     // 값이 있을 때만 닉네임 옆에 수정 연필을 보여 준다.
     editAction?: {
         href: string;
@@ -29,10 +32,12 @@ export type MyPageProfileCardProps = {
 export function MyPageProfileCard({
     avatarInitial,
     avatarImageUrl,
+    avatarFallbackImageUrl,
     eyebrow,
     title,
     description,
     stats,
+    countError,
     editAction,
     guestActions,
 }: MyPageProfileCardProps) {
@@ -43,7 +48,12 @@ export function MyPageProfileCard({
         >
             <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-4">
-                    <Avatar initial={avatarInitial} size="lg" imageUrl={avatarImageUrl} />
+                    <Avatar
+                        initial={avatarInitial}
+                        size="lg"
+                        imageUrl={avatarImageUrl}
+                        fallbackImageUrl={avatarFallbackImageUrl}
+                    />
                     <div className="min-w-0">
                         <Text variant="eyebrow">{eyebrow}</Text>
                         <div className="flex items-center gap-1">
@@ -76,6 +86,11 @@ export function MyPageProfileCard({
                     <StatItem key={stat.label} {...stat} />
                 ))}
             </dl>
+            {countError ? (
+                <Text variant="catalog" className="font-normal normal-case tracking-normal">
+                    {countError}
+                </Text>
+            ) : null}
         </section>
     );
 }
