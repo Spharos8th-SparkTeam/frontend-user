@@ -49,7 +49,7 @@ export type PaymentCheckout = {
     customsCode: string;
     amount: PaymentCheckoutAmount;
     roomId?: string;
-    // 실거래 UUID. 주문에 저장된 배송지가 있으면 잠그고, 없으면 구매자 주소록을 보여 준다.
+    // 실거래 UUID. 주문에 저장된 구매자 배송지만 쓰고, 주소록 선택은 결제에 반영하지 않는다.
     lockShippingToOrder?: boolean;
     orderShippingRecipientName?: string;
     orderShippingAddress?: string;

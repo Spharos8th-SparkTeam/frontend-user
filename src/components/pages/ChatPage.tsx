@@ -53,6 +53,7 @@ import {
     CHAT_PURCHASE_PHASE,
     CHAT_PURCHASE_SYSTEM_CODE,
     CHAT_ROLE,
+    applyChatPurchasePhase,
     CHAT_RATE_LIMIT_COUNT,
     CHAT_RATE_LIMIT_FREEZE_MS,
     CHAT_RATE_LIMIT_WINDOW_MS,
@@ -129,6 +130,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     const [apiActiveRoom, setApiActiveRoom] = useState<ChatRoom | null>(null);
     const [apiMessages, setApiMessages] = useState<ChatMessage[]>([]);
     const [apiRefreshKey, setApiRefreshKey] = useState(0);
+    const [apiMessageRefreshKey, setApiMessageRefreshKey] = useState(0);
     const [submitting, setSubmitting] = useState(false);
     const [purchaseSubmitting, setPurchaseSubmitting] = useState(false);
     const [pendingSystemMessage, setPendingSystemMessage] = useState(initialPendingSystemMessage);
@@ -158,7 +160,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             return;
         }
 
-        setApiRefreshKey((value) => value + 1);
+        setApiMessageRefreshKey((value) => value + 1);
     });
     // 끊김 동안 쌓인 메시지는 푸시만으로는 복구되지 않으므로, 재연결 뒤 REST로 다시 읽는다.
     const sawSocketDisconnectRef = useRef(false);
@@ -176,7 +178,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
 
         if (chatSocketStatus === "connected" && sawSocketDisconnectRef.current) {
             sawSocketDisconnectRef.current = false;
-            setApiRefreshKey((value) => value + 1);
+            setApiMessageRefreshKey((value) => value + 1);
         }
     }, [chatSocketStatus, subscribeRoomId]);
 
@@ -334,6 +336,97 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     }, [member?.memberId, roomId, apiRefreshKey]);
 
     useEffect(() => {
+        if (
+            apiMessageRefreshKey === 0 ||
+            !useApi ||
+            !chatListReady ||
+            !roomId ||
+            !isChatRoomUuid(roomId)
+        ) {
+            return;
+        }
+
+        let cancelled = false;
+
+        void (async () => {
+            try {
+                const listed = await listChatRooms({ enrichProducts: false });
+
+                if (cancelled) {
+                    return;
+                }
+
+                if (listed.ok) {
+                    setApiRooms((current) => {
+                        const previousById = new Map(current.map((room) => [room.id, room]));
+
+                        return listed.rooms.map((room) => {
+                            const previous = previousById.get(room.id);
+
+                            if (!previous) {
+                                return room;
+                            }
+
+                            return {
+                                ...room,
+                                productTitle: previous.productTitle,
+                                productImageUrl: previous.productImageUrl,
+                                productPrice: previous.productPrice,
+                                productStatus: previous.productStatus,
+                            };
+                        });
+                    });
+
+                    const listedActive = listed.rooms.find((item) => item.id === roomId);
+
+                    if (listedActive) {
+                        setApiActiveRoom((current) =>
+                            current
+                                ? {
+                                      ...listedActive,
+                                      productTitle: current.productTitle,
+                                      productImageUrl: current.productImageUrl,
+                                      productPrice: current.productPrice,
+                                      productStatus: current.productStatus,
+                                  }
+                                : listedActive,
+                        );
+                    }
+                }
+
+                const messageList = await listChatMessages(roomId);
+
+                if (cancelled) {
+                    return;
+                }
+
+                if (messageList.ok) {
+                    setApiMessages(messageList.messages);
+                    const read = await markChatRoomReadApi(roomId);
+
+                    if (!cancelled && read.ok) {
+                        const markRead = (room: ChatRoom): ChatRoom =>
+                            room.id === roomId ? { ...room, unreadCount: 0 } : room;
+
+                        setApiRooms((current) => current.map(markRead));
+                        setApiActiveRoom((current) => (current ? markRead(current) : current));
+                    }
+                } else if (!messageList.fallbackMock) {
+                    setNotice(messageList.message);
+                }
+            } catch {
+                if (!cancelled) {
+                    setNotice("새 메시지를 다시 불러오지 못했어요.");
+                }
+            }
+        })();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [apiMessageRefreshKey, chatListReady, roomId, useApi]);
+
+    useEffect(() => {
         return () => {
             if (freezeTimerRef.current !== null) {
                 window.clearInterval(freezeTimerRef.current);
@@ -379,7 +472,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             return [];
         }
 
-        return messageOverrides[roomId] ?? getChatMessages(roomId);
+        return applyChatPurchasePhase(messageOverrides[roomId] ?? getChatMessages(roomId));
     }, [roomId, chatStoreSnapshot, messageOverrides]);
 
     const rooms = !chatListReady ? [] : useApi ? apiRooms : allowMockFallback ? mockRooms : [];
@@ -555,7 +648,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
 
             // 실채팅은 REST 저장만 한다. 서버가 구독자에게 푸시하므로 STOMP SEND는 쓰지 않는다.
             setApiMessages((current) => [...current, sent.message]);
-            setApiRefreshKey((value) => value + 1);
+            setApiMessageRefreshKey((value) => value + 1);
             // 대기 중 새로 입력한 초안은 지우지 않는다.
             setDraft((current) => (current.trim() === sentDraft ? "" : current));
             setAttachments([]);
@@ -774,14 +867,14 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             setPendingSystemMessage(pending);
             writePendingChatSystemMessage(roomId, pending);
             setNotice(accepted.notice);
-            setApiRefreshKey((value) => value + 1);
+            setApiMessageRefreshKey((value) => value + 1);
             return;
         }
 
         setPendingSystemMessage(null);
         writePendingChatSystemMessage(roomId, null);
         setNotice(accepted.notice);
-        setApiRefreshKey((value) => value + 1);
+        setApiMessageRefreshKey((value) => value + 1);
     }
 
     function handleReject(message: ChatMessage) {
@@ -848,14 +941,14 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             setPendingSystemMessage(pending);
             writePendingChatSystemMessage(roomId, pending);
             setNotice(rejected.notice);
-            setApiRefreshKey((value) => value + 1);
+            setApiMessageRefreshKey((value) => value + 1);
             return;
         }
 
         setPendingSystemMessage(null);
         writePendingChatSystemMessage(roomId, null);
         setNotice(rejected.notice);
-        setApiRefreshKey((value) => value + 1);
+        setApiMessageRefreshKey((value) => value + 1);
     }
 
     async function handleApiPurchaseRequest() {
@@ -906,14 +999,14 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             setPendingSystemMessage(pending);
             writePendingChatSystemMessage(roomId, pending);
             setNotice(requested.notice);
-            setApiRefreshKey((value) => value + 1);
+            setApiMessageRefreshKey((value) => value + 1);
             return;
         }
 
         setPendingSystemMessage(null);
         writePendingChatSystemMessage(roomId, null);
         setNotice(requested.notice);
-        setApiRefreshKey((value) => value + 1);
+        setApiMessageRefreshKey((value) => value + 1);
     }
 
     async function retryPendingSystemMessage() {
@@ -940,7 +1033,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         setPendingSystemMessage(null);
         writePendingChatSystemMessage(roomId, null);
         setNotice("채팅 카드를 남겼어요.");
-        setApiRefreshKey((value) => value + 1);
+        setApiMessageRefreshKey((value) => value + 1);
     }
 
     function handlePurchaseRequest() {

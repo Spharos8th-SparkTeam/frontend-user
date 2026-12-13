@@ -1,12 +1,7 @@
 import "server-only";
 
 import {
-    fetchProductDetailBody,
     findProductCardsByIds,
-    isProductApiRecord,
-    readProductNumber,
-    readProductSaleStatus,
-    resolveProductMediaUrl,
     type HomeProduct,
 } from "@/features/product/api/GetProductApi";
 import { pickMergedProductPrice } from "@/features/chat/model/ChatProductCard";
@@ -30,78 +25,6 @@ function toFillFromHomeProduct(product: HomeProduct): ChatProductCardFill {
         productPrice: product.price,
         productStatus: product.saleStatus,
     };
-}
-
-function readDetailImageUrl(medias: unknown): string {
-    if (!Array.isArray(medias)) {
-        return "";
-    }
-
-    const sorted = [...medias].sort((left, right) => {
-        const leftOrder =
-            isProductApiRecord(left) && typeof left.sortOrder === "number" ? left.sortOrder : 0;
-        const rightOrder =
-            isProductApiRecord(right) && typeof right.sortOrder === "number" ? right.sortOrder : 0;
-
-        return leftOrder - rightOrder;
-    });
-
-    for (const item of sorted) {
-        if (!isProductApiRecord(item)) {
-            continue;
-        }
-
-        const fileType = typeof item.fileType === "string" ? item.fileType.trim().toUpperCase() : "";
-
-        if (fileType === "VIDEO") {
-            continue;
-        }
-
-        const mediaUrl = typeof item.mediaUrl === "string" ? item.mediaUrl.trim() : "";
-        const fileName = typeof item.fileName === "string" ? item.fileName.trim() : "";
-        const imageUrl = resolveProductMediaUrl(mediaUrl || fileName);
-
-        if (imageUrl !== "") {
-            return imageUrl;
-        }
-    }
-
-    return "";
-}
-
-function toFillFromDetail(body: unknown): ChatProductCardFill | undefined {
-    if (!isProductApiRecord(body)) {
-        return undefined;
-    }
-
-    const title = typeof body.title === "string" ? body.title.trim() : "";
-    const price = readProductNumber(body.price);
-    const saleStatus = readProductSaleStatus(body.status);
-
-    if (title === "" || price === undefined || !saleStatus) {
-        return undefined;
-    }
-
-    return {
-        productTitle: title,
-        productImageUrl: readDetailImageUrl(body.medias),
-        productPrice: price,
-        productStatus: saleStatus,
-    };
-}
-
-async function readProductDetailCard(productId: string): Promise<ChatProductCardFill | undefined> {
-    try {
-        const body = await fetchProductDetailBody(productId);
-
-        if (body === undefined) {
-            return undefined;
-        }
-
-        return toFillFromDetail(body);
-    } catch {
-        return undefined;
-    }
 }
 
 function applyProductCard(room: ChatRoom, card: ChatProductCardFill): ChatRoom {
@@ -128,19 +51,7 @@ async function loadProductCards(productIds: string[]): Promise<Map<string, ChatP
         cards.set(productId, toFillFromHomeProduct(product));
     }
 
-    const stillMissing = productIds.filter((productId) => !cards.has(productId));
-
-    for (const productId of stillMissing) {
-        // 목록에 없는 삭제 직전·조회 누락 상품만 상세로 보강한다. 상세 GET은 조회수를 1 올린다.
-        const detail = await readProductDetailCard(productId);
-
-        if (!detail) {
-            continue;
-        }
-
-        cards.set(productId, detail);
-    }
-
+    // 목록에 없으면 상세 GET으로 보강하지 않는다. 상세 조회는 조회수를 올리고, 방 스냅샷을 유지한다.
     return cards;
 }
 

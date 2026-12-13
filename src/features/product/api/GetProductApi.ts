@@ -54,6 +54,30 @@ export type ProductCardPage = {
 /** 백엔드 목록 API 페이지 크기와 동일하다. */
 export const PRODUCT_LIST_PAGE_SIZE = 25;
 const PRODUCT_LIST_FETCH_PAGE_LIMIT = 40;
+const PRODUCT_CARD_CACHE_TTL_MS = 60_000;
+const productCardCache = new Map<string, { product: HomeProduct; cachedAt: number }>();
+
+function readCachedProductCard(productId: string): HomeProduct | undefined {
+    const cached = productCardCache.get(productId);
+
+    if (!cached) {
+        return undefined;
+    }
+
+    if (Date.now() - cached.cachedAt > PRODUCT_CARD_CACHE_TTL_MS) {
+        productCardCache.delete(productId);
+        return undefined;
+    }
+
+    return cached.product;
+}
+
+function writeCachedProductCard(product: HomeProduct) {
+    productCardCache.set(product.id, {
+        product,
+        cachedAt: Date.now(),
+    });
+}
 
 function readProductApiUrl(): string {
     const url = process.env.PRODUCT_API_URL?.trim().replace(/\/$/, "");
@@ -578,6 +602,18 @@ export async function findProductCardsByIds(
         return found;
     }
 
+    for (const productId of needed) {
+        const cached = readCachedProductCard(productId);
+
+        if (cached) {
+            found.set(productId, cached);
+        }
+    }
+
+    if (found.size === needed.size) {
+        return found;
+    }
+
     const buildPath = (page: number) =>
         `/api/v1/products/categories/all?${buildProductListQuery({
             page,
@@ -600,6 +636,10 @@ export async function findProductCardsByIds(
         }
     } catch {
         return found;
+    }
+
+    for (const product of found.values()) {
+        writeCachedProductCard(product);
     }
 
     return found;

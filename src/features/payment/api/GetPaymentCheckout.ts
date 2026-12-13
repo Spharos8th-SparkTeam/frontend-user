@@ -262,7 +262,8 @@ async function withCurrentCheckoutProduct(
             ...source.product,
             title: card.title || source.product.title,
             imageUrl: card.imageUrl || source.product.imageUrl,
-            price: card.price,
+            // 결제·Stripe 청구는 거래 스냅샷 금액을 쓴다. 현재 상품가로 덮지 않는다.
+            price: source.product.price,
         },
     };
 }
@@ -306,9 +307,10 @@ export async function getPaymentCheckout(
 ): Promise<PaymentCheckout> {
     const raw = await resolveCheckoutProduct(purchaseUuid);
     const storedOrderAddress = readStoredOrderShippingAddress(raw.orderShippingAddress);
+    const amount = calcPaymentAmount(raw.product.price, raw.membershipApplied, raw.shippingFee);
 
-    // 주문에 배송지가 없으면 구매자 주소록의 기본 배송지를 보여 준다.
-    if (raw.fromTrade && storedOrderAddress !== "") {
+    // 실거래는 구매자 배송지 저장 API가 없다. 주문에 저장된 주소만 쓰고 주소록 선택은 결제에 쓰지 않는다.
+    if (raw.fromTrade) {
         return {
             purchaseUuid: raw.purchaseUuid,
             roomId: raw.roomId,
@@ -316,7 +318,7 @@ export async function getPaymentCheckout(
             addresses: [],
             defaultAddressId: "",
             customsCode: raw.customsCode,
-            amount: calcPaymentAmount(raw.product.price, raw.membershipApplied, raw.shippingFee),
+            amount,
             lockShippingToOrder: true,
             orderShippingRecipientName: raw.orderShippingRecipientName,
             orderShippingAddress: storedOrderAddress,
@@ -338,8 +340,8 @@ export async function getPaymentCheckout(
         addresses,
         defaultAddressId: pickDefaultAddressId(addresses),
         customsCode: raw.customsCode,
-        amount: calcPaymentAmount(raw.product.price, raw.membershipApplied, raw.shippingFee),
-        lockShippingToOrder: raw.fromTrade,
+        amount,
+        lockShippingToOrder: false,
         orderShippingRecipientName: raw.orderShippingRecipientName,
         orderShippingAddress: storedOrderAddress,
     };

@@ -90,7 +90,8 @@ async function withCurrentProductCard(order: Order): Promise<Order> {
         ...order,
         productTitle: card.title || order.productTitle,
         productImageUrl: card.imageUrl || order.productImageUrl,
-        price: card.price,
+        // 주문 금액은 거래 스냅샷을 유지한다. 현재 상품가로 덮지 않는다.
+        price: order.price,
     };
 }
 

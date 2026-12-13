@@ -8,6 +8,7 @@ import {
     CHAT_PURCHASE_PHASE,
     CHAT_ROLE,
     CHAT_SYSTEM_CODE,
+    applyChatPurchasePhase,
     type ChatAttachment,
     type ChatMessage,
     type ChatPurchasePhase,
@@ -940,7 +941,19 @@ export function getChatPurchasePaymentPhase(
         return null;
     }
 
-    const paymentRequest = getChatTradeOverlayMessages(trimmedRoomId).find(
+    const tradeMessages = applyChatPurchasePhase(getChatTradeOverlayMessages(trimmedRoomId));
+    const paid = tradeMessages.find(
+        (message) =>
+            message.purchaseId === trimmedPurchaseId &&
+            (message.systemCode === CHAT_SYSTEM_CODE.PAYMENT_COMPLETED ||
+                message.purchasePhase === CHAT_PURCHASE_PHASE.PAID),
+    );
+
+    if (paid) {
+        return CHAT_PURCHASE_PHASE.PAID;
+    }
+
+    const paymentRequest = tradeMessages.find(
         (message) =>
             message.purchaseId === trimmedPurchaseId &&
             message.systemCode === CHAT_SYSTEM_CODE.PAYMENT_REQUEST,

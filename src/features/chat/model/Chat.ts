@@ -160,10 +160,11 @@ export function isChatPurchaseSystemCode(value: string): value is ChatPurchaseSy
     return (Object.values(CHAT_PURCHASE_SYSTEM_CODE) as string[]).includes(value);
 }
 
-// 구매 서비스 상태 조회(#154) 전: 같은 purchaseId의 거절·결제 요청 카드로 단계를 읽는다.
+// 구매 서비스 상태 조회(#154) 전: 같은 purchaseId의 거절·결제 요청·결제 완료 카드로 단계를 읽는다.
 export function applyChatPurchasePhase(messages: ChatMessage[]): ChatMessage[] {
     const rejectedPurchaseIds = new Set<string>();
     const acceptedPurchaseIds = new Set<string>();
+    const paidPurchaseIds = new Set<string>();
 
     for (const message of messages) {
         const purchaseId = message.purchaseId?.trim();
@@ -179,6 +180,10 @@ export function applyChatPurchasePhase(messages: ChatMessage[]): ChatMessage[] {
         if (message.systemCode === CHAT_SYSTEM_CODE.PAYMENT_REQUEST) {
             acceptedPurchaseIds.add(purchaseId);
         }
+
+        if (message.systemCode === CHAT_SYSTEM_CODE.PAYMENT_COMPLETED) {
+            paidPurchaseIds.add(purchaseId);
+        }
     }
 
     return messages.map((message) => {
@@ -190,6 +195,11 @@ export function applyChatPurchasePhase(messages: ChatMessage[]): ChatMessage[] {
 
         if (rejectedPurchaseIds.has(purchaseId)) {
             return { ...message, purchasePhase: CHAT_PURCHASE_PHASE.REJECTED };
+        }
+
+        // 결제 완료는 승인보다 우선한다. 완료된 거래의 결제하기를 다시 열지 않는다.
+        if (paidPurchaseIds.has(purchaseId)) {
+            return { ...message, purchasePhase: CHAT_PURCHASE_PHASE.PAID };
         }
 
         if (acceptedPurchaseIds.has(purchaseId)) {

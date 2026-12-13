@@ -379,9 +379,18 @@ function readProductSnapshot(raw: Record<string, unknown>): {
     };
 }
 
-async function enrichChatRoomDisplay(room: ChatRoom): Promise<ChatRoom> {
+export type ChatRoomEnrichOptions = {
+    // 메시지 수신 갱신은 상품 목록을 다시 훑지 않는다.
+    enrichProducts?: boolean;
+};
+
+async function enrichChatRoomDisplay(
+    room: ChatRoom,
+    options?: ChatRoomEnrichOptions,
+): Promise<ChatRoom> {
     // 채팅 방 스냅샷은 생성 시점 값이라, 표시 카드는 현재 상품 목록으로 덮는다.
-    const filled = await fillChatRoomProductCard(room);
+    const filled =
+        options?.enrichProducts === false ? room : await fillChatRoomProductCard(room);
 
     try {
         return await enrichChatRoomPeerNameAsync(filled);
@@ -390,8 +399,12 @@ async function enrichChatRoomDisplay(room: ChatRoom): Promise<ChatRoom> {
     }
 }
 
-async function enrichChatRoomsDisplay(rooms: ChatRoom[]): Promise<ChatRoom[]> {
-    const filled = await fillChatRoomsProductCards(rooms);
+async function enrichChatRoomsDisplay(
+    rooms: ChatRoom[],
+    options?: ChatRoomEnrichOptions,
+): Promise<ChatRoom[]> {
+    const filled =
+        options?.enrichProducts === false ? rooms : await fillChatRoomsProductCards(rooms);
 
     try {
         return await enrichChatRoomsPeerNameAsync(filled);
@@ -537,7 +550,9 @@ function mapMessage(raw: unknown, memberId: string): ChatMessage | null {
     };
 }
 
-export async function listChatRooms(): Promise<ListChatRoomsResult> {
+export async function listChatRooms(
+    options?: ChatRoomEnrichOptions,
+): Promise<ListChatRoomsResult> {
     const auth = await readAuthorizedChatMemberId();
 
     if (!auth.ok) {
@@ -580,7 +595,7 @@ export async function listChatRooms(): Promise<ListChatRoomsResult> {
     const mapped = list
         .map((item) => mapSummaryRoom(item, auth.memberId))
         .filter((item): item is ChatRoom => item !== null);
-    const rooms = await enrichChatRoomsDisplay(mapped);
+    const rooms = await enrichChatRoomsDisplay(mapped, options);
 
     return { ok: true, rooms, memberId: auth.memberId };
 }
