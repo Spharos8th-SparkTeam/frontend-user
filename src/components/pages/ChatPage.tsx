@@ -193,7 +193,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                 setApiRooms([]);
                 setApiActiveRoom(null);
                 setApiMessages([]);
-                setNotice("채팅 목록을 불러오지 못했어요. 목업 목록을 보여 줄게요.");
+                setNotice("채팅 목록을 불러오지 못했어요.");
                 setChatListReady(true);
                 return;
             }
@@ -221,9 +221,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             if (roomId && !isChatRoomUuid(roomId)) {
                 setUseApi(false);
                 setAllowMockFallback(true);
-                setNotice(
-                    "목업 채팅방입니다. 상품 상세에서 1:1 채팅으로 실제 방을 다시 만들어 주세요.",
-                );
+                setNotice("채팅방을 열 수 없어요. 상품 상세에서 다시 시도해 주세요.");
                 setChatListReady(true);
                 return;
             }
@@ -436,6 +434,8 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                 name: file.name,
                 kind: toChatAttachmentKind(file),
                 file,
+                // 전송 전·목업 메시지에서도 사진·동영상을 바로 보여 주기 위해 미리보기 URL을 둔다.
+                url: URL.createObjectURL(file),
             });
         }
 
@@ -665,9 +665,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
 
         // 실채팅에는 로컬 거래 카드를 올리지 않는다.
         if (useApi || isChatRoomUuid(roomId)) {
-            setNotice(
-                "구매 승인 API 연동 전입니다. 목업 채팅방에서만 승인 흐름을 확인할 수 있어요.",
-            );
+            setNotice("지금은 구매 승인을 처리할 수 없어요.");
             return;
         }
 
@@ -687,9 +685,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
 
         if (useApi || isChatRoomUuid(roomId)) {
             setApproveTarget(null);
-            setNotice(
-                "구매 승인 API 연동 전입니다. 목업 채팅방에서만 승인 흐름을 확인할 수 있어요.",
-            );
+            setNotice("지금은 구매 승인을 처리할 수 없어요.");
             return;
         }
 
@@ -722,7 +718,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
 
         setMessageOverrides((prev) => ({ ...prev, [roomId]: next }));
         setApproveTarget(null);
-        setNotice("판매를 승인했어요. 목업 방에서 결제 요청 카드를 확인할 수 있어요.");
+        setNotice("판매를 승인했어요.");
     }
 
     function handleReject(message: ChatMessage) {
@@ -731,9 +727,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         }
 
         if (useApi || isChatRoomUuid(roomId)) {
-            setNotice(
-                "구매 거절 API 연동 전입니다. 목업 채팅방에서만 거절 흐름을 확인할 수 있어요.",
-            );
+            setNotice("지금은 구매 거절을 처리할 수 없어요.");
             return;
         }
 
@@ -747,9 +741,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
 
         if (useApi || isChatRoomUuid(roomId)) {
             setRejectTarget(null);
-            setNotice(
-                "구매 거절 API 연동 전입니다. 목업 채팅방에서만 거절 흐름을 확인할 수 있어요.",
-            );
+            setNotice("지금은 구매 거절을 처리할 수 없어요.");
             return;
         }
 
@@ -774,7 +766,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         // 실채팅은 구매 API 연동 전이라 목업 구매신청을 보내지 않는다.
         if (!roomId || !activeRoom || useApi || isChatRoomUuid(roomId)) {
             if (useApi || (roomId && isChatRoomUuid(roomId))) {
-                setNotice("구매 신청 API 연동 전입니다. 채팅에서 판매자와 상의해 주세요.");
+                setNotice("채팅에서 판매자와 상의해 주세요.");
             }
             return;
         }
@@ -811,7 +803,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         }
 
         setLeaveOpen(false);
-        setNotice("채팅방에서 나갔어요. 대화 목록에서 제거됩니다.");
+        setNotice("채팅방에서 나갔어요.");
         setDraft("");
         setAttachments([]);
         setTranslatedIds(new Set());
@@ -830,11 +822,6 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                             fallbackRole={activeRoom?.myRole ?? CHAT_ROLE.BUYER}
                             onChange={(role) => {
                                 setSimulatedChatTradeRole(role);
-                                setNotice(
-                                    role === CHAT_ROLE.SELLER
-                                        ? "목업 판매자 역할로 전환했어요. 승인 대기 카드에서 승인을 확인할 수 있어요."
-                                        : "목업 구매자 역할로 전환했어요. 구매신청하기를 확인할 수 있어요.",
-                                );
                             }}
                         />
                     ) : null
@@ -876,7 +863,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                                 ? undefined
                                 : handlePurchaseRequest
                         }
-                        onReport={() => setNotice("신고를 접수했어요. 목업 안내입니다.")}
+                        onReport={() => setNotice("신고를 접수했어요.")}
                         onLeave={() => setLeaveOpen(true)}
                     />
                 }

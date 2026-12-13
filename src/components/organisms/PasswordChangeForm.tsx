@@ -4,6 +4,7 @@ import { useId } from "react";
 import { Button } from "@/components/atoms/Button";
 import { Input } from "@/components/atoms/Input";
 import { FormField } from "@/components/molecules/FormField";
+import { PasswordField } from "@/components/molecules/PasswordField";
 
 type PasswordChangeFormProps = {
     email: string;
@@ -100,10 +101,8 @@ export function PasswordChangeForm({
             </FormField>
 
             <FormField id={currentPasswordId} label="현재 비밀번호" required>
-                <Input
+                <PasswordField
                     id={currentPasswordId}
-                    variant="field"
-                    type="password"
                     value={currentPassword}
                     placeholder="현재 비밀번호"
                     required
@@ -146,31 +145,19 @@ export function PasswordChangeForm({
                     </Button>
                 </div>
             </div>
-            {codeRemainLabel ? (
-                <p className="text-xs text-[#6B678A]">{codeRemainLabel}</p>
-            ) : null}
+            {codeRemainLabel ? <p className="text-xs text-[#6B678A]">{codeRemainLabel}</p> : null}
 
             <FormField id={newPasswordId} label="새 비밀번호" hint={newPasswordHint} required>
-                <div className="relative">
-                    <Input
-                        id={newPasswordId}
-                        variant="field"
-                        type={newPasswordVisible ? "text" : "password"}
-                        value={newPassword}
-                        placeholder="새 비밀번호 · 10~20자"
-                        required
-                        disabled={!actionsEnabled}
-                        onChange={onNewPasswordChange}
-                        className="pr-16"
-                    />
-                    <button
-                        type="button"
-                        className="absolute top-1/2 right-4 -translate-y-1/2 text-xs font-medium text-[#6B678A]"
-                        onClick={() => onNewPasswordVisibleChange(!newPasswordVisible)}
-                    >
-                        {newPasswordVisible ? "숨김" : "표시"}
-                    </button>
-                </div>
+                <PasswordField
+                    id={newPasswordId}
+                    value={newPassword}
+                    placeholder="새 비밀번호 · 10~20자"
+                    required
+                    disabled={!actionsEnabled}
+                    visible={newPasswordVisible}
+                    onVisibleChange={onNewPasswordVisibleChange}
+                    onChange={onNewPasswordChange}
+                />
             </FormField>
 
             <FormField
@@ -179,33 +166,23 @@ export function PasswordChangeForm({
                 hint={confirmPasswordHint}
                 required
             >
-                <div className="relative">
-                    <Input
-                        id={confirmPasswordId}
-                        variant="field"
-                        type={confirmPasswordVisible ? "text" : "password"}
-                        value={confirmPassword}
-                        placeholder="새 비밀번호 확인"
-                        required
-                        disabled={!actionsEnabled}
-                        onChange={onConfirmPasswordChange}
-                        className="pr-16"
-                    />
-                    <button
-                        type="button"
-                        className="absolute top-1/2 right-4 -translate-y-1/2 text-xs font-medium text-[#6B678A]"
-                        onClick={() => onConfirmPasswordVisibleChange(!confirmPasswordVisible)}
-                    >
-                        {confirmPasswordVisible ? "숨김" : "표시"}
-                    </button>
-                </div>
+                <PasswordField
+                    id={confirmPasswordId}
+                    value={confirmPassword}
+                    placeholder="새 비밀번호 확인"
+                    required
+                    disabled={!actionsEnabled}
+                    visible={confirmPasswordVisible}
+                    onVisibleChange={onConfirmPasswordVisibleChange}
+                    onChange={onConfirmPasswordChange}
+                />
             </FormField>
 
             {error ? <p className="text-sm text-[#8454E8]">{error}</p> : null}
             {success ? <p className="text-sm text-[#2F7D4A]">{success}</p> : null}
 
             <Button type="submit" variant="primary" className="w-full" disabled={blocked}>
-                {pending ? "변경 중" : actionsEnabled ? "비밀번호 변경" : "연동 대기"}
+                {pending ? "변경 중" : "비밀번호 변경"}
             </Button>
         </form>
     );

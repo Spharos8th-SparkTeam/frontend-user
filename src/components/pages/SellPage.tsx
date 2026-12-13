@@ -495,8 +495,7 @@ export function SellPage({ editing, mediaReuseGrant }: SellPageProps) {
 
         if (soldStatusOnlyUpdate && editing) {
             const titleUnchanged = name.trim() === editing.product.title.trim();
-            const descriptionUnchanged =
-                description.trim() === editing.product.description.trim();
+            const descriptionUnchanged = description.trim() === editing.product.description.trim();
             const priceUnchanged = Number(price) === editing.product.price;
             const categoryUnchanged =
                 category === editing.product.category && country === editing.product.country;
@@ -571,10 +570,7 @@ export function SellPage({ editing, mediaReuseGrant }: SellPageProps) {
             return;
         }
 
-        if (
-            !editing &&
-            media.some((item) => !item.mediaUuid)
-        ) {
+        if (!editing && media.some((item) => !item.mediaUuid)) {
             setNotice("업로드에 실패한 미디어가 있어요. 다시 올리거나 삭제해 주세요.");
             return;
         }
@@ -591,13 +587,11 @@ export function SellPage({ editing, mediaReuseGrant }: SellPageProps) {
             // 상세 GET은 조회수를 올리므로, 판매자 UUID·수정 화면 medias·S3 소유로 한 번에 확인한다.
             if (editing) {
                 if (editing.medias.length === 0) {
-                    setNotice(
-                        "상품 미디어 메타(fileType·fileSize)가 없어요. 상세 medias와 PUT mediaUuids 교체를 지원하는 backend-product(feature/45-productUpdateMediaConfirm 또는 feature/47-productMediaTempDelete 이상)를 배포한 뒤 다시 열어 주세요.",
-                    );
+                    setNotice("기존 사진을 불러오지 못했어요. 잠시 후 다시 열어 주세요.");
                     return;
                 }
 
-                setNotice("기존 사진을 TEMP로 준비하는 중이에요...");
+                setNotice("기존 사진을 준비하는 중이에요...");
 
                 const confirmedItems = workingMedia.filter(
                     (item) => (item.confirmedSourceFileName?.trim() ?? "") !== "",
@@ -614,9 +608,7 @@ export function SellPage({ editing, mediaReuseGrant }: SellPageProps) {
                 );
 
                 if (incomplete) {
-                    setNotice(
-                        "미디어 정보가 부족해요. 사진을 지우고 사진첩에서 다시 올려 주세요.",
-                    );
+                    setNotice("미디어 정보가 부족해요. 사진을 지우고 사진첩에서 다시 올려 주세요.");
                     return;
                 }
 
@@ -654,7 +646,7 @@ export function SellPage({ editing, mediaReuseGrant }: SellPageProps) {
                 }
 
                 if (reused.items.length !== confirmedItems.length) {
-                    setNotice("기존 사진을 TEMP로 준비하지 못했어요. 다시 시도해 주세요.");
+                    setNotice("기존 사진을 준비하지 못했어요. 다시 시도해 주세요.");
                     return;
                 }
 
@@ -686,9 +678,7 @@ export function SellPage({ editing, mediaReuseGrant }: SellPageProps) {
 
             // BE: mediaUuids[0]이 대표(thumbnailed). 동영상만 앞에 있으면 사진을 맨 앞으로 올린다.
             const orderedMedia = [...workingMedia];
-            const firstImageIndex = orderedMedia.findIndex(
-                (item) => !item.video && item.mediaUuid,
-            );
+            const firstImageIndex = orderedMedia.findIndex((item) => !item.video && item.mediaUuid);
 
             if (firstImageIndex < 0) {
                 setNotice("사진은 최소 1개 올려 주세요.");
@@ -765,20 +755,20 @@ export function SellPage({ editing, mediaReuseGrant }: SellPageProps) {
             intro={{
                 title: editing ? "상품 수정" : "상품 등록",
                 description: editing
-                    ? "등록해 둔 내용을 고쳐서 저장하세요. 판매 상태도 여기서 바꿀 수 있어요."
-                    : "사진첩에서 미디어를 올리고 판매 상태를 고르세요. 기본값은 판매중입니다.",
+                    ? "판매 상태도 여기서 바꿀 수 있어요."
+                    : "사진첩에서 미디어를 올려 주세요.",
             }}
             form={{
                 mediaLabel: "사진 / 동영상",
                 mediaHint: editing
                     ? soldMediaLocked
                         ? "판매완료 유지 중에는 사진을 바꿀 수 없어요. 판매중으로 바꾼 뒤 수정해 주세요."
-                        : "일부만 ×로 지우고 나머지를 유지할 수 있어요. 저장 시 남은 확정 사진은 S3 복사 후 TEMP로 다시 올려 확정합니다. 새 사진은 사진첩에서 추가하세요."
+                        : "일부만 지우고 나머지를 유지할 수 있어요. 새 사진은 사진첩에서 추가하세요."
                     : "사진첩에서만 선택 · 최소 1개, 최대 10개 · 사진(png, jpg, jpeg), 동영상(mp4, mov) · 슬롯 오른쪽 위 ×로 개별 삭제 · 실패 항목은 다시 선택하거나 삭제",
                 mediaNote: editing
                     ? soldMediaLocked
                         ? "판매중으로 전환하기 전에는 상태만 저장할 수 있어요."
-                        : "수정 완료 시 유지한 사진은 TEMP 재호출 → 재확정돼요. 삭제한 장은 빠집니다."
+                        : "삭제한 사진은 저장 후 빠져요."
                     : "사진을 드래그 해서 대표 이미지로 변경하세요. 원하지 않는 장은 ×로 지울 수 있어요.",
                 mediaActionLabel: "사진첩에서 선택",
                 representativeBadge: "대표",
@@ -850,8 +840,7 @@ export function SellPage({ editing, mediaReuseGrant }: SellPageProps) {
                     { value: SHIPPING_INCLUDED, label: "배송비 포함" },
                     { value: SHIPPING_SEPARATE, label: "배송비 별도" },
                 ],
-                shippingHint:
-                    "현재 서버는 deliveryFeeIncluded=false(배송비 별도)로 저장해요. API가 선택값을 받기 전까지 변경할 수 없어요.",
+                shippingHint: "지금은 배송비 별도로만 등록할 수 있어요.",
                 shippingDisabled: true,
                 onShippingChange: (value) => {
                     if (value === SHIPPING_INCLUDED || value === SHIPPING_SEPARATE) {
@@ -890,10 +879,10 @@ export function SellPage({ editing, mediaReuseGrant }: SellPageProps) {
                     "동영상은 대표 이미지가 될 수 없어요.",
                     "사진 오른쪽 위 ×로 원하는 장만 삭제할 수 있어요.",
                     "판매 금지 품목은 등록할 수 없어요.",
-                    "가격은 USD로 적어 주세요. 배송비는 현재 서버 정책상 별도로 저장돼요.",
+                    "가격은 USD로 적어 주세요.",
                     ...(editing
                         ? [
-                              "일부 사진만 지워도 돼요. 남은 확정 사진은 저장 때 TEMP로 다시 올린 뒤 확정해요.",
+                              "일부 사진만 지워도 돼요.",
                               "판매완료 상품은 판매중으로 돌리기 전에는 상태만 바꿀 수 있어요.",
                           ]
                         : []),

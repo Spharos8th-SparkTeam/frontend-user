@@ -173,7 +173,6 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                 {isMine ? (
                     <ProductManageSection
                         title="상품 관리"
-                        description="수정과 삭제는 여기서 관리해요."
                         editHref={`/sell/${product.id}`}
                         editLabel="수정"
                         deleteLabel="삭제"
@@ -206,9 +205,7 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                                 </div>
                             </div>
                             <p className="mt-3 text-sm leading-6 text-[#6B678A]">{seller.bio}</p>
-                            <p className="mt-2 text-xs text-[#6B678A]">
-                                프로필 보기
-                            </p>
+                            <p className="mt-2 text-xs text-[#6B678A]">프로필 보기</p>
                         </Link>
                         {reserved ? (
                             <p className="mt-4 text-sm text-[#7A5C00]">
@@ -258,7 +255,7 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                                                 // 실채팅 방은 구매 API 연동 전이라 목업 신청·완료 안내를 하지 않는다.
                                                 if (isChatRoomUuid(room.id)) {
                                                     setActionMessage(
-                                                        "구매 신청 API 연동 전입니다. 채팅에서 판매자와 상의해 주세요.",
+                                                        "채팅에서 판매자와 상의해 주세요.",
                                                     );
                                                     router.push(getChatHref(room.id));
                                                     return;
@@ -283,13 +280,6 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                                 </Button>
                             )}
                         </div>
-                        {sold ? null : (
-                            <p className="mt-3 text-xs leading-5 text-[#6B678A]">
-                                구매신청은 채팅으로 전달됩니다. 실채팅에서는 구매 API 연동 전까지
-                                완료 안내 없이 채팅방만 엽니다. 목업 채팅방에서는 승인·결제
-                                프로토타입을 이어서 확인할 수 있어요.
-                            </p>
-                        )}
                         {actionMessage ? (
                             <p className="mt-3 text-sm text-[#29264B]">{actionMessage}</p>
                         ) : null}

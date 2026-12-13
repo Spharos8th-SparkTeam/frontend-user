@@ -89,24 +89,33 @@ export function HeaderMain({
 
     return (
         <div>
-            <div className="flex h-16 items-center gap-2">
-                <Logo />
+            <div className="flex min-h-16 items-center gap-2 py-2">
+                <div className="shrink-0">
+                    <Logo />
+                </div>
                 <div className="hidden min-w-0 max-w-xl flex-1 xl:block">
                     <SearchForm id={desktopSearchId} {...searchFormProps} />
                 </div>
-                <div className="ml-auto flex items-center gap-1">
+                <div className="ml-auto flex shrink-0 items-center gap-1">
                     {accountActions.account === "guest" ? (
                         <>
-                            <Button href={accountActions.loginHref} variant="ghost">
+                            <Button
+                                href={accountActions.loginHref}
+                                variant="ghost"
+                                className="whitespace-nowrap"
+                            >
                                 {accountActions.loginLabel}
                             </Button>
-                            <Button href={accountActions.signupHref} className="mr-2">
+                            <Button
+                                href={accountActions.signupHref}
+                                className="mr-2 whitespace-nowrap"
+                            >
                                 {accountActions.signupLabel}
                             </Button>
                         </>
                     ) : (
                         <>
-                            <Button href={accountActions.sellHref}>
+                            <Button href={accountActions.sellHref} className="whitespace-nowrap">
                                 {accountActions.sellLabel}
                             </Button>
                             <NotificationBellButton label={accountActions.notificationLabel} />
@@ -122,7 +131,11 @@ export function HeaderMain({
                                 fallbackImageUrl={accountActions.userFallbackImageUrl}
                                 onClick={accountActions.onUserMenuClick}
                             />
-                            <Button variant="ghost" onClick={accountActions.onLogout}>
+                            <Button
+                                variant="ghost"
+                                className="whitespace-nowrap"
+                                onClick={accountActions.onLogout}
+                            >
                                 {accountActions.logoutLabel}
                             </Button>
                         </>

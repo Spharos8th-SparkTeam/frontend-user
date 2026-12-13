@@ -88,13 +88,9 @@ export function PasswordChangePage() {
     }, [clockMs, proofExpiresAtMs, verificationToken]);
 
     const codeDeadlineMs =
-        sentAt === undefined
-            ? undefined
-            : (codeExpiresAtMs ?? sentAt + CODE_TTL_MS);
+        sentAt === undefined ? undefined : (codeExpiresAtMs ?? sentAt + CODE_TTL_MS);
     const remainMs =
-        codeDeadlineMs === undefined
-            ? 0
-            : Math.max(0, codeDeadlineMs - (clockMs || Date.now()));
+        codeDeadlineMs === undefined ? 0 : Math.max(0, codeDeadlineMs - (clockMs || Date.now()));
     const codeVerified = verificationToken !== "";
 
     function redirectToLogin(message = "로그인이 필요합니다.") {
@@ -108,9 +104,7 @@ export function PasswordChangePage() {
         message: string,
     ) {
         if (reason === "expired" || reason === "member_mismatch") {
-            redirectToLogin(
-                reason === "expired" ? AUTH_SESSION_EXPIRED_MESSAGE : message,
-            );
+            redirectToLogin(reason === "expired" ? AUTH_SESSION_EXPIRED_MESSAGE : message);
             return true;
         }
 
@@ -218,9 +212,7 @@ export function PasswordChangePage() {
                 }
 
                 setVerificationToken("");
-                setCodeHint(
-                    result.ok ? "이메일 인증 응답에 증표가 없습니다." : result.message,
-                );
+                setCodeHint(result.ok ? "이메일 인증 응답에 증표가 없습니다." : result.message);
                 return;
             }
 
@@ -327,7 +319,7 @@ export function PasswordChangePage() {
     }
 
     return (
-        <PasswordChangeTemplate description="현재 비밀번호와 이메일 인증 후 새 비밀번호를 저장해요.">
+        <PasswordChangeTemplate>
             <PasswordChangeForm
                 email={member.email}
                 currentPassword={currentPassword}

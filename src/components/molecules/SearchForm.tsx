@@ -52,9 +52,8 @@ export function SearchForm({
                 value={value}
                 placeholder={placeholder}
                 onChange={onChange}
-                className="ml-5"
             />
-            <div className="absolute left-8 top-1/2 -translate-y-1/2">
+            <div className="absolute left-3 top-1/2 -translate-y-1/2">
                 <Button type="submit" variant="ghost" size="icon" ariaLabel={label}>
                     <Icon name="search" />
                 </Button>

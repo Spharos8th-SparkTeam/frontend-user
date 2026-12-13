@@ -127,7 +127,7 @@ export async function createProduct(input: CreateProductRequest): Promise<Create
             response.status === 401 || response.status === 403
                 ? "상품 등록 권한이 없어요. 로그인을 확인해 주세요."
                 : response.status === 404
-                  ? "상품 생성 API를 찾지 못했어요. mediaUuids를 받는 backend-product를 먼저 배포해 주세요."
+                  ? "지금은 상품을 등록할 수 없어요. 잠시 후 다시 시도해 주세요."
                   : `상품 등록에 실패했어요. (${response.status})`;
 
         return {

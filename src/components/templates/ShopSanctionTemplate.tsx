@@ -4,7 +4,7 @@ import { Text } from "@/components/atoms/Text";
 import { InlineLink } from "@/components/molecules/InlineLink";
 
 type ShopSanctionTemplateProps = {
-    description: string;
+    description?: string;
     children: ReactNode;
 };
 
@@ -15,7 +15,9 @@ export function ShopSanctionTemplate({ description, children }: ShopSanctionTemp
                 <InlineLink href="/mypage">마이페이지</InlineLink>
                 <Text variant="eyebrow">SANCTIONS</Text>
                 <Heading level="h2">내 상점 제재내역</Heading>
-                <p className="max-w-2xl text-sm leading-6 text-[#6B678A]">{description}</p>
+                {description ? (
+                    <p className="max-w-2xl text-sm leading-6 text-[#6B678A]">{description}</p>
+                ) : null}
             </header>
             {children}
         </section>

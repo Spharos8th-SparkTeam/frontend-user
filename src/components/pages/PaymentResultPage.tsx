@@ -49,8 +49,8 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
     const title = kind === "success" ? "결제 결과 확인" : "결제 취소·중단";
     const description =
         kind === "success"
-            ? "Stripe Checkout 이후 결제 상태를 확인해요. 최종 승인은 웹훅 반영 후 SUCCEEDED로 바뀝니다."
-            : "Cancel URL 도달만으로 자동 취소되지 않아요. 열린 Checkout은 이어서 결제하거나, 취소를 확정한 뒤 다시 시작할 수 있어요.";
+            ? "결제 상태를 확인하고 있어요."
+            : "결제를 이어서 진행하거나 취소할 수 있어요.";
 
     useEffect(() => {
         let cancelled = false;
@@ -225,7 +225,7 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
             }
 
             savePaymentAttemptUuid(detail.tradeUuid, created.payment.paymentUuid);
-            setNotice("기존 Checkout으로 이동해요.");
+            setNotice("결제 페이지로 이동해요.");
             window.location.assign(created.payment.checkoutUrl);
         } catch {
             setError("결제 페이지로 이동하지 못했어요. 다시 시도해 주세요.");
@@ -346,14 +346,12 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                             ) : null}
                             {kind === "success" && detail.status === "PROCESSING" ? (
                                 <p className="mt-2 text-xs text-clay-muted">
-                                    아직 승인 웹훅이 반영되지 않았을 수 있어요. 잠시 후 주문
-                                    상세에서도 확인할 수 있어요.
+                                    결제가 처리 중이에요. 잠시 후 주문 상세에서도 확인할 수 있어요.
                                 </p>
                             ) : null}
                             {kind === "cancel" && sessionOpen ? (
                                 <p className="mt-2 text-xs text-clay-muted">
-                                    Stripe 세션이 아직 열려 있을 수 있어요. 이어서 결제하거나 취소를
-                                    확정한 뒤에만 새 결제를 시작해 주세요.
+                                    이어서 결제하거나 취소를 확정한 뒤에 새 결제를 시작해 주세요.
                                 </p>
                             ) : null}
                         </dl>

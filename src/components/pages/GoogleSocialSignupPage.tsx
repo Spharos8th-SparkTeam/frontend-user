@@ -119,10 +119,7 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
     const remainMs =
         sentAt === undefined ? 0 : Math.max(0, sentAt + CODE_TTL_MS - (clockMs || sentAt));
 
-    const requiredTerms = useMemo(
-        () => terms.filter((term) => term.required),
-        [terms],
-    );
+    const requiredTerms = useMemo(() => terms.filter((term) => term.required), [terms]);
     const previewTerm = terms.find((term) => term.termsId === previewId);
 
     async function sendCode() {
@@ -376,9 +373,7 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
                         ))
                     )}
                 </div>
-            ) : (
-                <p className="text-sm text-[#6B678A]">회원가입 화면에서 동의한 약관을 이어서 사용해요.</p>
-            )}
+            ) : null}
 
             {notice ? <p className="text-sm text-[#D14343]">{notice}</p> : null}
 

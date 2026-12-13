@@ -190,10 +190,7 @@ export function BankAccountPage() {
         if (!statusResult.ok) {
             ok = false;
 
-            if (
-                statusResult.reason === "expired" ||
-                statusResult.reason === "unauthorized"
-            ) {
+            if (statusResult.reason === "expired" || statusResult.reason === "unauthorized") {
                 clearDisplayMember();
                 setLoginOpen(true);
             }
@@ -207,10 +204,7 @@ export function BankAccountPage() {
         if (!listResult.ok) {
             ok = false;
 
-            if (
-                listResult.reason === "expired" ||
-                listResult.reason === "unauthorized"
-            ) {
+            if (listResult.reason === "expired" || listResult.reason === "unauthorized") {
                 clearDisplayMember();
                 setLoginOpen(true);
             }
@@ -242,8 +236,7 @@ export function BankAccountPage() {
         }
 
         setLoginOpen(false);
-        const isStripeRefresh =
-            searchParams.get(STRIPE_REFRESH_QUERY) === STRIPE_REFRESH_VALUE;
+        const isStripeRefresh = searchParams.get(STRIPE_REFRESH_QUERY) === STRIPE_REFRESH_VALUE;
         const justReturnedFromStripe = consumeStripeReturnPending();
         let cancelled = false;
 
@@ -280,10 +273,10 @@ export function BankAccountPage() {
                 setNotice({
                     text:
                         snapshot.accounts.length > 1
-                            ? `Stripe 연결 결과를 반영했어요. 정산 계좌 ${snapshot.accounts.length}개를 불러왔어요.`
+                            ? `정산 계좌 연결 결과를 반영했어요. 정산 계좌 ${snapshot.accounts.length}개를 불러왔어요.`
                             : snapshot.accounts.length === 1
-                              ? "Stripe 연결 결과를 반영했어요."
-                              : "Stripe에서 돌아왔어요. 계좌가 보이면 연동이 완료된 상태예요.",
+                              ? "정산 계좌 연결 결과를 반영했어요."
+                              : "정산 계좌 연결을 확인하는 중이에요. 계좌가 보이면 연결이 끝난 상태예요.",
                     tone: "success",
                 });
             }
@@ -300,10 +293,7 @@ export function BankAccountPage() {
                 setSubmitting(false);
 
                 if (!linkResult.ok) {
-                    if (
-                        linkResult.reason === "expired" ||
-                        linkResult.reason === "unauthorized"
-                    ) {
+                    if (linkResult.reason === "expired" || linkResult.reason === "unauthorized") {
                         clearDisplayMember();
                         setLoginOpen(true);
                     }
@@ -332,8 +322,8 @@ export function BankAccountPage() {
     const needsOnboarding =
         registrationStatus === "UNREGISTERED" || registrationStatus === "INCOMPLETE";
     const description = needsOnboarding
-        ? "Stripe Connect로 정산 계좌를 연결해요."
-        : `정산 계좌 ${accounts.length}/${BANK_ACCOUNT_LIMIT}개 · 상태 ${registrationStatus}`;
+        ? "정산 계좌를 연결해요."
+        : `정산 계좌 ${accounts.length}/${BANK_ACCOUNT_LIMIT}개`;
 
     // 신규(ONBOARD)·수정(UPDATE)은 Stripe 호스팅, 추가는 btok_ POST다.
     async function startOnboarding(purpose: "ONBOARD" | "UPDATE") {
@@ -401,9 +391,7 @@ export function BankAccountPage() {
                 setNotice({ text: "은행 계좌를 추가했어요.", tone: "success" });
             }
         } catch (error) {
-            setFormError(
-                error instanceof Error ? error.message : "은행 계좌를 추가하지 못했어요.",
-            );
+            setFormError(error instanceof Error ? error.message : "은행 계좌를 추가하지 못했어요.");
         } finally {
             setSubmitting(false);
         }
@@ -486,7 +474,7 @@ export function BankAccountPage() {
                                         void startOnboarding("ONBOARD");
                                     }}
                                 >
-                                    Stripe 연결
+                                    정산 계좌 연결
                                 </Button>
                             ) : (
                                 <>
@@ -532,7 +520,7 @@ export function BankAccountPage() {
                     <p className="text-sm text-clay-purple">로그인이 필요한 서비스입니다.</p>
                 ) : accounts.length === 0 ? (
                     <p className="text-sm text-clay-muted">
-                        등록된 정산 계좌가 없어요. Stripe 연결을 먼저 완료해 주세요.
+                        등록된 정산 계좌가 없어요. 정산 계좌 연결을 먼저 완료해 주세요.
                     </p>
                 ) : (
                     <div className="flex flex-col gap-3">
