@@ -2,10 +2,7 @@
 
 // PATCH /api/v1/users/{userId}. nickname·profileImageKey는 보낸 필드만 바꾸고, 나머지는 유지한다.
 
-import {
-    readUserApiErrorMessage,
-    requestUserApiResponse,
-} from "@/features/auth/api/UserApiClient";
+import { readUserApiErrorMessage, requestUserApiResponse } from "@/features/auth/api/UserApiClient";
 import { checkNicknameAvailability } from "@/features/mypage/api/CheckNickname";
 import { getMemberProfile } from "@/features/mypage/api/GetMemberProfile";
 import {
@@ -14,9 +11,11 @@ import {
     type MemberProfileUpdateResult,
 } from "@/features/mypage/api/MemberProfileResult";
 import { requireUserAuth } from "@/features/mypage/api/RequireUserAuth";
+import { readProfileObjectKey } from "@/features/mypage/api/CreateProfileImageReadUrl";
+import { resolveMemberProfileImageUrl } from "@/features/mypage/api/ResolveMemberProfileImageUrl";
+import { verifyUploadedProfileImage } from "@/features/mypage/api/VerifyUploadedProfileImage";
 import {
     normalizeNickname,
-    toDisplayProfileImageUrl,
     validateNicknameInput,
 } from "@/features/mypage/model/MemberProfileEdit";
 import { toMemberProfileDto } from "@/features/mypage/model/MemberProfile";
@@ -66,18 +65,28 @@ export async function updateMemberProfile(
         } = {
             nickname,
         };
-        const localImageUrl = input.imageTouched
-            ? input.imageUrl?.trim() || undefined
-            : undefined;
+        const localImageUrl = input.imageTouched ? input.imageUrl?.trim() || undefined : undefined;
         const wantsImage = input.imageTouched && Boolean(localImageUrl);
-        const profileImageKey = input.imageTouched
-            ? toProfileImageKey(localImageUrl)
-            : undefined;
+        const profileImageKey = input.imageTouched ? toProfileImageKey(localImageUrl) : undefined;
         const remoteImageSaved = Boolean(profileImageKey);
 
-        // 사진을 바꾼 요청만 profileImageKey를 보낸다. 255자를 넘으면 생략하고 상점 프로필에 둔다.
+        // 사진을 바꾼 요청만 profileImageKey를 보낸다. 소유자는 uploadGrant로 확인한다.
+        if (input.imageTouched && wantsImage && !profileImageKey) {
+            return { ok: false, message: "프로필 사진 키가 올바르지 않아요. 다시 첨부해 주세요." };
+        }
+
         if (input.imageTouched && profileImageKey !== undefined) {
-            body.profileImageKey = profileImageKey;
+            const verified = await verifyUploadedProfileImage({
+                memberId,
+                objectKey: profileImageKey,
+                uploadGrant: input.uploadGrant,
+            });
+
+            if (!verified.ok) {
+                return { ok: false, message: verified.message };
+            }
+
+            body.profileImageKey = verified.objectKey;
         }
 
         const response = await requestUserApiResponse(`/api/v1/users/${memberId}`, {
@@ -99,9 +108,7 @@ export async function updateMemberProfile(
 
         const text = await response.text();
         let profile =
-            text.trim() === ""
-                ? undefined
-                : toMemberProfileDto(JSON.parse(text) as unknown);
+            text.trim() === "" ? undefined : toMemberProfileDto(JSON.parse(text) as unknown);
 
         // 204·빈 본문이면 저장은 됐을 수 있어 최신 조회로 결과를 맞춘다.
         if (!profile) {
@@ -113,12 +120,16 @@ export async function updateMemberProfile(
         }
 
         if (!profile) {
+            const imageUrl = profileImageKey
+                ? await resolveMemberProfileImageUrl(profileImageKey)
+                : undefined;
+
             return {
                 ok: true,
                 nickname,
                 email: "",
                 memberId: expected,
-                imageUrl: localImageUrl,
+                imageUrl,
                 remoteImageSaved: remoteImageSaved && wantsImage,
             };
         }
@@ -131,14 +142,13 @@ export async function updateMemberProfile(
             };
         }
 
-        const apiImageUrl = toDisplayProfileImageUrl(profile.profileImageKey);
-        // 새 사진을 API에 못 보냈으면 응답의 기존 URL보다 사용자가 고른 값을 쓴다.
+        const apiImageUrl = await resolveMemberProfileImageUrl(profile.profileImageKey);
+        const savedImageUrl =
+            apiImageUrl ??
+            (profileImageKey ? await resolveMemberProfileImageUrl(profileImageKey) : undefined);
+        // 화면에는 object key가 아니라 표시 URL만 넘긴다.
         const imageUrl =
-            input.imageTouched && wantsImage && !remoteImageSaved
-                ? localImageUrl
-                : input.imageTouched && !wantsImage
-                  ? undefined
-                  : (apiImageUrl ?? localImageUrl);
+            input.imageTouched && !wantsImage ? undefined : savedImageUrl;
 
         return {
             ok: true,
@@ -159,13 +169,16 @@ export async function updateMemberProfile(
 function toProfileImageKey(imageUrl: string | undefined): string | undefined {
     const trimmed = imageUrl?.trim();
 
-    if (!trimmed) {
+    if (!trimmed || trimmed.startsWith("data:image/")) {
         return undefined;
     }
 
-    if (trimmed.length > PROFILE_IMAGE_KEY_MAX_LENGTH) {
+    // 회원 API에는 profile/ object key만 보낸다. 서명 URL은 저장하지 않는다.
+    const objectKey = readProfileObjectKey(trimmed);
+
+    if (!objectKey || objectKey.length > PROFILE_IMAGE_KEY_MAX_LENGTH) {
         return undefined;
     }
 
-    return trimmed;
+    return objectKey;
 }

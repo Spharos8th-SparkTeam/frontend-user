@@ -30,9 +30,7 @@ function isDemoAuthEnabled(): boolean {
 }
 
 function isUuid(value: string): boolean {
-    return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-        value,
-    );
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
 function readBearerToken(authorization: string): string | undefined {
@@ -51,7 +49,8 @@ type AccessTokenClaimsState =
     | { ok: true; memberId: string; expiresAtMs: number }
     | { ok: false; reason: "expired" | "invalid" };
 
-// 서명은 검증하지 않는다. exp·sub 형태와 memberId 바인딩만 확인한다.
+// 서명은 Gateway·백엔드가 검증한다. FE는 exp·sub 형태와 memberId 바인딩만 보고,
+// 이 값으로 내부 인증 토큰을 발급하지 않는다.
 function readAccessTokenClaims(token: string, expectedMemberId?: string): AccessTokenClaimsState {
     try {
         const payload = decodeJwt(token);
@@ -144,14 +143,14 @@ export async function readAuthAccessToken(): Promise<string | undefined> {
 }
 
 export type AuthMemberSession =
-    | { ok: true; memberId: string }
-    | { ok: false; reason: "missing" | "expired" | "invalid" };
+    { ok: true; memberId: string } | { ok: false; reason: "missing" | "expired" | "invalid" };
 
 export async function readAuthMemberSession(): Promise<AuthMemberSession> {
     const jar = await cookies();
     const authorization = jar.get(ACCESS_TOKEN_COOKIE)?.value?.trim();
     const memberId = jar.get(MEMBER_ID_COOKIE)?.value?.trim();
 
+    // 서명 검증 전이라, 필수 쿠키가 빠진 세션은 JWT sub만으로 복구하지 않는다.
     if (!authorization || !memberId) {
         return { ok: false, reason: "missing" };
     }
