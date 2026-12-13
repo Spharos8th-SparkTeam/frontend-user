@@ -420,13 +420,69 @@ export function openOrCreateProductChatRoom(input: CreateProductChatRoomInput): 
     return created;
 }
 
+const TRADE_SYSTEM_CODE_SET = new Set<string>(Object.values(CHAT_SYSTEM_CODE));
+
+export function isChatTradeSystemMessage(message: ChatMessage): boolean {
+    return Boolean(message.systemCode && TRADE_SYSTEM_CODE_SET.has(message.systemCode));
+}
+
+// 실채팅(UUID) 방도 결제·승인 조회에 쓰이도록 상품 메타를 로컬에 기억한다.
+export function rememberChatRoomForTrade(room: ChatRoom): void {
+    const left = readLeftRoomIds();
+
+    if (left.has(room.id)) {
+        left.delete(room.id);
+        saveLeftRoomIds(left);
+    }
+
+    upsertCreatedRoom({
+        ...room,
+        unreadCount: 0,
+    });
+}
+
+export function getChatTradeOverlayMessages(roomId: string): ChatMessage[] {
+    return getChatMessages(roomId).filter(isChatTradeSystemMessage);
+}
+
+// API 메시지 위에 구매·승인·결제 프로토타입 시스템 카드를 얹는다.
+export function mergeChatMessagesWithTradeOverlay(
+    baseMessages: ChatMessage[],
+    roomId: string,
+): ChatMessage[] {
+    const tradeMessages = getChatTradeOverlayMessages(roomId);
+
+    if (tradeMessages.length === 0) {
+        return baseMessages;
+    }
+
+    const byId = new Map<string, ChatMessage>();
+
+    for (const message of baseMessages) {
+        byId.set(message.id, message);
+    }
+
+    for (const message of tradeMessages) {
+        byId.set(message.id, message);
+    }
+
+    return [...byId.values()].sort((leftMessage, rightMessage) =>
+        leftMessage.createdAt.localeCompare(rightMessage.createdAt),
+    );
+}
+
 export function sendPurchaseRequestMessage(
     roomId: string,
     input: Pick<
         CreateProductChatRoomInput,
         "productId" | "productTitle" | "productImageUrl" | "productPrice"
     >,
+    roomMeta?: ChatRoom,
 ): ChatMessage {
+    if (roomMeta && roomMeta.id === roomId) {
+        rememberChatRoomForTrade(roomMeta);
+    }
+
     const priceLabel = new Intl.NumberFormat("en-US", {
         style: "currency",
         currency: "USD",
@@ -545,6 +601,10 @@ export function updatePurchasePhase(
             systemCode: CHAT_SYSTEM_CODE.PAYMENT_REQUEST,
             purchaseId,
             purchasePhase: phase,
+            purchaseProductId: request.purchaseProductId,
+            purchaseProductTitle: request.purchaseProductTitle,
+            purchaseProductImageUrl: request.purchaseProductImageUrl,
+            purchaseProductPrice: request.purchaseProductPrice,
         });
     }
 
@@ -712,6 +772,41 @@ function persistPurchaseProductSnapshot(
     saveMessageOverrides(overrides);
 }
 
+function resolveSnapshotWithoutRoom(
+    request: ChatMessage,
+): Omit<ChatPurchaseCheckoutContext, "roomId"> | null {
+    if (hasStoredPurchaseSnapshot(request)) {
+        return {
+            productId: request.purchaseProductId!.trim(),
+            productTitle: request.purchaseProductTitle!.trim(),
+            productImageUrl: request.purchaseProductImageUrl?.trim() ?? "",
+            productPrice: request.purchaseProductPrice as number,
+        };
+    }
+
+    const purchaseId = request.purchaseId?.trim() ?? "";
+    const fromContent = parsePurchaseRequestContent(request.content);
+    const productId =
+        request.purchaseProductId?.trim() || parseProductIdFromPurchaseId(purchaseId) || "";
+
+    if (productId === "" || !fromContent) {
+        return null;
+    }
+
+    const mock = PRODUCT_MOCK_LIST.find((product) => product.id === productId);
+
+    return {
+        productId,
+        productTitle: request.purchaseProductTitle?.trim() || fromContent.title,
+        productImageUrl: request.purchaseProductImageUrl?.trim() || mock?.imageUrl || "",
+        productPrice:
+            typeof request.purchaseProductPrice === "number" &&
+            !Number.isNaN(request.purchaseProductPrice)
+                ? request.purchaseProductPrice
+                : fromContent.price,
+    };
+}
+
 function lookupChatPurchaseCheckoutContext(purchaseId: string): {
     roomId: string;
     request: ChatMessage;
@@ -724,14 +819,19 @@ function lookupChatPurchaseCheckoutContext(purchaseId: string): {
     }
 
     const left = readLeftRoomIds();
+    const seenRoomIds = new Set<string>();
 
     for (const room of getAllChatRooms()) {
+        seenRoomIds.add(room.id);
+
         // getChatRoomById와 같이 퇴장한 방은 결제·체크아웃에 쓰지 않는다.
-        if (left.has(room.id) || room.myRole !== CHAT_ROLE.BUYER) {
+        const viewed = applySimulatedTradeRole(room);
+
+        if (left.has(room.id) || viewed.myRole !== CHAT_ROLE.BUYER) {
             continue;
         }
 
-        const request = getChatMessages(room.id).find(
+        const request = getChatTradeOverlayMessages(room.id).find(
             (message) =>
                 message.purchaseId === trimmedPurchaseId &&
                 message.systemCode === CHAT_SYSTEM_CODE.PURCHASE_REQUEST,
@@ -749,6 +849,35 @@ function lookupChatPurchaseCheckoutContext(purchaseId: string): {
 
         return {
             roomId: room.id,
+            request,
+            snapshot,
+        };
+    }
+
+    // 실채팅 UUID 방: 방 메타가 없어도 구매 신청 스냅샷만으로 체크아웃을 연다.
+    for (const roomId of Object.keys(readMessageOverrides())) {
+        if (seenRoomIds.has(roomId) || left.has(roomId)) {
+            continue;
+        }
+
+        const request = getChatTradeOverlayMessages(roomId).find(
+            (message) =>
+                message.purchaseId === trimmedPurchaseId &&
+                message.systemCode === CHAT_SYSTEM_CODE.PURCHASE_REQUEST,
+        );
+
+        if (!request) {
+            continue;
+        }
+
+        const snapshot = resolveSnapshotWithoutRoom(request);
+
+        if (!snapshot) {
+            continue;
+        }
+
+        return {
+            roomId,
             request,
             snapshot,
         };
@@ -794,13 +923,18 @@ export function getChatPurchasePaymentPhase(
         return null;
     }
 
-    const room = getChatRoomById(trimmedRoomId);
-
-    if (!room || room.myRole !== CHAT_ROLE.BUYER) {
+    if (readLeftRoomIds().has(trimmedRoomId)) {
         return null;
     }
 
-    const paymentRequest = getChatMessages(trimmedRoomId).find(
+    const room = getChatRoomById(trimmedRoomId);
+
+    // 실채팅 UUID는 로컬 방 메타가 없을 수 있어, 구매자 역할일 때만 막는다.
+    if (room && room.myRole !== CHAT_ROLE.BUYER) {
+        return null;
+    }
+
+    const paymentRequest = getChatTradeOverlayMessages(trimmedRoomId).find(
         (message) =>
             message.purchaseId === trimmedPurchaseId &&
             message.systemCode === CHAT_SYSTEM_CODE.PAYMENT_REQUEST,
@@ -822,9 +956,13 @@ export function completePurchasePayment(
     }
 
     // 퇴장한 방에서는 결제 상태를 바꾸지 않는다.
+    if (readLeftRoomIds().has(trimmedRoomId)) {
+        return null;
+    }
+
     const room = getChatRoomById(trimmedRoomId);
 
-    if (!room || room.myRole !== CHAT_ROLE.BUYER) {
+    if (room && room.myRole !== CHAT_ROLE.BUYER) {
         return null;
     }
 

@@ -118,7 +118,7 @@ export function ChatComposer({
             </div>
             <p className="mt-2 text-[11px] text-[#6B678A]">
                 {attachDisabled
-                    ? "첨부 업로드 연동 전에는 텍스트만 보낼 수 있어요."
+                    ? "첨부 업로드를 사용할 수 없어요. 텍스트만 보낼 수 있어요."
                     : `사진·동영상은 최대 ${CHAT_MEDIA_MAX}개 · png, jpg, jpeg, mp4, mov`}
             </p>
         </div>

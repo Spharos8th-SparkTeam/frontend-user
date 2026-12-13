@@ -21,6 +21,7 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
+    // 기본 문서 언어는 한국어. 메인 헤더에서 바꾸면 document.documentElement.lang도 갱신된다.
     return (
         <html lang="ko" className={`${notoSans.variable} ${nunito.variable} h-full antialiased`}>
             <body className="relative flex min-h-full flex-col text-clay-navy">

@@ -17,42 +17,90 @@ import {
     type ChatSystemCode,
 } from "@/features/chat/model/Chat";
 import { isChatRoomUuid } from "@/features/chat/model/ChatRoomId";
+import { resolveChatMediaUrl } from "@/features/chat/api/ResolveChatMediaUrl";
 
 const CHAT_API_TIMEOUT_MS = 60_000;
 const CHAT_API_PATH = "/api/v1/chats";
 
-export type ChatApiFailure =
-    | { ok: false; message: string; status?: number; fallbackMock: boolean };
+export type ChatApiFailure = { ok: false; message: string; status?: number; fallbackMock: boolean };
 
 export type ListChatRoomsResult =
-    | { ok: true; rooms: ChatRoom[]; memberId: string }
-    | ChatApiFailure;
+    { ok: true; rooms: ChatRoom[]; memberId: string } | ChatApiFailure;
 
-export type GetChatRoomResult =
-    | { ok: true; room: ChatRoom; memberId: string }
-    | ChatApiFailure;
+export type GetChatRoomResult = { ok: true; room: ChatRoom; memberId: string } | ChatApiFailure;
 
-export type CreateChatRoomResult =
-    | { ok: true; room: ChatRoom; memberId: string }
-    | ChatApiFailure;
+export type CreateChatRoomResult = { ok: true; room: ChatRoom; memberId: string } | ChatApiFailure;
 
 export type LeaveChatRoomResult = { ok: true; chatRoomId: string } | ChatApiFailure;
 
 export type MarkChatRoomReadResult =
-    | { ok: true; chatRoomId: string; unreadCount: number }
-    | ChatApiFailure;
+    { ok: true; chatRoomId: string; unreadCount: number } | ChatApiFailure;
 
 export type ListChatMessagesResult =
-    | { ok: true; messages: ChatMessage[]; memberId: string }
-    | ChatApiFailure;
+    { ok: true; messages: ChatMessage[]; memberId: string } | ChatApiFailure;
 
 export type SendChatMessageResult =
-    | { ok: true; message: ChatMessage; memberId: string }
-    | ChatApiFailure;
+    { ok: true; message: ChatMessage; memberId: string } | ChatApiFailure;
 
 export type TranslateChatMessageResult =
-    | { ok: true; messageId: string; translatedContent: string }
+    | {
+          ok: true;
+          messageId: string;
+          targetLanguage: string;
+          translatedContent: string;
+      }
     | ChatApiFailure;
+
+// backend-chat ErrorCode — Google Translation 호출 결과
+const TRANSLATION_LOCKED_CODE = 9001;
+const TRANSLATION_FAILED_CODE = 5021;
+const INVALID_REQUEST_CODE = 4002;
+
+function readErrorCode(body: unknown): number | undefined {
+    if (!isRecord(body) || typeof body.code !== "number" || !Number.isFinite(body.code)) {
+        return undefined;
+    }
+
+    return body.code;
+}
+
+function normalizeTargetLanguage(value: string): string | undefined {
+    const language = value.trim().toLowerCase();
+
+    // backend-chat: en, ceb, en-US처럼 2~3글자(+옵션 지역)만 허용
+    if (!/^[a-z]{2,3}(?:-[a-z]{2})?$/i.test(language)) {
+        return undefined;
+    }
+
+    return language;
+}
+
+function readTranslateErrorMessage(body: unknown, status: number): string {
+    const code = readErrorCode(body);
+    const detail = readErrorMessage(body, "");
+
+    if (code === TRANSLATION_LOCKED_CODE || status === 429) {
+        return detail || "번역 요청이 잠시 제한됐어요. 10초 뒤 다시 시도해 주세요.";
+    }
+
+    if (code === TRANSLATION_FAILED_CODE || status === 502) {
+        return detail || "번역 서비스에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.";
+    }
+
+    if (code === INVALID_REQUEST_CODE || status === 400) {
+        return detail || "번역할 본문이 없거나 요청이 올바르지 않아요.";
+    }
+
+    if (status === 404) {
+        return detail || "메시지를 찾을 수 없어요.";
+    }
+
+    if (status === 403) {
+        return detail || "이 채팅방 참여자만 번역할 수 있어요.";
+    }
+
+    return detail || `번역에 실패했어요. (${status})`;
+}
 
 function isChatApiConfigured(): boolean {
     return Boolean(process.env.CHAT_API_URL?.trim());
@@ -90,6 +138,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null;
 }
 
+function readChatMediaStringList(value: unknown): string[] {
+    if (!Array.isArray(value)) {
+        return [];
+    }
+
+    return value
+        .filter((item): item is string => typeof item === "string")
+        .map((item) => item.trim())
+        .filter(Boolean);
+}
+
 function readString(value: unknown): string | undefined {
     return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
 }
@@ -117,11 +176,7 @@ function readUuid(value: unknown): string | undefined {
         return undefined;
     }
 
-    if (
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-            text,
-        )
-    ) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(text)) {
         return undefined;
     }
 
@@ -137,16 +192,19 @@ function readDateTime(value: unknown): string | undefined {
     if (Array.isArray(value) && value.length >= 3) {
         const [year, month, day, hour = 0, minute = 0, second = 0] = value;
 
-        if (
-            typeof year !== "number" ||
-            typeof month !== "number" ||
-            typeof day !== "number"
-        ) {
+        if (typeof year !== "number" || typeof month !== "number" || typeof day !== "number") {
             return undefined;
         }
 
         const iso = new Date(
-            Date.UTC(year, month - 1, day, Number(hour) || 0, Number(minute) || 0, Number(second) || 0),
+            Date.UTC(
+                year,
+                month - 1,
+                day,
+                Number(hour) || 0,
+                Number(minute) || 0,
+                Number(second) || 0,
+            ),
         );
 
         return Number.isNaN(iso.getTime()) ? undefined : iso.toISOString();
@@ -340,8 +398,7 @@ function mapCreateRoom(
         return null;
     }
 
-    const myRole: ChatRole =
-        memberId === sellerId ? CHAT_ROLE.SELLER : CHAT_ROLE.BUYER;
+    const myRole: ChatRole = memberId === sellerId ? CHAT_ROLE.SELLER : CHAT_ROLE.BUYER;
     const peerId = myRole === CHAT_ROLE.BUYER ? sellerId : buyerId;
 
     return {
@@ -375,9 +432,9 @@ function mapMessage(raw: unknown, memberId: string): ChatMessage | null {
 
     const systemCode = mapSystemCode(raw.systemCode);
     const senderId = readUuid(raw.senderId);
-    const mediaKeys = Array.isArray(raw.mediaKeys)
-        ? raw.mediaKeys.filter((item): item is string => typeof item === "string")
-        : [];
+    const mediaKeys = readChatMediaStringList(raw.mediaKeys);
+    const mediaUrls = readChatMediaStringList(raw.mediaUrls);
+    const mediaCount = Math.max(mediaKeys.length, mediaUrls.length);
 
     let sender: ChatMessage["sender"] = "peer";
 
@@ -393,11 +450,23 @@ function mapMessage(raw: unknown, memberId: string): ChatMessage | null {
         sender,
         content: readString(raw.content) ?? "",
         createdAt: readDateTime(raw.createdAt) ?? new Date().toISOString(),
-        attachments: mediaKeys.map((key, index) => ({
-            id: `${messageId}-media-${index}`,
-            name: key.split("/").pop() || key,
-            kind: /\.(mp4|mov)$/i.test(key) ? "video" : "image",
-        })),
+        attachments: Array.from({ length: mediaCount }, (_, index) => {
+            const key = mediaKeys[index] ?? "";
+            const remoteUrl = mediaUrls[index] ?? "";
+            const source = remoteUrl !== "" ? remoteUrl : key;
+            const kindSource = key !== "" ? key : remoteUrl;
+            const kind = /\.(mp4|mov)(?:\?|$)/i.test(kindSource)
+                ? ("video" as const)
+                : ("image" as const);
+
+            return {
+                id: `${messageId}-media-${index}`,
+                name: (key || remoteUrl).split("/").pop() || key || remoteUrl,
+                kind,
+                // mediaUrls가 있으면 BE 공개 URL을 쓰고, 없으면 object key로 표시 URL을 만든다.
+                url: source !== "" ? resolveChatMediaUrl(source) : undefined,
+            };
+        }),
         systemCode,
         purchaseId: readUuid(raw.purchaseId),
         purchasePhase: undefined as ChatPurchasePhase | undefined,
@@ -421,6 +490,18 @@ export async function listChatRooms(): Promise<ListChatRoomsResult> {
     }
 
     if (!result.response.ok) {
+        // Gateway JWT 불일치·만료면 목업으로 바꾸지 않고 재로그인을 안내한다.
+        if (result.response.status === 401) {
+            return {
+                ok: false,
+                status: 401,
+                message:
+                    readErrorMessage(result.body, "") ||
+                    "채팅 인증에 실패했어요. 다시 로그인한 뒤 목록을 확인해 주세요.",
+                fallbackMock: false,
+            };
+        }
+
         return {
             ok: false,
             status: result.response.status,
@@ -489,7 +570,9 @@ export async function getChatRoom(chatRoomId: string): Promise<GetChatRoomResult
 
 export async function findChatRoomByProductId(
     productId: string,
-): Promise<GetChatRoomResult | { ok: false; message: string; fallbackMock: boolean; notFound: true }> {
+): Promise<
+    GetChatRoomResult | { ok: false; message: string; fallbackMock: boolean; notFound: true }
+> {
     const trimmedProductId = productId.trim();
     const listed = await listChatRooms();
 
@@ -615,7 +698,11 @@ export async function createChatRoom(input: {
     const room = mapCreateRoom(result.body, auth.memberId, input);
 
     if (!room) {
-        return { ok: false, message: "채팅방 생성 응답 형식이 올바르지 않아요.", fallbackMock: false };
+        return {
+            ok: false,
+            message: "채팅방 생성 응답 형식이 올바르지 않아요.",
+            fallbackMock: false,
+        };
     }
 
     return { ok: true, room, memberId: auth.memberId };
@@ -826,8 +913,13 @@ export async function translateChatMessageApi(input: {
     }
 
     const messageId = input.messageId.trim();
-    const targetLanguage = input.targetLanguage.trim() || "ko";
+    const targetLanguage = normalizeTargetLanguage(input.targetLanguage) ?? "ko";
 
+    if (messageId === "") {
+        return { ok: false, message: "번역할 메시지가 없어요.", fallbackMock: false };
+    }
+
+    // backend-chat Google Cloud Translation Basic(v2). 같은 언어는 서버 캐시를 반환한다.
     const result = await chatFetch(`${CHAT_API_PATH}/messages/${messageId}/translate`, {
         method: "POST",
         memberId: auth.memberId,
@@ -842,10 +934,7 @@ export async function translateChatMessageApi(input: {
         return {
             ok: false,
             status: result.response.status,
-            message: readErrorMessage(
-                result.body,
-                `번역에 실패했어요. (${result.response.status})`,
-            ),
+            message: readTranslateErrorMessage(result.body, result.response.status),
             fallbackMock: false,
         };
     }
@@ -863,6 +952,7 @@ export async function translateChatMessageApi(input: {
     return {
         ok: true,
         messageId: readUuid(result.body.messageId) ?? messageId,
+        targetLanguage: readString(result.body.targetLanguage) ?? targetLanguage,
         translatedContent,
     };
 }

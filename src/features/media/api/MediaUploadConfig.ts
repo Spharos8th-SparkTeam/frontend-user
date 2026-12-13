@@ -5,17 +5,28 @@ export type MediaS3Config = {
     accessKeyId: string;
     secretAccessKey: string;
     bucketName: string;
-    uploadPrefix: string;
+    // 상품 미디어 object key 접두사. 기본 product
+    productUploadPrefix: string;
+    // 채팅 미디어 object key 접두사. 기본 chat
+    chatUploadPrefix: string;
 };
+
+function normalizeUploadPrefix(value: string, fallback: string): string {
+    return (value.trim() || fallback).replace(/^\/+|\/+$/g, "");
+}
 
 export function readMediaS3Config(): MediaS3Config {
     const region = process.env.AWS_REGION?.trim() ?? "";
     const accessKeyId = process.env.AWS_ACCESS_KEY_ID?.trim() ?? "";
     const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY?.trim() ?? "";
     const bucketName = process.env.S3_BUCKET_NAME?.trim() ?? "";
-    const uploadPrefix = (process.env.S3_UPLOAD_PREFIX?.trim() || "product").replace(
-        /^\/+|\/+$/g,
-        "",
+    const productUploadPrefix = normalizeUploadPrefix(
+        process.env.S3_UPLOAD_PREFIX ?? "",
+        "product",
+    );
+    const chatUploadPrefix = normalizeUploadPrefix(
+        process.env.S3_CHAT_UPLOAD_PREFIX ?? "",
+        "chat",
     );
 
     if (!region) {
@@ -39,6 +50,7 @@ export function readMediaS3Config(): MediaS3Config {
         accessKeyId,
         secretAccessKey,
         bucketName,
-        uploadPrefix,
+        productUploadPrefix,
+        chatUploadPrefix,
     };
 }
