@@ -192,7 +192,41 @@ function readErrorCode(value: unknown): number | undefined {
         return undefined;
     }
 
-    return readNumber(value.code);
+    return readNumber(value.code) ?? readNumber(value.errorCode);
+}
+
+function readErrorName(value: unknown): string | undefined {
+    if (!isRecord(value)) {
+        return undefined;
+    }
+
+    const candidates = [value.code, value.error, value.errorCode, value.name];
+
+    for (const candidate of candidates) {
+        if (typeof candidate !== "string") {
+            continue;
+        }
+
+        const name = candidate.trim();
+
+        if (name === "" || Number.isFinite(Number(name))) {
+            continue;
+        }
+
+        return name;
+    }
+
+    return undefined;
+}
+
+async function paymentAuthExpiredResult(): Promise<{ ok: false; message: string }> {
+    // Gateway 401은 로컬 쿠키가 남아 있어도 토큰이 폐기된 상태다.
+    await clearAuthSession();
+
+    return {
+        ok: false,
+        message: AUTH_SESSION_EXPIRED_MESSAGE,
+    };
 }
 
 async function readErrorPayload(response: Response): Promise<{ message?: string; code?: number }> {
@@ -309,14 +343,18 @@ function parseCreatePayment(
     };
 }
 
-function shouldRetryWithNewKey(status: number, errorCode: number | undefined): boolean {
-    // 4900은 같은 키의 실패·취소 원장일 때만 후보로 둔다. 실제 교체는 결제 상태 확인 뒤에 한다.
-    // 4904는 세션 조회 실패·URL 불가에도 나와 활성 결제가 남을 수 있어 키를 바꾸지 않는다.
+function shouldRetryWithNewKey(
+    status: number,
+    errorCode: number | undefined,
+    errorName: string | undefined,
+): boolean {
+    // 502/5200·4900·4902·4904는 생성 여부가 불확실하거나 활성 결제가 남을 수 있어 키를 바꾸지 않는다.
+    // 409 + 4905(PAYMENT_RETRY_WITH_NEW_KEY)만 FAILED/CANCELED 확정 후 신규 키 신호다.
     if (status !== 409) {
         return false;
     }
 
-    return errorCode === 4900;
+    return errorCode === 4905 || errorName === "PAYMENT_RETRY_WITH_NEW_KEY";
 }
 
 // POST /api/v1/payments — Stripe Checkout Session 생성, checkoutUrl 반환.
@@ -366,6 +404,14 @@ export async function createPayment(input: CreatePaymentInput): Promise<CreatePa
                 ? body.message.trim()
                 : undefined;
         const errorCode = readErrorCode(body);
+        const errorName = readErrorName(body);
+
+        if (response.status === 401) {
+            return {
+                ...(await paymentAuthExpiredResult()),
+                status: 401,
+            };
+        }
 
         if (response.status === 201 || response.status === 200) {
             return {
@@ -378,7 +424,7 @@ export async function createPayment(input: CreatePaymentInput): Promise<CreatePa
             ok: false,
             status: response.status,
             errorCode,
-            retryWithNewKey: shouldRetryWithNewKey(response.status, errorCode),
+            retryWithNewKey: shouldRetryWithNewKey(response.status, errorCode, errorName),
             message: message ?? `결제 요청에 실패했어요. (${response.status}) ${PAYMENT_API_PATH}`,
         };
     } catch (error) {
@@ -418,6 +464,10 @@ export async function getPaymentDetail(paymentUuid: string): Promise<PaymentDeta
             cache: "no-store",
             signal: AbortSignal.timeout(PAYMENT_API_TIMEOUT_MS),
         });
+
+        if (response.status === 401) {
+            return await paymentAuthExpiredResult();
+        }
 
         if (response.status === 404) {
             return {
@@ -513,6 +563,13 @@ export async function cancelPayment(paymentUuid: string): Promise<CancelPaymentR
             isRecord(body) && typeof body.message === "string" && body.message.trim() !== ""
                 ? body.message.trim()
                 : undefined;
+
+        if (response.status === 401) {
+            return {
+                ...(await paymentAuthExpiredResult()),
+                status: 401,
+            };
+        }
 
         if (!response.ok) {
             return {

@@ -20,10 +20,9 @@ import {
     PAYMENT_TERMS_VERSION,
     clearPaymentIdempotencyKeyIfCurrent,
     isOpenPaymentStatus,
-    isRetryableTerminalPaymentStatus,
     isTerminalPaymentStatus,
     readPaymentIdempotencyKey,
-    replacePaymentIdempotencyKey,
+    replacePaymentIdempotencyKeyIfCurrent,
     savePaymentAttemptUuid,
 } from "@/features/payment/model/PaymentCreate";
 import { formatUsd } from "@/features/product/model/Product";
@@ -72,6 +71,9 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                 return;
             }
 
+            // 서버 스냅샷이 null이던 동안 열린 로그인 모달은 회원 복원 후 닫는다.
+            setLoginOpen(false);
+
             if (!paymentUuid) {
                 setDetail(null);
                 setNotice("");
@@ -85,6 +87,7 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                 setNotice("");
                 setLoading(true);
                 setError("");
+                setLoginOpen(false);
             }
 
             const result = await getPaymentDetail(paymentUuid);
@@ -187,12 +190,15 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                 idempotencyKey,
             });
 
-            // 4904는 키를 유지한다. 조회한 결제가 FAILED/CANCELED일 때만 새 키로 재시도한다.
+            // 409/4905만 신규 키 신호다. 저장된 키가 이번 실패 요청과 같을 때만 한 번 재요청한다.
             if (!created.ok && created.retryWithNewKey) {
-                const current = await getPaymentDetail(detail.paymentUuid);
+                const nextKey = replacePaymentIdempotencyKeyIfCurrent(
+                    detail.tradeUuid,
+                    idempotencyKey,
+                );
 
-                if (current.ok && isRetryableTerminalPaymentStatus(current.detail.status)) {
-                    idempotencyKey = replacePaymentIdempotencyKey(detail.tradeUuid);
+                if (nextKey) {
+                    idempotencyKey = nextKey;
                     created = await createPayment({
                         tradeUuid: detail.tradeUuid,
                         methodCode: "CARD",

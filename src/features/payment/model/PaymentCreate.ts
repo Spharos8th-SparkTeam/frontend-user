@@ -162,6 +162,21 @@ export function replacePaymentIdempotencyKey(tradeUuid: string): string {
     return idempotencyKey;
 }
 
+// 실패한 요청의 키가 아직 현재 시도와 같을 때만 새 키를 발급한다. 늦게 온 응답이 새 시도를 덮지 않게 한다.
+export function replacePaymentIdempotencyKeyIfCurrent(
+    tradeUuid: string,
+    failedKey: string,
+): string | undefined {
+    const current = readPaymentAttempt(tradeUuid);
+    const expected = failedKey.trim();
+
+    if (!current || expected === "" || current.idempotencyKey !== expected) {
+        return undefined;
+    }
+
+    return replacePaymentIdempotencyKey(tradeUuid);
+}
+
 export function clearPaymentIdempotencyKey(tradeUuid: string): void {
     if (typeof window === "undefined") {
         return;
@@ -189,10 +204,6 @@ export function clearPaymentIdempotencyKeyIfCurrent(tradeUuid: string, paymentUu
     }
 
     clearPaymentIdempotencyKey(tradeUuid);
-}
-
-export function isRetryableTerminalPaymentStatus(status: string): boolean {
-    return status === "FAILED" || status === "CANCELED" || status === "CANCELLED";
 }
 
 export function getPaymentSuccessHref(paymentUuid?: string): string {

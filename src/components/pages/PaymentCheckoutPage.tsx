@@ -26,19 +26,13 @@ import {
     recordPaymentSubmission,
     reloadPaymentCheckoutAddresses,
 } from "@/features/payment/api/GetPaymentCheckout";
-import {
-    createPayment,
-    getPaymentDetail,
-    isPaymentDetailConfigured,
-} from "@/features/payment/api/PaymentApi";
+import { createPayment, isPaymentDetailConfigured } from "@/features/payment/api/PaymentApi";
 import {
     PAYMENT_TERMS_CODE,
     PAYMENT_TERMS_VERSION,
     ensurePaymentIdempotencyKey,
     isPaymentTradeUuid,
-    isRetryableTerminalPaymentStatus,
-    readPaymentAttempt,
-    replacePaymentIdempotencyKey,
+    replacePaymentIdempotencyKeyIfCurrent,
     savePaymentAttemptUuid,
     toPaymentApiMethodCode,
 } from "@/features/payment/model/PaymentCreate";
@@ -380,28 +374,23 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                     idempotencyKey,
                 });
 
-                // 4904·활성 결제는 키를 유지한다. FAILED/CANCELED가 확인된 뒤에만 새 키를 쓴다.
+                // 409/4905만 신규 키 신호다. 저장된 키가 이번 실패 요청과 같을 때만 한 번 재요청한다.
                 if (!created.ok && created.retryWithNewKey) {
-                    const attempt = readPaymentAttempt(checkout.purchaseUuid);
-                    const previousPaymentUuid = attempt?.paymentUuid?.trim() ?? "";
+                    const nextKey = replacePaymentIdempotencyKeyIfCurrent(
+                        checkout.purchaseUuid,
+                        idempotencyKey,
+                    );
 
-                    if (previousPaymentUuid) {
-                        const previous = await getPaymentDetail(previousPaymentUuid);
-
-                        if (
-                            previous.ok &&
-                            isRetryableTerminalPaymentStatus(previous.detail.status)
-                        ) {
-                            idempotencyKey = replacePaymentIdempotencyKey(checkout.purchaseUuid);
-                            created = await createPayment({
-                                tradeUuid: checkout.purchaseUuid,
-                                methodCode: toPaymentApiMethodCode(paymentMethod),
-                                termsCode: PAYMENT_TERMS_CODE,
-                                termsVersion: PAYMENT_TERMS_VERSION,
-                                termsAgreed: true,
-                                idempotencyKey,
-                            });
-                        }
+                    if (nextKey) {
+                        idempotencyKey = nextKey;
+                        created = await createPayment({
+                            tradeUuid: checkout.purchaseUuid,
+                            methodCode: toPaymentApiMethodCode(paymentMethod),
+                            termsCode: PAYMENT_TERMS_CODE,
+                            termsVersion: PAYMENT_TERMS_VERSION,
+                            termsAgreed: true,
+                            idempotencyKey,
+                        });
                     }
                 }
 
