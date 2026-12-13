@@ -11,10 +11,6 @@ export type MediaS3Config = {
     chatUploadPrefix: string;
 };
 
-function normalizeUploadPrefix(value: string, fallback: string): string {
-    return (value.trim() || fallback).replace(/^\/+|\/+$/g, "");
-}
-
 export const DEFAULT_PROFILE_UPLOAD_PREFIX = "profile";
 
 export function readProfileUploadPrefix(): string {
@@ -51,6 +47,10 @@ export function resolveMediaObjectPublicUrl(objectKey: string): string {
     }
 
     return `https://${bucket}.s3.${region}.amazonaws.com${path}`;
+}
+
+function normalizeUploadPrefix(value: string, fallback: string): string {
+    return (value.trim() || fallback).replace(/^\/+|\/+$/g, "");
 }
 
 export function readMediaS3Config(): MediaS3Config {

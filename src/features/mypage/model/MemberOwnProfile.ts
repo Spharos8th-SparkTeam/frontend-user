@@ -15,9 +15,8 @@ type ProfileCache = Record<string, MemberOwnProfileView | undefined>;
 
 const OWN_PROFILE_RETRY_LIMIT = 3;
 const OWN_PROFILE_RETRY_DELAY_MS = 1500;
-// Presigned GET 만료(1시간) 전에 표시 URL을 다시 받는다.
-const OWN_PROFILE_IMAGE_REFRESH_MS = 50 * 60 * 1000;
-const OWN_PROFILE_IMAGE_REFRESH_CHECK_MS = 60 * 1000;
+// Presigned GET은 1시간이라, 그 전에 다시 받아 만료 URL 403을 막는다.
+export const MEMBER_OWN_PROFILE_CACHE_TTL_MS = 50 * 60 * 1000;
 
 const listeners = new Set<() => void>();
 const EMPTY_PROFILE_CACHE: ProfileCache = {};
@@ -45,14 +44,24 @@ function getServerProfileSnapshot(): ProfileCache {
     return EMPTY_PROFILE_CACHE;
 }
 
-function isProfileCacheFresh(memberId: string): boolean {
+function isFreshMemberOwnProfile(memberId: string): boolean {
     const loadedAt = loadedAtByMemberId.get(memberId);
 
-    if (!loadedAt) {
-        return false;
+    return (
+        loadedMemberIds.has(memberId) &&
+        loadedAt !== undefined &&
+        Date.now() - loadedAt < MEMBER_OWN_PROFILE_CACHE_TTL_MS
+    );
+}
+
+function remainingMemberOwnProfileTtlMs(memberId: string): number {
+    const loadedAt = loadedAtByMemberId.get(memberId);
+
+    if (loadedAt === undefined) {
+        return 0;
     }
 
-    return Date.now() - loadedAt < OWN_PROFILE_IMAGE_REFRESH_MS;
+    return Math.max(0, MEMBER_OWN_PROFILE_CACHE_TTL_MS - (Date.now() - loadedAt));
 }
 
 function setCachedProfile(memberId: string, profile: MemberOwnProfileView | undefined) {
@@ -108,12 +117,8 @@ export async function loadMemberOwnProfile(
         return undefined;
     }
 
-    if (loadedMemberIds.has(trimmed) && isProfileCacheFresh(trimmed)) {
+    if (isFreshMemberOwnProfile(trimmed)) {
         return cache[trimmed];
-    }
-
-    if (loadedMemberIds.has(trimmed) && !isProfileCacheFresh(trimmed)) {
-        loadedMemberIds.delete(trimmed);
     }
 
     const existingInflight = inflightByMemberId.get(trimmed);
@@ -172,43 +177,45 @@ export function useMemberOwnProfile(
         let cancelled = false;
         let timer: number | undefined;
 
-        const loadOrRefresh = () => {
-            if (loadedMemberIds.has(key) && isProfileCacheFresh(key)) {
+        if (isFreshMemberOwnProfile(key)) {
+            timer = window.setTimeout(() => {
+                setRetryTick((value) => value + 1);
+            }, remainingMemberOwnProfileTtlMs(key) || MEMBER_OWN_PROFILE_CACHE_TTL_MS);
+            return () => {
+                cancelled = true;
+                if (timer !== undefined) {
+                    window.clearTimeout(timer);
+                }
+            };
+        }
+
+        void loadMemberOwnProfile(key).then((profile) => {
+            if (cancelled) {
                 return;
             }
 
-            void loadMemberOwnProfile(key).then((profile) => {
-                if (cancelled || profile || loadedMemberIds.has(key)) {
-                    return;
-                }
-
-                if (retryCountRef.current >= OWN_PROFILE_RETRY_LIMIT) {
-                    return;
-                }
-
-                retryCountRef.current += 1;
+            if (profile || isFreshMemberOwnProfile(key)) {
                 timer = window.setTimeout(() => {
                     setRetryTick((value) => value + 1);
-                }, OWN_PROFILE_RETRY_DELAY_MS);
-            });
-        };
-
-        loadOrRefresh();
-
-        const refreshTimer = window.setInterval(() => {
-            // 한 번 받은 서명 URL만 만료 전에 다시 받는다. 조회 실패는 재시도 한도를 따른다.
-            if (loadedMemberIds.has(key) && !isProfileCacheFresh(key)) {
-                retryCountRef.current = 0;
-                loadOrRefresh();
+                }, remainingMemberOwnProfileTtlMs(key) || MEMBER_OWN_PROFILE_CACHE_TTL_MS);
+                return;
             }
-        }, OWN_PROFILE_IMAGE_REFRESH_CHECK_MS);
+
+            if (retryCountRef.current >= OWN_PROFILE_RETRY_LIMIT) {
+                return;
+            }
+
+            retryCountRef.current += 1;
+            timer = window.setTimeout(() => {
+                setRetryTick((value) => value + 1);
+            }, OWN_PROFILE_RETRY_DELAY_MS);
+        });
 
         return () => {
             cancelled = true;
             if (timer !== undefined) {
                 window.clearTimeout(timer);
             }
-            window.clearInterval(refreshTimer);
         };
     }, [key, retryTick]);
 

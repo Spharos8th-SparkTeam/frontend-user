@@ -29,6 +29,7 @@ export function MyPage() {
             profile={{
                 avatarInitial: displayName ?? GUEST_AVATAR_INITIAL,
                 avatarImageUrl: member ? ownProfile?.imageUrl : undefined,
+                avatarFallbackImageUrl: member ? member.imageUrl : undefined,
                 eyebrow: "MY",
                 title: displayName ?? (member ? member.name : translate(locale, "myPageTitle")),
                 description:

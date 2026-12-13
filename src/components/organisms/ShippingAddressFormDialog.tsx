@@ -6,8 +6,10 @@ import { Checkbox } from "@/components/atoms/Checkbox";
 import { Input } from "@/components/atoms/Input";
 import { FormField } from "@/components/molecules/FormField";
 import {
+    DEFAULT_SHIPPING_COUNTRY,
     createEmptyShippingAddressDraft,
     formatPhoneNumber,
+    normalizeShippingCountry,
     validateShippingAddressDraft,
     type ShippingAddressDraft,
 } from "@/features/address/model/ShippingAddress";
@@ -164,7 +166,10 @@ export function ShippingAddressFormDialog({
             phoneNumber: formatPhoneNumber(draft.phoneNumber),
             addressLine: draft.addressLine.trim(),
             addressDetail: draft.addressDetail.trim(),
+            city: draft.city.trim(),
+            adminArea: draft.adminArea.trim(),
             postcode: draft.postcode.trim(),
+            country: normalizeShippingCountry(draft.country) || DEFAULT_SHIPPING_COUNTRY,
             defaultAddress: draft.defaultAddress,
         });
     }
@@ -192,7 +197,7 @@ export function ShippingAddressFormDialog({
                 </div>
                 <p className="mt-2 text-sm leading-6 text-[#6B678A]">
                     기본 배송지는 항상 1개입니다. 기본 배송지는 다른 주소를 기본으로 바꾼 뒤에만
-                    삭제할 수 있어요.
+                    삭제할 수 있어요. 상세 주소(Apt/Suite)는 선택입니다.
                 </p>
                 <div className="mt-5 flex flex-col gap-4">
                     <FormField id="shipping-recipient-name" label="이름" required>
@@ -200,7 +205,7 @@ export function ShippingAddressFormDialog({
                             id="shipping-recipient-name"
                             variant="field"
                             value={draft.recipientName}
-                            placeholder="수령인 이름"
+                            placeholder="Alex Kim"
                             onChange={(value) => updateDraft("recipientName", value)}
                         />
                     </FormField>
@@ -209,8 +214,37 @@ export function ShippingAddressFormDialog({
                             id="shipping-phone-number"
                             variant="field"
                             value={draft.phoneNumber}
-                            placeholder="숫자만 입력"
+                            placeholder="+1 512 555 0100"
                             onChange={(value) => updateDraft("phoneNumber", formatPhoneNumber(value))}
+                        />
+                    </FormField>
+                    <FormField id="shipping-country" label="국가" required>
+                        <Input
+                            id="shipping-country"
+                            variant="field"
+                            value={draft.country}
+                            placeholder="US"
+                            onChange={(value) =>
+                                updateDraft("country", normalizeShippingCountry(value))
+                            }
+                        />
+                    </FormField>
+                    <FormField id="shipping-admin-area" label="주 / 시·도" required>
+                        <Input
+                            id="shipping-admin-area"
+                            variant="field"
+                            value={draft.adminArea}
+                            placeholder="TX"
+                            onChange={(value) => updateDraft("adminArea", value)}
+                        />
+                    </FormField>
+                    <FormField id="shipping-city" label="도시" required>
+                        <Input
+                            id="shipping-city"
+                            variant="field"
+                            value={draft.city}
+                            placeholder="Austin"
+                            onChange={(value) => updateDraft("city", value)}
                         />
                     </FormField>
                     <FormField id="shipping-postcode" label="우편번호" required>
@@ -218,10 +252,8 @@ export function ShippingAddressFormDialog({
                             id="shipping-postcode"
                             variant="field"
                             value={draft.postcode}
-                            placeholder="우편번호"
-                            onChange={(value) =>
-                                updateDraft("postcode", value.replace(/\D/g, "").slice(0, 6))
-                            }
+                            placeholder="78701"
+                            onChange={(value) => updateDraft("postcode", value.slice(0, 20))}
                         />
                     </FormField>
                     <FormField id="shipping-address-line" label="주소" required>
@@ -229,16 +261,16 @@ export function ShippingAddressFormDialog({
                             id="shipping-address-line"
                             variant="field"
                             value={draft.addressLine}
-                            placeholder="기본 주소"
+                            placeholder="123 Main St"
                             onChange={(value) => updateDraft("addressLine", value)}
                         />
                     </FormField>
-                    <FormField id="shipping-address-detail" label="상세주소" required>
+                    <FormField id="shipping-address-detail" label="상세 주소">
                         <Input
                             id="shipping-address-detail"
                             variant="field"
                             value={draft.addressDetail}
-                            placeholder="상세 주소"
+                            placeholder="Apt 4 (선택)"
                             onChange={(value) => updateDraft("addressDetail", value)}
                         />
                     </FormField>

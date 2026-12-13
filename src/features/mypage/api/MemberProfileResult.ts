@@ -15,6 +15,8 @@ export type MemberProfileUpdateInput = {
     imageUrl?: string;
     // 새 사진 업로드 때 받은 서명 증표. 저장 시 현재 회원 소유인지 확인한다.
     uploadGrant?: string;
+    // S3 업로드 후 object key. data URL은 서버에 보내지 않는다.
+    profileImageKey?: string;
     imageTouched: boolean;
     currentNickname: string;
     nicknameChecked: boolean;

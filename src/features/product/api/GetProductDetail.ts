@@ -8,7 +8,8 @@ import {
     resolveProductMediaUrl,
     type HomeProduct,
 } from "@/features/product/api/GetProductApi";
-import { resolveMemberProfileImageUrl } from "@/features/mypage/api/ResolveMemberProfileImageUrl";
+import { resolveSellerProfileDisplayImageUrl } from "@/features/mypage/api/ResolveMemberProfileImageUrl";
+import { fetchPublicSellerProfile } from "@/features/product/api/GetPublicSellerProfile";
 import {
     applySellerPublicProfile,
     readSellerPublicProfile,
@@ -242,11 +243,48 @@ function readMediaImages(value: unknown): string[] {
 async function resolveDetailSeller(sellerUuid: string): Promise<Seller> {
     const resolvedId = resolveSellerId(sellerUuid);
     const seller = findSeller(resolvedId) ?? createFallbackSeller(resolvedId);
-    const withProfile = applySellerPublicProfile({ ...seller, id: resolvedId });
+    const baseSeller = { ...seller, id: resolvedId };
+
+    if (!isMemberSellerId(resolvedId)) {
+        const withLocal = applySellerPublicProfile(baseSeller);
+
+        return {
+            ...withLocal,
+            imageUrl: await resolveSellerProfileDisplayImageUrl(withLocal.imageUrl),
+        };
+    }
+
+    const apiResult = await fetchPublicSellerProfile(resolvedId);
+
+    if (!apiResult.ok) {
+        // 404는 로컬 닉네임·사진을 노출하지 않는다. 연결 실패만 로컬 폴백한다.
+        if (apiResult.reason === "not_found") {
+            return {
+                ...baseSeller,
+                imageUrl: await resolveSellerProfileDisplayImageUrl(baseSeller.imageUrl),
+            };
+        }
+
+        const withLocal = applySellerPublicProfile(baseSeller);
+
+        return {
+            ...withLocal,
+            imageUrl: await resolveSellerProfileDisplayImageUrl(withLocal.imageUrl),
+        };
+    }
+
+    const withApi: Seller = {
+        ...baseSeller,
+        name: apiResult.profile.nickname,
+        imageUrl: apiResult.profile.imageUrl || baseSeller.imageUrl,
+    };
+    const imageUrl = await resolveSellerProfileDisplayImageUrl(
+        withApi.imageUrl || applySellerPublicProfile(baseSeller).imageUrl,
+    );
 
     return {
-        ...withProfile,
-        imageUrl: await resolveMemberProfileImageUrl(withProfile.imageUrl),
+        ...withApi,
+        imageUrl,
     };
 }
 
@@ -365,15 +403,50 @@ export const getSellerProfile = cache(
     async (sellerId: string): Promise<SellerProfile | undefined> => {
         const resolvedId = resolveSellerId(sellerId);
         const seller = findSeller(resolvedId);
-        const publicProfile = readSellerPublicProfile(resolvedId);
+        const localPublicProfile = readSellerPublicProfile(resolvedId);
+        const apiResult = isMemberSellerId(resolvedId)
+            ? await fetchPublicSellerProfile(resolvedId)
+            : undefined;
+        const apiProfile = apiResult?.ok ? apiResult.profile : undefined;
+        const apiNotFound = Boolean(
+            isMemberSellerId(resolvedId) &&
+                apiResult &&
+                !apiResult.ok &&
+                apiResult.reason === "not_found",
+        );
 
-        // 목업 판매자·저장된 공개 프로필이 있으면 상점 표시.
-        // 회원 UUID만 있고 프로필 파일이 없으면 빈 상점. 그 외 슬러그는 404.
-        if (!seller && !publicProfile && !isMemberSellerId(resolvedId)) {
+        // 회원 UUID 404는 로컬 프로필이 있어도 상점을 열지 않는다.
+        if (apiNotFound && !seller) {
             return undefined;
         }
 
+        // ACTIVE 공개 프로필·목업이 있으면 상점 표시. API 실패 시에만 로컬 저장을 폴백한다.
+        if (!seller && !apiProfile && (apiNotFound || !localPublicProfile)) {
+            if (!isMemberSellerId(resolvedId) || apiNotFound) {
+                return undefined;
+            }
+        }
+
         const baseSeller = seller ?? createFallbackSeller(resolvedId);
+        const withApi: Seller = apiProfile
+            ? {
+                  ...baseSeller,
+                  id: resolvedId,
+                  name: apiProfile.nickname,
+                  imageUrl: apiProfile.imageUrl || baseSeller.imageUrl,
+              }
+            : { ...baseSeller, id: resolvedId };
+        const sellerProfile = apiProfile
+            ? withApi.imageUrl
+                ? withApi
+                : {
+                      ...withApi,
+                      imageUrl: localPublicProfile?.imageUrl,
+                  }
+            : apiNotFound
+              ? withApi
+              : applySellerPublicProfile(withApi);
+        const displayImageUrl = await resolveSellerProfileDisplayImageUrl(sellerProfile.imageUrl);
         // 회원 UUID 상점만 sell/sold API 첫 페이지를 채운다. 이후는 커서 더 보기로 이어 읽는다.
         const [sellingPage, soldPage] = isMemberSellerId(resolvedId)
             ? await Promise.all([
@@ -382,12 +455,10 @@ export const getSellerProfile = cache(
               ])
             : [undefined, undefined];
 
-        const sellerProfile = applySellerPublicProfile({ ...baseSeller, id: resolvedId });
-
         return {
             seller: {
                 ...sellerProfile,
-                imageUrl: await resolveMemberProfileImageUrl(sellerProfile.imageUrl),
+                imageUrl: displayImageUrl,
             },
             selling: sellingPage
                 ? toSellerShopList(
