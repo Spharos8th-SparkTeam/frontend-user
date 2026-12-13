@@ -323,6 +323,24 @@ function appendUniqueProducts(target: Map<string, HomeProduct>, items: unknown[]
     }
 }
 
+function collectMatchingProductCards(
+    found: Map<string, HomeProduct>,
+    needed: Set<string>,
+    items: unknown[],
+) {
+    for (const item of items) {
+        try {
+            const product = toHomeProduct(item);
+
+            if (needed.has(product.id) && !found.has(product.id)) {
+                found.set(product.id, product);
+            }
+        } catch {
+            // 목록 한 건이 깨져도 채팅 카드 보강은 계속한다.
+        }
+    }
+}
+
 function toClientProductCardPage(products: HomeProduct[], page: number): ProductCardPage {
     const totalElements = products.length;
     const totalPages =
@@ -543,6 +561,48 @@ export async function getTopProductCategories(): Promise<ProductCategoryLink[]> 
             href: `/c/${slug}`,
         };
     });
+}
+
+// 채팅 카드용. 상세 GET은 조회수를 올리므로 목록에서 UUID만 찾는다.
+export async function findProductCardsByIds(
+    productIds: string[],
+): Promise<Map<string, HomeProduct>> {
+    const needed = new Set(
+        productIds
+            .map((productId) => productId.trim())
+            .filter((productId) => isProductUuidCandidate(productId)),
+    );
+    const found = new Map<string, HomeProduct>();
+
+    if (needed.size === 0) {
+        return found;
+    }
+
+    const buildPath = (page: number) =>
+        `/api/v1/products/categories/all?${buildProductListQuery({
+            page,
+            sort: "latest",
+            status: "all",
+        })}`;
+
+    try {
+        const first = readRawProductCardPage(await getProductApi(buildPath(1)));
+        collectMatchingProductCards(found, needed, first.content);
+
+        const totalPages = Math.min(
+            Math.max(first.totalPages, 1),
+            PRODUCT_LIST_FETCH_PAGE_LIMIT,
+        );
+
+        for (let page = 2; page <= totalPages && found.size < needed.size; page += 1) {
+            const next = readRawProductCardPage(await getProductApi(buildPath(page)));
+            collectMatchingProductCards(found, needed, next.content);
+        }
+    } catch {
+        return found;
+    }
+
+    return found;
 }
 
 export async function getAllProductPage(query: ProductListQuery): Promise<ProductCardPage> {

@@ -20,6 +20,8 @@ import {
     formatSellerFeeRate,
     type SellerPayoutSummary,
 } from "@/features/chat/model/SellerPurchaseApprove";
+import { isChatRoomUuid } from "@/features/chat/model/ChatRoomId";
+import { getOrderTradeSnapshot } from "@/features/order/api/TradeActionApi";
 import { formatUsd } from "@/features/product/model/Product";
 
 export type SellerPurchaseApproveConfirm = {
@@ -31,6 +33,7 @@ export type SellerPurchaseApproveConfirm = {
 type SellerPurchaseApproveDialogProps = {
     memberScope: string;
     memberId: string;
+    purchaseId?: string;
     productTitle: string;
     productPrice: number;
     submitting?: boolean;
@@ -72,6 +75,7 @@ function getIncompleteBankAccountFields(account: BankAccount | undefined): strin
 export function SellerPurchaseApproveDialog({
     memberScope: _memberScope,
     memberId,
+    purchaseId,
     productTitle,
     productPrice,
     submitting = false,
@@ -87,14 +91,21 @@ export function SellerPurchaseApproveDialog({
     const [accountId, setAccountId] = useState("");
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState("");
+    const [tradeLoadFailed, setTradeLoadFailed] = useState(false);
+    const [displayTitle, setDisplayTitle] = useState(productTitle);
+    const [displayPrice, setDisplayPrice] = useState(productPrice);
 
     // 멤버십 API 연동 전: 일반 수수료(10%)로 실수령을 보여 준다.
-    const payout = useMemo(() => calcSellerPayout(productPrice, false), [productPrice]);
+    const payout = useMemo(() => calcSellerPayout(displayPrice, false), [displayPrice]);
     const selectedAccount = accounts.find((account) => account.id === accountId);
     const incompleteAccountFields = getIncompleteBankAccountFields(selectedAccount);
     const hasCompleteAccount =
         Boolean(accountId) && Boolean(selectedAccount) && incompleteAccountFields.length === 0;
-    const canConfirm = Boolean(addressId && hasCompleteAccount) && !submitting && !loading;
+    const canConfirm =
+        Boolean(addressId && hasCompleteAccount) &&
+        !submitting &&
+        !loading &&
+        !tradeLoadFailed;
 
     useEffect(() => {
         onCloseRef.current = onClose;
@@ -161,14 +172,41 @@ export function SellerPurchaseApproveDialog({
         async function loadOptions() {
             setLoading(true);
             setLoadError("");
+            setTradeLoadFailed(false);
 
-            const [addressResult, accountResult] = await Promise.all([
+            const tradeId = purchaseId?.trim() ?? "";
+            const shouldLoadTrade = isChatRoomUuid(tradeId);
+            const [addressResult, accountResult, tradeResult] = await Promise.all([
                 listShippingAddresses(memberId),
                 listPayoutAccounts(memberId),
+                shouldLoadTrade
+                    ? getOrderTradeSnapshot(tradeId)
+                    : Promise.resolve({
+                          ok: true as const,
+                          productTitle,
+                          productPrice,
+                      }),
             ]);
 
             if (cancelled) {
                 return;
+            }
+
+            let nextError = "";
+
+            if (shouldLoadTrade) {
+                if (!tradeResult.ok) {
+                    setDisplayTitle(productTitle);
+                    setDisplayPrice(productPrice);
+                    setTradeLoadFailed(true);
+                    nextError = tradeResult.message;
+                } else {
+                    setDisplayTitle(tradeResult.productTitle.trim() || productTitle);
+                    setDisplayPrice(tradeResult.productPrice);
+                }
+            } else {
+                setDisplayTitle(productTitle);
+                setDisplayPrice(productPrice);
             }
 
             const nextAccounts = accountResult.ok
@@ -184,18 +222,21 @@ export function SellerPurchaseApproveDialog({
                 setAccounts(nextAccounts);
                 setAddressId("");
                 setAccountId(defaultAccountId);
-                setLoadError(
-                    accountResult.ok
-                        ? addressResult.message
-                        : `${addressResult.message} / ${accountResult.message}`,
-                );
+                const optionError = accountResult.ok
+                    ? addressResult.message
+                    : `${addressResult.message} / ${accountResult.message}`;
+                setLoadError(nextError ? `${nextError} / ${optionError}` : optionError);
                 setLoading(false);
                 return;
             }
 
             if (!accountResult.ok) {
-                setLoadError(accountResult.message);
+                nextError = nextError
+                    ? `${nextError} / ${accountResult.message}`
+                    : accountResult.message;
             }
+
+            setLoadError(nextError);
 
             const nextAddresses = addressResult.data.addresses;
             const defaultAddressId =
@@ -215,7 +256,7 @@ export function SellerPurchaseApproveDialog({
         return () => {
             cancelled = true;
         };
-    }, [memberId]);
+    }, [memberId, productPrice, productTitle, purchaseId]);
 
     const addressOptions = [
         { value: "", label: "발송지를 선택해 주세요" },
@@ -254,7 +295,7 @@ export function SellerPurchaseApproveDialog({
                 <p className="mt-1 text-sm leading-6 text-clay-muted">
                     정산 계좌와 발송지를 확인하면 구매자에게 결제 금액이 적힌 요청이 전송됩니다.
                 </p>
-                <p className="mt-3 text-sm font-medium text-clay-navy">{productTitle}</p>
+                <p className="mt-3 text-sm font-medium text-clay-navy">{displayTitle}</p>
 
                 {loading ? (
                     <p className="mt-5 text-sm text-clay-muted">불러오는 중이에요.</p>

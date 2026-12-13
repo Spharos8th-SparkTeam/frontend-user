@@ -195,7 +195,13 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
 
         let cancelled = false;
 
-        if (checkout?.lockShippingToOrder) {
+        const storedOrderAddress = checkout?.orderShippingAddress?.trim() ?? "";
+        const hasStoredOrderAddress =
+            Boolean(checkout?.lockShippingToOrder) &&
+            storedOrderAddress !== "" &&
+            storedOrderAddress !== "-";
+
+        if (hasStoredOrderAddress) {
             return () => {
                 cancelled = true;
             };
@@ -280,6 +286,7 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
     }, [
         addressSelectedManually,
         checkout?.lockShippingToOrder,
+        checkout?.orderShippingAddress,
         checkoutReady,
         clearDisplayMember,
         memberId,
@@ -292,7 +299,10 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
         [addressId, checkout],
     );
     const lockShippingToOrder = Boolean(checkout?.lockShippingToOrder);
-    const hasShippingAddress = lockShippingToOrder || Boolean(selectedAddress);
+    const storedOrderAddress = checkout?.orderShippingAddress?.trim() ?? "";
+    const lockToStoredOrderAddress =
+        lockShippingToOrder && storedOrderAddress !== "" && storedOrderAddress !== "-";
+    const hasShippingAddress = lockToStoredOrderAddress || Boolean(selectedAddress);
     const hasRequiredAgreements = areRequiredAgreementsChecked(agreements);
     const livePaymentReady = !lockShippingToOrder || paymentApiReady;
     const paymentMethodOptions = lockShippingToOrder
@@ -331,7 +341,7 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
             return;
         }
 
-        if (!checkout || (!lockShippingToOrder && !selectedAddress)) {
+        if (!checkout || !hasShippingAddress) {
             return;
         }
 
@@ -510,13 +520,13 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                 backHref={backHref}
                 backLabel={backLabel}
                 description={
-                    lockShippingToOrder
+                    lockToStoredOrderAddress
                         ? "주문에 저장된 배송지를 확인합니다. 필수 약관에 동의해야 결제가 가능합니다."
                         : "기본 배송지를 불러옵니다. 필수 약관에 동의해야 결제가 가능합니다."
                 }
                 actions={
                     <>
-                        {lockShippingToOrder ? null : (
+                        {lockToStoredOrderAddress ? null : (
                             <Button
                                 variant="secondary"
                                 className="flex-1"
@@ -582,7 +592,7 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                 </Section>
 
                 <Section title="배송지">
-                    {lockShippingToOrder ? (
+                    {lockToStoredOrderAddress ? (
                         <div className="rounded-2xl border border-clay-line bg-white/80 px-4 py-4">
                             {checkout.orderShippingRecipientName ? (
                                 <p className="text-sm font-semibold text-clay-navy">
@@ -590,8 +600,7 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                                 </p>
                             ) : null}
                             <p className="mt-2 text-sm leading-5 text-clay-navy">
-                                {checkout.orderShippingAddress?.trim() ||
-                                    "주문에 저장된 배송지가 없어요."}
+                                {storedOrderAddress}
                             </p>
                             <p className="mt-2 text-xs text-clay-muted">
                                 실거래는 주문에 저장된 배송지를 그대로 사용해요. 이 화면에서 주소를
@@ -724,14 +733,14 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                         />
                     ))}
                     <p className="text-xs text-clay-muted">
-                        {lockShippingToOrder
+                        {lockToStoredOrderAddress
                             ? "필수 약관에 모두 동의해야 결제하기 버튼이 활성화돼요."
                             : "배송지를 선택하고 필수 약관에 모두 동의해야 결제하기 버튼이 활성화돼요."}
                     </p>
                 </Section>
             </PaymentCheckoutTemplate>
 
-            {addressPickerOpen && !lockShippingToOrder ? (
+            {addressPickerOpen && !lockToStoredOrderAddress ? (
                 <PaymentAddressPickerDialog
                     addresses={checkout.addresses}
                     selectedId={addressId}

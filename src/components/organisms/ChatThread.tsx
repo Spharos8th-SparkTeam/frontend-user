@@ -15,6 +15,7 @@ type ChatThreadProps = {
     translatingMessageId?: string;
     freezeMessage?: string;
     notice?: string;
+    noticeActionLabel?: string;
     attachDisabled?: boolean;
     sending?: boolean;
     onDraftChange: (value: string) => void;
@@ -27,6 +28,7 @@ type ChatThreadProps = {
     onPurchaseRequest?: () => void;
     onReport: () => void;
     onLeave: () => void;
+    onNoticeAction?: () => void;
 };
 
 export function ChatThread({
@@ -38,6 +40,7 @@ export function ChatThread({
     translatingMessageId,
     freezeMessage,
     notice,
+    noticeActionLabel,
     attachDisabled = false,
     sending = false,
     onDraftChange,
@@ -50,6 +53,7 @@ export function ChatThread({
     onPurchaseRequest,
     onReport,
     onLeave,
+    onNoticeAction,
 }: ChatThreadProps) {
     const messageListRef = useRef<HTMLDivElement>(null);
 
@@ -90,9 +94,18 @@ export function ChatThread({
                 <ChatProductBar room={room} onPurchaseRequest={onPurchaseRequest} />
             </div>
             {notice ? (
-                <p className="shrink-0 border-b border-clay-line bg-clay-butter/40 px-4 py-2 text-xs text-[#7A5C00]">
-                    {notice}
-                </p>
+                <div className="flex shrink-0 items-center justify-between gap-3 border-b border-clay-line bg-clay-butter/40 px-4 py-2">
+                    <p className="text-xs text-[#7A5C00]">{notice}</p>
+                    {onNoticeAction && noticeActionLabel ? (
+                        <Button
+                            variant="secondary"
+                            className="h-auto shrink-0 px-2 py-1 text-xs"
+                            onClick={onNoticeAction}
+                        >
+                            {noticeActionLabel}
+                        </Button>
+                    ) : null}
+                </div>
             ) : null}
             <div
                 ref={messageListRef}

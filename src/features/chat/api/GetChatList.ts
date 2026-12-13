@@ -14,6 +14,7 @@ import {
     type ChatRole,
     type ChatRoom,
 } from "@/features/chat/model/Chat";
+import { isPaymentTradeUuid } from "@/features/payment/model/PaymentCreate";
 import { PRODUCT_MOCK_LIST } from "@/features/product/mocks/ProductMock";
 
 const CHAT_ROOM_LIST = chatRoomsJson as ChatRoom[];
@@ -908,6 +909,11 @@ export function findChatPurchaseCheckoutContext(
 }
 
 export function canOpenChatPurchaseCheckout(purchaseId: string): boolean {
+    // 실거래 UUID는 결제 화면이 GET 거래 상세로 상품을 읽는다. 목업 스냅샷을 요구하지 않는다.
+    if (isPaymentTradeUuid(purchaseId)) {
+        return true;
+    }
+
     // 화면 렌더에서는 저장하지 않고 조회만 한다.
     return lookupChatPurchaseCheckoutContext(purchaseId) !== null;
 }

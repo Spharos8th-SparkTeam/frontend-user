@@ -12,6 +12,7 @@ import {
 } from "@/features/payment/model/PaymentCheckout";
 import { isPaymentTradeUuid } from "@/features/payment/model/PaymentCreate";
 import checkoutMocks from "@/features/payment/mocks/checkout.json";
+import { readCurrentProductCard } from "@/features/product/api/ReadCurrentProductCard";
 
 export type PaymentCheckoutAuthReason = Extract<
     ShippingAddressAuthFailureReason,
@@ -145,6 +146,16 @@ function pickDefaultAddressId(addresses: ShippingAddress[]): string {
     return defaultAddress?.id ?? "";
 }
 
+function readStoredOrderShippingAddress(value: string | undefined): string {
+    const trimmed = value?.trim() ?? "";
+
+    if (trimmed === "" || trimmed === "-") {
+        return "";
+    }
+
+    return trimmed;
+}
+
 type CheckoutProductSource = {
     purchaseUuid: string;
     roomId?: string;
@@ -236,15 +247,35 @@ async function readCheckoutProductFromTrade(tradeUuid: string): Promise<Checkout
     }
 }
 
+async function withCurrentCheckoutProduct(
+    source: CheckoutProductSource,
+): Promise<CheckoutProductSource> {
+    const card = await readCurrentProductCard(source.product.id);
+
+    if (!card) {
+        return source;
+    }
+
+    return {
+        ...source,
+        product: {
+            ...source.product,
+            title: card.title || source.product.title,
+            imageUrl: card.imageUrl || source.product.imageUrl,
+            price: card.price,
+        },
+    };
+}
+
 async function resolveCheckoutProduct(purchaseUuid: string): Promise<CheckoutProductSource> {
     const fromChat = readCheckoutProductFromChat(purchaseUuid);
 
     if (fromChat) {
-        return fromChat;
+        return withCurrentCheckoutProduct(fromChat);
     }
 
     if (isPaymentTradeUuid(purchaseUuid)) {
-        return readCheckoutProductFromTrade(purchaseUuid.trim());
+        return withCurrentCheckoutProduct(await readCheckoutProductFromTrade(purchaseUuid.trim()));
     }
 
     throw new Error(
@@ -274,9 +305,10 @@ export async function getPaymentCheckout(
     expectedMemberId: string,
 ): Promise<PaymentCheckout> {
     const raw = await resolveCheckoutProduct(purchaseUuid);
+    const storedOrderAddress = readStoredOrderShippingAddress(raw.orderShippingAddress);
 
-    // 실거래는 주문 배송지를 보여 준다. 주소록 조회 실패가 결제를 막지 않게 한다.
-    if (raw.fromTrade) {
+    // 주문에 배송지가 없으면 구매자 주소록의 기본 배송지를 보여 준다.
+    if (raw.fromTrade && storedOrderAddress !== "") {
         return {
             purchaseUuid: raw.purchaseUuid,
             roomId: raw.roomId,
@@ -287,7 +319,7 @@ export async function getPaymentCheckout(
             amount: calcPaymentAmount(raw.product.price, raw.membershipApplied, raw.shippingFee),
             lockShippingToOrder: true,
             orderShippingRecipientName: raw.orderShippingRecipientName,
-            orderShippingAddress: raw.orderShippingAddress,
+            orderShippingAddress: storedOrderAddress,
         };
     }
 
@@ -307,6 +339,9 @@ export async function getPaymentCheckout(
         defaultAddressId: pickDefaultAddressId(addresses),
         customsCode: raw.customsCode,
         amount: calcPaymentAmount(raw.product.price, raw.membershipApplied, raw.shippingFee),
+        lockShippingToOrder: raw.fromTrade,
+        orderShippingRecipientName: raw.orderShippingRecipientName,
+        orderShippingAddress: storedOrderAddress,
     };
 }
 

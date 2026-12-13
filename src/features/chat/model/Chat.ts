@@ -146,3 +146,60 @@ export function canShowPaymentAction(message: ChatMessage, myRole: ChatRole): bo
         Boolean(message.purchaseId?.trim())
     );
 }
+
+export const CHAT_PURCHASE_SYSTEM_CODE = {
+    PURCHASE_REQUEST: CHAT_SYSTEM_CODE.PURCHASE_REQUEST,
+    PAYMENT_REQUEST: CHAT_SYSTEM_CODE.PAYMENT_REQUEST,
+    PURCHASE_REJECTED: CHAT_SYSTEM_CODE.PURCHASE_REJECTED,
+} as const;
+
+export type ChatPurchaseSystemCode =
+    (typeof CHAT_PURCHASE_SYSTEM_CODE)[keyof typeof CHAT_PURCHASE_SYSTEM_CODE];
+
+export function isChatPurchaseSystemCode(value: string): value is ChatPurchaseSystemCode {
+    return (Object.values(CHAT_PURCHASE_SYSTEM_CODE) as string[]).includes(value);
+}
+
+// 구매 서비스 상태 조회(#154) 전: 같은 purchaseId의 거절·결제 요청 카드로 단계를 읽는다.
+export function applyChatPurchasePhase(messages: ChatMessage[]): ChatMessage[] {
+    const rejectedPurchaseIds = new Set<string>();
+    const acceptedPurchaseIds = new Set<string>();
+
+    for (const message of messages) {
+        const purchaseId = message.purchaseId?.trim();
+
+        if (!purchaseId) {
+            continue;
+        }
+
+        if (message.systemCode === CHAT_SYSTEM_CODE.PURCHASE_REJECTED) {
+            rejectedPurchaseIds.add(purchaseId);
+        }
+
+        if (message.systemCode === CHAT_SYSTEM_CODE.PAYMENT_REQUEST) {
+            acceptedPurchaseIds.add(purchaseId);
+        }
+    }
+
+    return messages.map((message) => {
+        const purchaseId = message.purchaseId?.trim();
+
+        if (!purchaseId || !message.systemCode) {
+            return message;
+        }
+
+        if (rejectedPurchaseIds.has(purchaseId)) {
+            return { ...message, purchasePhase: CHAT_PURCHASE_PHASE.REJECTED };
+        }
+
+        if (acceptedPurchaseIds.has(purchaseId)) {
+            return { ...message, purchasePhase: CHAT_PURCHASE_PHASE.ACCEPTED };
+        }
+
+        if (message.systemCode === CHAT_SYSTEM_CODE.PURCHASE_REQUEST) {
+            return { ...message, purchasePhase: CHAT_PURCHASE_PHASE.AWAITING_ACCEPT };
+        }
+
+        return message;
+    });
+}
