@@ -8,6 +8,7 @@ import {
     fetchCancelReasons,
     fetchTradeDetail,
     fetchTradeShipment,
+    registerTradeShipment,
     rejectTrade,
     requestTrade,
     type CancelReason,
@@ -27,6 +28,9 @@ export type CancelReasonListResult =
 export type ShipmentLookupResult =
     | { ok: true; shipment: ShipmentDetail | null }
     | { ok: false; message: string; expired: boolean };
+
+export type ShipmentRegisterResult =
+    { ok: true; shipment: ShipmentDetail } | { ok: false; message: string; expired: boolean };
 
 export type TradeSnapshotResult =
     | { ok: true; productTitle: string; productPrice: number }
@@ -92,6 +96,33 @@ export async function getOrderShipment(tradeId: string): Promise<ShipmentLookupR
                 shipment: null,
             };
         }
+
+        return {
+            ok: false,
+            message,
+            expired: message === AUTH_SESSION_EXPIRED_MESSAGE,
+        };
+    }
+}
+
+export async function registerOrderShipment(input: {
+    tradeId: string;
+    courierName: string;
+    trackingNumber: string;
+}): Promise<ShipmentRegisterResult> {
+    try {
+        return {
+            ok: true,
+            shipment: await registerTradeShipment(input.tradeId, {
+                courierName: input.courierName,
+                trackingNumber: input.trackingNumber,
+            }),
+        };
+    } catch (error) {
+        const message =
+            error instanceof Error && error.message.trim() !== ""
+                ? error.message.trim()
+                : "운송장을 등록하지 못했습니다.";
 
         return {
             ok: false,
