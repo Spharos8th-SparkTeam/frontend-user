@@ -11,7 +11,7 @@ import {
     getSettingMenuList,
     getTradeMenuList,
 } from "@/features/mypage/model/MyPageMenu";
-import { useSellerPublicProfile } from "@/features/product/model/SellerPublicProfile";
+import { useMemberOwnProfile } from "@/features/mypage/model/MemberOwnProfile";
 import { useWishedIds } from "@/features/product/model/WishList";
 import { translate } from "@/shared/config/Locale";
 
@@ -83,11 +83,14 @@ export function MyPage() {
     return (
         <MyPageTemplate
             profile={{
-                avatarInitial: member?.name ?? GUEST_AVATAR_INITIAL,
-                avatarImageUrl: member ? sellerProfile?.imageUrl : undefined,
+                avatarInitial: displayName ?? GUEST_AVATAR_INITIAL,
+                avatarImageUrl: member ? ownProfile?.imageUrl : undefined,
+                avatarFallbackImageUrl: member ? member.imageUrl : undefined,
                 eyebrow: "MY",
-                title: member?.name ?? translate(locale, "myPageTitle"),
-                description: member?.email ?? translate(locale, "myPageGuestDescription"),
+                title: displayName ?? (member ? member.name : translate(locale, "myPageTitle")),
+                description:
+                    displayEmail ??
+                    (member ? member.email : translate(locale, "myPageGuestDescription")),
                 stats: [
                     {
                         label: translate(locale, "myPageStatWish"),
