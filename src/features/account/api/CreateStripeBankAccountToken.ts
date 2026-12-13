@@ -26,33 +26,41 @@ export async function createStripeBankAccountToken(
         };
     }
 
-    const stripe = await loadStripe(publishableKey);
+    try {
+        const stripe = await loadStripe(publishableKey);
 
-    if (!stripe) {
-        return { ok: false, message: "Stripe를 불러오지 못했어요." };
-    }
+        if (!stripe) {
+            return { ok: false, message: "Stripe를 불러오지 못했어요." };
+        }
 
-    const result = await stripe.createToken("bank_account", {
-        country: "US",
-        currency: "usd",
-        routing_number: draft.routingNumber.replace(/\D/g, ""),
-        account_number: draft.accountNumber.replace(/\s/g, ""),
-        account_holder_name: draft.accountHolderName.trim(),
-        account_holder_type: draft.accountHolderType,
-    });
+        const result = await stripe.createToken("bank_account", {
+            country: "US",
+            currency: "usd",
+            routing_number: draft.routingNumber.replace(/\D/g, ""),
+            account_number: draft.accountNumber.replace(/\s/g, ""),
+            account_holder_name: draft.accountHolderName.trim(),
+            account_holder_type: draft.accountHolderType,
+        });
 
-    if (result.error) {
+        if (result.error) {
+            return {
+                ok: false,
+                message: result.error.message || "은행 계좌 토큰을 만들지 못했어요.",
+            };
+        }
+
+        const token = result.token?.id?.trim() ?? "";
+
+        if (!token.startsWith("btok_")) {
+            return { ok: false, message: "은행 계좌 토큰 형식이 올바르지 않아요." };
+        }
+
+        return { ok: true, bankAccountToken: token };
+    } catch (error) {
         return {
             ok: false,
-            message: result.error.message || "은행 계좌 토큰을 만들지 못했어요.",
+            message:
+                error instanceof Error ? error.message : "은행 계좌 토큰을 만들지 못했어요.",
         };
     }
-
-    const token = result.token?.id?.trim() ?? "";
-
-    if (!token.startsWith("btok_")) {
-        return { ok: false, message: "은행 계좌 토큰 형식이 올바르지 않아요." };
-    }
-
-    return { ok: true, bankAccountToken: token };
 }

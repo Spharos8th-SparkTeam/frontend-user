@@ -6,8 +6,14 @@ export type PayoutAccountAuthFailureReason =
     | "unauthorized"
     | "member_mismatch"
     | "not_ready"
-    | "unavailable";
+    | "unavailable"
+    | "unregistered";
 
 export type PayoutAccountActionResult<T = void> =
     | ({ ok: true } & (T extends void ? object : { data: T }))
-    | { ok: false; message: string; reason?: PayoutAccountAuthFailureReason };
+    | {
+          ok: false;
+          message: string;
+          reason?: PayoutAccountAuthFailureReason;
+          code?: number;
+      };

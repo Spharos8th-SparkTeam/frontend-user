@@ -42,6 +42,7 @@ const STRIPE_SYNC_RETRY_DELAY_MS = 1500;
 const STRIPE_SYNC_RETRY_LIMIT = 2;
 
 type AccountsSnapshot = {
+    ok: boolean;
     status?: PayoutRegistrationStatus;
     accounts: BankAccount[];
 };
@@ -56,7 +57,7 @@ function markStripeReturnPending() {
     try {
         sessionStorage.setItem(STRIPE_RETURN_FLAG_KEY, "1");
     } catch {
-        // private mode 등에서는 플래그 없이 진입 sync만 한다.
+        // private mode 등에서는 플래그 없이 목록·상태만 조회한다.
     }
 }
 
@@ -153,6 +154,7 @@ export function BankAccountPage() {
         withSync: boolean,
     ): Promise<AccountsSnapshot> {
         let syncedAccounts: BankAccount[] | undefined;
+        let ok = true;
 
         if (withSync) {
             const synced = await syncPayoutAccounts(expectedMemberId);
@@ -168,9 +170,12 @@ export function BankAccountPage() {
                 clearDisplayMember();
                 setLoginOpen(true);
                 setNotice({ text: synced.message, tone: "error" });
-                return { accounts: [] };
-            } else if (synced.reason !== "unavailable") {
-                // 매핑 전 sync 404는 목록 조회로 이어간다.
+                return { ok: false, accounts: [] };
+            } else if (synced.reason === "unregistered") {
+                // 미등록 회원의 sync 404/4201은 정상이다. 상태·목록 조회로 이어간다.
+            } else {
+                // 502·503 포함 sync 실패는 목록이 남아 있어도 오류로 남긴다.
+                ok = false;
                 setNotice({ text: synced.message, tone: "error" });
             }
         }
@@ -183,6 +188,8 @@ export function BankAccountPage() {
         let nextStatus: PayoutRegistrationStatus | undefined;
 
         if (!statusResult.ok) {
+            ok = false;
+
             if (
                 statusResult.reason === "expired" ||
                 statusResult.reason === "unauthorized"
@@ -198,6 +205,8 @@ export function BankAccountPage() {
         }
 
         if (!listResult.ok) {
+            ok = false;
+
             if (
                 listResult.reason === "expired" ||
                 listResult.reason === "unauthorized"
@@ -209,12 +218,12 @@ export function BankAccountPage() {
             const fallback = syncedAccounts ?? [];
             setAccounts(fallback);
             setNotice({ text: listResult.message, tone: "error" });
-            return { status: nextStatus, accounts: fallback };
+            return { ok, status: nextStatus, accounts: fallback };
         }
 
         const nextAccounts = pickAccountsForDisplay(syncedAccounts, listResult.data.accounts);
         setAccounts(nextAccounts);
-        return { status: nextStatus, accounts: nextAccounts };
+        return { ok, status: nextStatus, accounts: nextAccounts };
     }
 
     useEffect(() => {
@@ -239,8 +248,8 @@ export function BankAccountPage() {
         let cancelled = false;
 
         void (async () => {
-            // return-url은 쿼리 없이 /mypage/accounts 이므로 진입 시 sync로 계좌를 저장한다.
-            let snapshot = await refreshAccounts(memberId, true);
+            // 일반 진입은 목록·상태만 본다. sync는 Stripe 기본 계좌로 DB 기본값을 덮을 수 있다.
+            let snapshot = await refreshAccounts(memberId, justReturnedFromStripe);
 
             if (cancelled) {
                 return;
@@ -267,7 +276,7 @@ export function BankAccountPage() {
                 return;
             }
 
-            if (justReturnedFromStripe) {
+            if (justReturnedFromStripe && snapshot.ok) {
                 setNotice({
                     text:
                         snapshot.accounts.length > 1
@@ -364,32 +373,40 @@ export function BankAccountPage() {
         setFormError("");
         setNotice(null);
 
-        const tokenResult = await createStripeBankAccountToken(draft);
+        try {
+            const tokenResult = await createStripeBankAccountToken(draft);
 
-        if (!tokenResult.ok) {
-            setSubmitting(false);
-            setFormError(tokenResult.message);
-            return;
-        }
-
-        const result = await addPayoutBankAccount(memberId, tokenResult.bankAccountToken);
-
-        setSubmitting(false);
-
-        if (!result.ok) {
-            if (result.reason === "expired" || result.reason === "unauthorized") {
-                clearDisplayMember();
-                setLoginOpen(true);
+            if (!tokenResult.ok) {
+                setFormError(tokenResult.message);
+                return;
             }
 
-            setFormError(result.message);
-            return;
-        }
+            const result = await addPayoutBankAccount(memberId, tokenResult.bankAccountToken);
 
-        // add API가 sync까지 하므로 목록·상태만 다시 읽어 기존+신규를 모두 반영한다.
-        await refreshAccounts(memberId, false);
-        setFormOpen(false);
-        setNotice({ text: "은행 계좌를 추가했어요.", tone: "success" });
+            if (!result.ok) {
+                if (result.reason === "expired" || result.reason === "unauthorized") {
+                    clearDisplayMember();
+                    setLoginOpen(true);
+                }
+
+                setFormError(result.message);
+                return;
+            }
+
+            // add API가 sync까지 하므로 목록·상태만 다시 읽어 기존+신규를 모두 반영한다.
+            const snapshot = await refreshAccounts(memberId, false);
+            setFormOpen(false);
+
+            if (snapshot.ok) {
+                setNotice({ text: "은행 계좌를 추가했어요.", tone: "success" });
+            }
+        } catch (error) {
+            setFormError(
+                error instanceof Error ? error.message : "은행 계좌를 추가하지 못했어요.",
+            );
+        } finally {
+            setSubmitting(false);
+        }
     }
 
     async function handleSetDefault(account: BankAccount) {
@@ -399,16 +416,23 @@ export function BankAccountPage() {
         }
 
         setSubmitting(true);
-        const result = await markDefaultPayoutAccount(memberId, account.id);
-        setSubmitting(false);
 
-        if (!result.ok) {
-            setNotice({ text: result.message, tone: "error" });
-            return;
+        try {
+            const result = await markDefaultPayoutAccount(memberId, account.id);
+
+            if (!result.ok) {
+                setNotice({ text: result.message, tone: "error" });
+                return;
+            }
+
+            const snapshot = await refreshAccounts(memberId, false);
+
+            if (snapshot.ok) {
+                setNotice({ text: "기본 계좌로 지정했어요.", tone: "success" });
+            }
+        } finally {
+            setSubmitting(false);
         }
-
-        await refreshAccounts(memberId, false);
-        setNotice({ text: "기본 계좌로 지정했어요.", tone: "success" });
     }
 
     async function handleDeleteConfirm() {
@@ -418,18 +442,25 @@ export function BankAccountPage() {
         }
 
         setSubmitting(true);
-        const result = await deletePayoutAccount(memberId, deleteTarget.id);
-        setSubmitting(false);
 
-        if (!result.ok) {
-            setNotice({ text: result.message, tone: "error" });
+        try {
+            const result = await deletePayoutAccount(memberId, deleteTarget.id);
+
+            if (!result.ok) {
+                setNotice({ text: result.message, tone: "error" });
+                setDeleteTarget(null);
+                return;
+            }
+
             setDeleteTarget(null);
-            return;
-        }
+            const snapshot = await refreshAccounts(memberId, false);
 
-        setDeleteTarget(null);
-        await refreshAccounts(memberId, false);
-        setNotice({ text: "계좌를 삭제했어요.", tone: "success" });
+            if (snapshot.ok) {
+                setNotice({ text: "계좌를 삭제했어요.", tone: "success" });
+            }
+        } finally {
+            setSubmitting(false);
+        }
     }
 
     if (!ready) {

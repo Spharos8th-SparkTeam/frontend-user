@@ -104,8 +104,11 @@ export function validateShippingAddressDraft(
         return "수령인 이름을 입력해 주세요.";
     }
 
-    if (draft.phoneNumber.trim().replace(/\s/g, "").length < 8) {
-        return "연락처를 입력해 주세요.";
+    const phone = draft.phoneNumber.trim();
+    const digits = phone.replace(/\D/g, "");
+
+    if (!/^\+?[\d\s()-]+$/.test(phone) || digits.length < 8) {
+        return "올바른 연락처를 입력해 주세요.";
     }
 
     if (draft.addressLine.trim() === "") {

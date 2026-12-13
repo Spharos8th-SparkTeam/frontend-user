@@ -154,25 +154,45 @@ async function requestAuthorized(
     });
 }
 
-async function readUserApiError(response: Response): Promise<string | undefined> {
+function readErrorCode(value: unknown): number | undefined {
+    if (typeof value === "number" && Number.isFinite(value)) {
+        return value;
+    }
+
+    if (typeof value === "string" && value.trim() !== "") {
+        const parsed = Number(value);
+
+        if (Number.isFinite(parsed)) {
+            return parsed;
+        }
+    }
+
+    return undefined;
+}
+
+async function readUserApiError(
+    response: Response,
+): Promise<{ message?: string; code?: number }> {
     try {
         const body: unknown = await response.json();
 
         if (!isRecord(body)) {
-            return undefined;
+            return {};
         }
 
-        if (typeof body.message === "string" && body.message.trim() !== "") {
-            return body.message.trim();
-        }
+        const message =
+            typeof body.message === "string" && body.message.trim() !== ""
+                ? body.message.trim()
+                : typeof body.detail === "string" && body.detail.trim() !== ""
+                  ? body.detail.trim()
+                  : undefined;
 
-        if (typeof body.detail === "string" && body.detail.trim() !== "") {
-            return body.detail.trim();
-        }
-
-        return undefined;
+        return {
+            message,
+            code: readErrorCode(body.code) ?? readErrorCode(body.errorCode),
+        };
     } catch {
-        return undefined;
+        return {};
     }
 }
 
@@ -180,7 +200,9 @@ async function toHttpFailure(
     response: Response,
     fallbackMessage: string,
 ): Promise<Extract<PayoutAccountActionResult, { ok: false }>> {
-    const detail = await readUserApiError(response);
+    const error = await readUserApiError(response);
+    const detail = error.message;
+    const code = error.code;
 
     if (response.status === 401) {
         await clearAuthSession();
@@ -188,6 +210,7 @@ async function toHttpFailure(
         return {
             ok: false,
             reason: "unauthorized",
+            code,
             message: detail ?? AUTH_SESSION_EXPIRED_MESSAGE,
         };
     }
@@ -196,6 +219,7 @@ async function toHttpFailure(
         return {
             ok: false,
             reason: "not_ready",
+            code,
             message: detail ?? fallbackMessage,
         };
     }
@@ -204,12 +228,14 @@ async function toHttpFailure(
         return {
             ok: false,
             reason: "unavailable",
+            code,
             message: detail ?? fallbackMessage,
         };
     }
 
     return {
         ok: false,
+        code,
         message: detail ?? fallbackMessage,
     };
 }
@@ -437,10 +463,24 @@ export async function syncPayoutAccounts(
         );
 
         if (!response.ok) {
-            return toHttpFailure(
+            const failure = await toHttpFailure(
                 response,
                 `정산 계좌를 동기화하지 못했어요. (${response.status})`,
             );
+
+            // 매핑이 없으면 404/4201이다. 미등록 회원은 오류가 아니라 목록·상태 조회로 이어간다.
+            if (
+                failure.reason !== "unauthorized" &&
+                failure.reason !== "expired" &&
+                (response.status === 404 || failure.code === 4201)
+            ) {
+                return {
+                    ...failure,
+                    reason: "unregistered",
+                };
+            }
+
+            return failure;
         }
 
         const body: unknown = await response.json();
