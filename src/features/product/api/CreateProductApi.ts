@@ -1,7 +1,6 @@
 "use server";
 
-import { readAuthorizedMemberId } from "@/features/auth/api/AuthSessionCookie";
-import { issueProductInternalToken } from "@/features/media/api/ProductInternalToken";
+import { readAuthAccessToken, readAuthorizedMemberId } from "@/features/auth/api/AuthSessionCookie";
 
 const PRODUCT_API_TIMEOUT_MS = 60_000;
 const PRODUCT_CREATE_PATH = "/api/v1/products";
@@ -81,19 +80,10 @@ export async function createProduct(input: CreateProductRequest): Promise<Create
         return { ok: false, message: "미디어는 1~10개까지 올릴 수 있어요." };
     }
 
-    let internalToken: string;
+    const authorization = await readAuthAccessToken();
 
-    try {
-        internalToken = await issueProductInternalToken(memberId);
-    } catch (error) {
-        return {
-            ok: false,
-            status: 503,
-            message:
-                error instanceof Error && error.message.trim() !== ""
-                    ? error.message.trim()
-                    : "내부 인증 토큰을 만들지 못했어요.",
-        };
+    if (!authorization) {
+        return { ok: false, message: "로그인이 필요해요.", status: 401 };
     }
 
     let response: Response;
@@ -104,8 +94,7 @@ export async function createProduct(input: CreateProductRequest): Promise<Create
             headers: {
                 Accept: "application/json",
                 "Content-Type": "application/json",
-                "X-Member-UUID": memberId,
-                "X-Internal-Token": internalToken,
+                Authorization: authorization,
             },
             body: JSON.stringify({
                 title,
