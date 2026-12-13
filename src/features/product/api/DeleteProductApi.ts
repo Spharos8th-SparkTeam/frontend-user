@@ -1,7 +1,6 @@
 "use server";
 
-import { readAuthorizedMemberId } from "@/features/auth/api/AuthSessionCookie";
-import { issueProductInternalToken } from "@/features/media/api/ProductInternalToken";
+import { readAuthAccessToken, readAuthorizedMemberId } from "@/features/auth/api/AuthSessionCookie";
 
 const PRODUCT_API_TIMEOUT_MS = 60_000;
 const PRODUCT_DELETE_PATH = "/api/v1/products";
@@ -49,19 +48,10 @@ export async function deleteProduct(productUuidInput: string): Promise<DeletePro
         return { ok: false, message: "상품 정보가 올바르지 않아요." };
     }
 
-    let internalToken: string;
+    const authorization = await readAuthAccessToken();
 
-    try {
-        internalToken = await issueProductInternalToken(memberId);
-    } catch (error) {
-        return {
-            ok: false,
-            status: 503,
-            message:
-                error instanceof Error && error.message.trim() !== ""
-                    ? error.message.trim()
-                    : "내부 인증 토큰을 만들지 못했어요.",
-        };
+    if (!authorization) {
+        return { ok: false, message: "로그인이 필요해요.", status: 401 };
     }
 
     let response: Response;
@@ -71,8 +61,7 @@ export async function deleteProduct(productUuidInput: string): Promise<DeletePro
             method: "DELETE",
             headers: {
                 Accept: "application/json",
-                "X-Member-UUID": memberId,
-                "X-Internal-Token": internalToken,
+                Authorization: authorization,
             },
             cache: "no-store",
             signal: AbortSignal.timeout(PRODUCT_API_TIMEOUT_MS),

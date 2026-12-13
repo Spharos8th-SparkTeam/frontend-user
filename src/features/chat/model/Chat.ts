@@ -58,7 +58,7 @@ export type ChatRoom = {
     productId: string;
     productTitle: string;
     productImageUrl: string;
-    productPrice: number;
+    productPrice?: number;
     productStatus: string;
     sellerId: string;
     peerName: string;
