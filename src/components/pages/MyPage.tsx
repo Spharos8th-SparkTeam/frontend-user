@@ -20,12 +20,14 @@ const GUEST_AVATAR_INITIAL = "S";
 export function MyPage() {
     const locale = usePageLocale();
     const { member, clearDisplayMember } = useMemberSession();
-    const sellerProfile = useSellerPublicProfile(member?.memberId);
+    const ownProfile = useMemberOwnProfile(member?.memberId);
     const wishedIds = useWishedIds();
     const [summary, setSummary] = useState<MyPageSummary | null>(null);
     const [countError, setCountError] = useState("");
     const memberId = member?.memberId;
     const loggedIn = member !== null;
+    const displayName = ownProfile?.nickname || member?.name;
+    const displayEmail = ownProfile?.email || member?.email;
 
     useEffect(() => {
         if (!loggedIn) {
