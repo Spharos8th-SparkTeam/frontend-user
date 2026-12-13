@@ -65,6 +65,7 @@ export type Order = {
     paidAt?: string;
     paymentRefundedAt?: string;
     shippingAddress: string;
+    shippingRecipientName?: string;
     returnAddress?: string;
     customsCode: string;
     trackingNumber?: string;

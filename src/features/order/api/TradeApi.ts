@@ -113,12 +113,14 @@ async function readErrorMessage(response: Response): Promise<string | undefined>
 }
 
 async function requestTradeApi(path: string): Promise<unknown> {
-    await readTradeMemberUuid();
+    // Access Token을 먼저 요구한다. 비서명 세션 UUID만으로는 Gateway 호출을 열지 않는다.
     const authorization = await readAuthAccessToken();
 
     if (!authorization) {
         throw new Error("로그인이 필요합니다.");
     }
+
+    await readTradeMemberUuid();
 
     let response: Response;
 
@@ -345,6 +347,8 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
         readString(value.buyerAddressDetail) ?? null,
         readString(value.buyerPostcode) ?? null,
     );
+    const shippingRecipientName = readString(value.buyerRecipientName)?.trim();
+    const customsClearanceCode = readString(value.customsClearanceCode)?.trim();
 
     return {
         id: tradeId,
@@ -369,7 +373,8 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
         paymentStatus,
         paidAt,
         shippingAddress,
-        customsCode: "-",
+        shippingRecipientName: shippingRecipientName || undefined,
+        customsCode: customsClearanceCode || "-",
         shippingFee: deliveryFee,
         settlementAmount,
         settlementStatus,

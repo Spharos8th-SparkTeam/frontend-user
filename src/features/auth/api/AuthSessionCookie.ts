@@ -49,7 +49,8 @@ type AccessTokenClaimsState =
     | { ok: true; memberId: string; expiresAtMs: number }
     | { ok: false; reason: "expired" | "invalid" };
 
-// 서명은 검증하지 않는다. exp·sub 형태와 memberId 바인딩만 확인한다.
+// 서명은 Gateway·백엔드가 검증한다. FE는 exp·sub 형태와 memberId 바인딩만 보고,
+// 이 값으로 내부 인증 토큰을 발급하지 않는다.
 function readAccessTokenClaims(token: string, expectedMemberId?: string): AccessTokenClaimsState {
     try {
         const payload = decodeJwt(token);
