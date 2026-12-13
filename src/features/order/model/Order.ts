@@ -59,7 +59,9 @@ export type Order = {
     // 거래 상세에 있으면 결제 서비스 GET /api/v1/payments/{paymentUuid}로 보강한다.
     paymentUuid?: string;
     paymentMethod?: string;
+    // 화면 라벨. 결제 서비스 원장 코드는 paymentStatusCode에 둔다.
     paymentStatus?: string;
+    paymentStatusCode?: string;
     paymentAmount?: number;
     paymentCurrencyCode?: string;
     paidAt?: string;

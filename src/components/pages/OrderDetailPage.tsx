@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/atoms/Button";
 import { ConfirmDialog } from "@/components/organisms/ConfirmDialog";
 import { OrderCancelDialog } from "@/components/organisms/OrderCancelDialog";
 import { OrderPaymentSection } from "@/components/organisms/OrderPaymentSection";
 import { OrderProductSection } from "@/components/organisms/OrderProductSection";
+import { OrderRefundDialog } from "@/components/organisms/OrderRefundDialog";
 import { OrderReviewForm } from "@/components/organisms/OrderReviewForm";
 import { TrackingDialog } from "@/components/organisms/TrackingDialog";
 import { OrderDetailTemplate } from "@/components/templates/OrderDetailTemplate";
@@ -29,12 +30,29 @@ import {
     type OrderFilter,
     type OrderTab,
 } from "@/features/order/model/Order";
+import { getRefundDetail, refundPayment } from "@/features/payment/api/PaymentApi";
+import {
+    canRequestPaymentRefund,
+    clearRefundIdempotencyKey,
+    ensureRefundIdempotencyKey,
+    isOpenRefundStatus,
+    readRefundAttempt,
+    replaceRefundIdempotencyKeyIfFailed,
+    type RefundDetail,
+} from "@/features/payment/model/PaymentRefund";
 
 type OrderDetailPageProps = {
     orderId: string;
     tab: OrderTab;
     listFilter?: OrderFilter;
 };
+
+const REFUND_POLL_MAX = 8;
+const REFUND_POLL_INTERVAL_MS = 2500;
+
+function isLoginExpiredMessage(message: string): boolean {
+    return message === AUTH_SESSION_EXPIRED_MESSAGE || message.includes("로그인");
+}
 
 export function OrderDetailPage({
     orderId,
@@ -48,11 +66,15 @@ export function OrderDetailPage({
     const [loadError, setLoadError] = useState("");
     const [cancelOpen, setCancelOpen] = useState(false);
     const [confirmOpen, setConfirmOpen] = useState(false);
+    const [refundOpen, setRefundOpen] = useState(false);
     const [trackOpen, setTrackOpen] = useState(false);
     const [message, setMessage] = useState("");
     const [actionError, setActionError] = useState("");
     const [submitting, setSubmitting] = useState(false);
     const [reloadKey, setReloadKey] = useState(0);
+    const [refund, setRefund] = useState<RefundDetail | null>(null);
+    const [refundError, setRefundError] = useState("");
+    const refundStatusRef = useRef("");
 
     const expireSession = useCallback(
         (detail: string) => {
@@ -69,6 +91,7 @@ export function OrderDetailPage({
         async function loadDetail() {
             if (!member) {
                 setOrder(null);
+                setRefund(null);
                 setLoadError("로그인이 필요합니다.");
                 setLoading(false);
                 return;
@@ -86,6 +109,7 @@ export function OrderDetailPage({
 
                 if (!detail) {
                     setOrder(null);
+                    setRefund(null);
                     setLoadError("거래를 찾을 수 없어요.");
                     return;
                 }
@@ -118,6 +142,7 @@ export function OrderDetailPage({
                 }
 
                 setOrder(null);
+                setRefund(null);
 
                 const detail =
                     error instanceof Error ? error.message : "거래 상세를 불러오지 못했습니다.";
@@ -142,10 +167,91 @@ export function OrderDetailPage({
         };
     }, [orderId, tab, member, expireSession, reloadKey]);
 
+    useEffect(() => {
+        let cancelled = false;
+        let attempts = 0;
+        let timer: number | undefined;
+
+        async function loadRefund() {
+            if (
+                !member ||
+                !order ||
+                order.tab !== ORDER_TAB.BUY ||
+                !order.paymentUuid ||
+                (order.paymentStatusCode !== "SUCCEEDED" && order.paymentStatusCode !== "REFUNDED")
+            ) {
+                setRefund(null);
+                setRefundError("");
+                return;
+            }
+
+            const result = await getRefundDetail(order.paymentUuid);
+
+            if (cancelled) {
+                return;
+            }
+
+            attempts += 1;
+
+            if (!result.ok) {
+                if (isLoginExpiredMessage(result.message)) {
+                    expireSession(result.message);
+                    return;
+                }
+
+                if (result.notFound) {
+                    setRefund(null);
+                    refundStatusRef.current = "";
+                    setRefundError("");
+                    return;
+                }
+
+                if (isOpenRefundStatus(refundStatusRef.current) && attempts < REFUND_POLL_MAX) {
+                    timer = window.setTimeout(() => {
+                        void loadRefund();
+                    }, REFUND_POLL_INTERVAL_MS);
+                    return;
+                }
+
+                setRefundError(result.message);
+                return;
+            }
+
+            setRefund(result.detail);
+            refundStatusRef.current = result.detail.refundStatus;
+            setRefundError("");
+
+            if (result.detail.refundStatus === "FAILED") {
+                replaceRefundIdempotencyKeyIfFailed(order.paymentUuid, result.detail.refundStatus);
+            }
+
+            if (result.detail.refundStatus === "SUCCEEDED") {
+                clearRefundIdempotencyKey(order.paymentUuid);
+            }
+
+            if (isOpenRefundStatus(result.detail.refundStatus) && attempts < REFUND_POLL_MAX) {
+                timer = window.setTimeout(() => {
+                    void loadRefund();
+                }, REFUND_POLL_INTERVAL_MS);
+            }
+        }
+
+        void loadRefund();
+
+        return () => {
+            cancelled = true;
+
+            if (timer !== undefined) {
+                window.clearTimeout(timer);
+            }
+        };
+    }, [member, order, expireSession, reloadKey]);
+
     const handleExpired = useCallback(
         (detail: string) => {
             setCancelOpen(false);
             setConfirmOpen(false);
+            setRefundOpen(false);
             setTrackOpen(false);
             expireSession(detail);
         },
@@ -210,6 +316,58 @@ export function OrderDetailPage({
         setReloadKey((key) => key + 1);
     }
 
+    async function refundTradeAction(reason: string) {
+        if (!order?.paymentUuid || submitting) {
+            return;
+        }
+
+        setSubmitting(true);
+        setActionError("");
+
+        const storedReason = readRefundAttempt(order.paymentUuid)?.reason;
+        const requestReason =
+            refund?.refundStatus && refund.refundStatus !== "FAILED" && storedReason
+                ? storedReason
+                : reason;
+        const idempotencyKey = ensureRefundIdempotencyKey(order.paymentUuid, requestReason);
+        const result = await refundPayment({
+            paymentUuid: order.paymentUuid,
+            reason: requestReason,
+            idempotencyKey,
+        });
+
+        setSubmitting(false);
+
+        if (!result.ok) {
+            if (isLoginExpiredMessage(result.message)) {
+                handleExpired(result.message);
+                return;
+            }
+
+            setActionError(result.message);
+            return;
+        }
+
+        if (result.refund.refundStatus === "FAILED") {
+            replaceRefundIdempotencyKeyIfFailed(order.paymentUuid, result.refund.refundStatus);
+            setActionError("환불이 실패했어요. 사유를 확인한 뒤 다시 요청할 수 있어요.");
+            setReloadKey((key) => key + 1);
+            return;
+        }
+
+        if (result.refund.refundStatus === "SUCCEEDED") {
+            clearRefundIdempotencyKey(order.paymentUuid);
+        }
+
+        setRefundOpen(false);
+        setMessage(
+            result.refund.refundStatus === "PROCESSING"
+                ? "환불 요청을 접수했어요. 처리가 끝나면 상태가 바뀝니다."
+                : "환불을 요청했어요.",
+        );
+        setReloadKey((key) => key + 1);
+    }
+
     if (loading) {
         return (
             <p className="mx-auto max-w-4xl pt-10 text-sm text-[#6B678A]">
@@ -230,6 +388,17 @@ export function OrderDetailPage({
     const showCancel = canCancelTrade(order);
     const showConfirm = canConfirmPurchase(order);
     const showReview = canWriteReview(order);
+    const showRefund = canRequestPaymentRefund({
+        tab: order.tab,
+        paymentUuid: order.paymentUuid,
+        paymentStatusCode: order.paymentStatusCode,
+        refundStatus: refund?.refundStatus,
+    });
+    const refundInitialReason =
+        refund?.refundStatus === "FAILED"
+            ? refund.reason
+            : ((order.paymentUuid ? readRefundAttempt(order.paymentUuid)?.reason : undefined) ??
+              "");
 
     return (
         <>
@@ -245,6 +414,9 @@ export function OrderDetailPage({
                         {message ? <p className="text-sm text-[#2F7D4A]">{message}</p> : null}
                         {actionError ? (
                             <p className="text-sm text-[#8454E8]">{actionError}</p>
+                        ) : null}
+                        {refundError ? (
+                            <p className="text-sm text-[#8454E8]">{refundError}</p>
                         ) : null}
                         <div className="flex flex-wrap gap-2">
                             <Button variant="secondary" onClick={() => setTrackOpen(true)}>
@@ -279,6 +451,18 @@ export function OrderDetailPage({
                                     거래 취소
                                 </Button>
                             ) : null}
+                            {showRefund ? (
+                                <Button
+                                    variant="secondary"
+                                    onClick={() => {
+                                        setActionError("");
+                                        setMessage("");
+                                        setRefundOpen(true);
+                                    }}
+                                >
+                                    결제 환불
+                                </Button>
+                            ) : null}
                         </div>
                         {showConfirm ? (
                             <p className="text-sm leading-6 text-[#6B678A]">
@@ -292,6 +476,17 @@ export function OrderDetailPage({
                                 처리됩니다.
                             </p>
                         ) : null}
+                        {showRefund ? (
+                            <p className="text-sm leading-6 text-[#6B678A]">
+                                결제 완료 건은 전액 환불을 요청할 수 있어요. 구매 서비스의 거래 상태
+                                검증은 후속입니다.
+                            </p>
+                        ) : null}
+                        {refund && isOpenRefundStatus(refund.refundStatus) ? (
+                            <p className="text-sm leading-6 text-[#6B678A]">
+                                환불이 진행 중이에요. 완료되면 결제 상태가 환불 완료로 바뀝니다.
+                            </p>
+                        ) : null}
                         {showReview ? (
                             <OrderReviewForm
                                 onSubmit={() => {
@@ -303,7 +498,7 @@ export function OrderDetailPage({
                 }
             >
                 <OrderProductSection order={order} />
-                <OrderPaymentSection order={order} />
+                <OrderPaymentSection order={order} refund={refund} />
             </OrderDetailTemplate>
             {cancelOpen ? (
                 <OrderCancelDialog
@@ -319,6 +514,22 @@ export function OrderDetailPage({
                         void cancelTradeAction(input);
                     }}
                     onExpired={handleExpired}
+                />
+            ) : null}
+            {refundOpen ? (
+                <OrderRefundDialog
+                    productTitle={order.productTitle}
+                    initialReason={refundInitialReason}
+                    submitting={submitting}
+                    errorMessage={actionError}
+                    onCancel={() => {
+                        if (!submitting) {
+                            setRefundOpen(false);
+                        }
+                    }}
+                    onConfirm={(reason) => {
+                        void refundTradeAction(reason);
+                    }}
                 />
             ) : null}
             {confirmOpen ? (

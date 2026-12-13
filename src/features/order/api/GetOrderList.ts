@@ -13,13 +13,11 @@ import {
     type OrderFilter,
     type OrderTab,
 } from "@/features/order/model/Order";
-import {
-    getPaymentDetail,
-    isPaymentDetailConfigured,
-} from "@/features/payment/api/PaymentApi";
+import { getPaymentDetail, isPaymentDetailConfigured } from "@/features/payment/api/PaymentApi";
 
 export async function getOrderList(tab: OrderTab, filter: OrderFilter): Promise<Order[]> {
-    const list = tab === ORDER_TAB.SALE ? await fetchSellTradeList() : await fetchPurchaseTradeList();
+    const list =
+        tab === ORDER_TAB.SALE ? await fetchSellTradeList() : await fetchPurchaseTradeList();
 
     return list.filter((order) => matchesOrderFilter(order, filter));
 }
@@ -65,6 +63,7 @@ async function withPaymentDetail(order: Order): Promise<Order> {
         paymentUuid: detail.paymentUuid,
         paymentMethod: detail.methodLabel,
         paymentStatus: detail.statusLabel,
+        paymentStatusCode: detail.status,
         paymentAmount: detail.amount,
         paymentCurrencyCode: detail.currencyCode,
         // 결제 시도 생성 시각(createdAt)이 아니라 승인 시각만 결제 일시로 쓴다.
