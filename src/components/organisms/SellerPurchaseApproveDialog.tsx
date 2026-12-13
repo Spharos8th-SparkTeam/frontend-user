@@ -4,13 +4,17 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/atoms/Button";
 import { Select } from "@/components/atoms/Select";
 import { FormField } from "@/components/molecules/FormField";
-import { listBankAccounts } from "@/features/account/api/BankAccountStore";
+import { listPayoutAccounts } from "@/features/account/api/PayoutAccountApi";
 import { listShippingAddresses } from "@/features/address/api/ShippingAddressApi";
 import {
     formatShippingAddressLine,
     type ShippingAddress,
 } from "@/features/address/model/ShippingAddress";
-import type { BankAccount } from "@/features/account/model/BankAccount";
+import {
+    formatBankAccountLabel,
+    isVerifiedPayoutAccount,
+    type BankAccount,
+} from "@/features/account/model/BankAccount";
 import {
     calcSellerPayout,
     formatSellerFeeRate,
@@ -49,28 +53,24 @@ function hasAccountFieldValue(value: string): boolean {
 
 function getIncompleteBankAccountFields(account: BankAccount | undefined): string[] {
     if (!account) {
-        return ["은행명", "예금주", "계좌번호"];
+        return ["인증된 정산 계좌"];
+    }
+
+    if (!isVerifiedPayoutAccount(account)) {
+        return ["인증된 정산 계좌"];
     }
 
     const missing: string[] = [];
 
-    if (!hasAccountFieldValue(account.bankName)) {
-        missing.push("은행명");
-    }
-
-    if (!hasAccountFieldValue(account.accountHolderName)) {
-        missing.push("예금주");
-    }
-
-    if (!hasAccountFieldValue(account.accountNumber)) {
-        missing.push("계좌번호");
+    if (!hasAccountFieldValue(account.bankName) && !hasAccountFieldValue(account.last4)) {
+        missing.push("계좌 정보");
     }
 
     return missing;
 }
 
 export function SellerPurchaseApproveDialog({
-    memberScope,
+    memberScope: _memberScope,
     memberId,
     productTitle,
     productPrice,
@@ -162,26 +162,39 @@ export function SellerPurchaseApproveDialog({
             setLoading(true);
             setLoadError("");
 
-            const nextAccounts = listBankAccounts(memberScope);
-            const defaultAccountId =
-                nextAccounts.find((account) => account.defaultAccount)?.id ??
-                nextAccounts[0]?.id ??
-                "";
-
-            const addressResult = await listShippingAddresses(memberId);
+            const [addressResult, accountResult] = await Promise.all([
+                listShippingAddresses(memberId),
+                listPayoutAccounts(memberId),
+            ]);
 
             if (cancelled) {
                 return;
             }
+
+            const nextAccounts = accountResult.ok
+                ? accountResult.data.accounts.filter((account) => isVerifiedPayoutAccount(account))
+                : [];
+            const defaultAccountId =
+                nextAccounts.find((account) => account.defaultAccount)?.id ??
+                nextAccounts[0]?.id ??
+                "";
 
             if (!addressResult.ok) {
                 setAddresses([]);
                 setAccounts(nextAccounts);
                 setAddressId("");
                 setAccountId(defaultAccountId);
-                setLoadError(addressResult.message);
+                setLoadError(
+                    accountResult.ok
+                        ? addressResult.message
+                        : `${addressResult.message} / ${accountResult.message}`,
+                );
                 setLoading(false);
                 return;
+            }
+
+            if (!accountResult.ok) {
+                setLoadError(accountResult.message);
             }
 
             const nextAddresses = addressResult.data.addresses;
@@ -202,7 +215,7 @@ export function SellerPurchaseApproveDialog({
         return () => {
             cancelled = true;
         };
-    }, [memberId, memberScope]);
+    }, [memberId]);
 
     const addressOptions = [
         { value: "", label: "발송지를 선택해 주세요" },
@@ -218,9 +231,7 @@ export function SellerPurchaseApproveDialog({
         { value: "", label: "계좌를 선택해 주세요" },
         ...accounts.map((account) => ({
             value: account.id,
-            label: `${account.bankName || "은행"} · ${account.accountHolderName || "예금주"} · ${
-                account.accountNumber || "계좌번호"
-            }${account.defaultAccount ? " · 기본" : ""}`,
+            label: formatBankAccountLabel(account),
         })),
     ];
 
