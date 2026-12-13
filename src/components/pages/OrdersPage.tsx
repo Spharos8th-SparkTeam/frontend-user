@@ -1,16 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/atoms/Button";
 import { FilterChipGroup } from "@/components/molecules/FilterChipGroup";
 import { SortTabs } from "@/components/molecules/SortTabs";
 import { ConfirmDialog } from "@/components/organisms/ConfirmDialog";
+import { OrderCancelDialog } from "@/components/organisms/OrderCancelDialog";
 import { OrderCard } from "@/components/organisms/OrderCard";
 import { OrdersTemplate } from "@/components/templates/OrdersTemplate";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 import { getOrderPage } from "@/features/order/api/GetOrderList";
+import { cancelOrderTrade, confirmOrderTrade } from "@/features/order/api/TradeActionApi";
 import {
     ORDER_FILTER,
     ORDER_LIST_ACTION,
@@ -30,10 +32,7 @@ type OrdersPageProps = {
     filter: OrderFilter;
 };
 
-type DialogState =
-    | { kind: "confirm"; order: Order }
-    | { kind: "cancel"; order: Order }
-    | null;
+type DialogState = { kind: "confirm"; order: Order } | { kind: "cancel"; order: Order } | null;
 
 export function OrdersPage({ tab, filter }: OrdersPageProps) {
     const router = useRouter();
@@ -46,6 +45,18 @@ export function OrdersPage({ tab, filter }: OrdersPageProps) {
     const [loadError, setLoadError] = useState("");
     const [dialog, setDialog] = useState<DialogState>(null);
     const [message, setMessage] = useState("");
+    const [actionError, setActionError] = useState("");
+    const [submitting, setSubmitting] = useState(false);
+    const [reloadKey, setReloadKey] = useState(0);
+
+    const expireSession = useCallback(
+        (detail: string) => {
+            clearDisplayMember();
+            setLoadError(detail);
+            router.replace(`/login?next=${encodeURIComponent(getOrdersHref(tab, filter))}`);
+        },
+        [clearDisplayMember, filter, router, tab],
+    );
 
     useEffect(() => {
         let cancelled = false;
@@ -83,14 +94,10 @@ export function OrdersPage({ tab, filter }: OrdersPageProps) {
                 setHasMore(false);
 
                 const detail =
-                    error instanceof Error
-                        ? error.message
-                        : "거래 내역을 불러오지 못했습니다.";
+                    error instanceof Error ? error.message : "거래 내역을 불러오지 못했습니다.";
 
                 if (detail === AUTH_SESSION_EXPIRED_MESSAGE) {
-                    clearDisplayMember();
-                    setLoadError(detail);
-                    router.replace(`/login?next=${encodeURIComponent(getOrdersHref(tab, filter))}`);
+                    expireSession(detail);
                     return;
                 }
 
@@ -107,26 +114,31 @@ export function OrdersPage({ tab, filter }: OrdersPageProps) {
         return () => {
             cancelled = true;
         };
-    }, [tab, filter, page, member, clearDisplayMember, router]);
+    }, [tab, filter, page, member, expireSession, reloadKey]);
 
     const description =
         tab === ORDER_TAB.BUY
-            ? "진행 중 거래만 목록에서 구매 확정과 거래 취소를 할 수 있어요. 카드 전체는 상세로 이동해요."
-            : "판매 상태와 판매 날짜를 함께 확인할 수 있어요. 배송 조회는 상세에서 택배사 API로 연동할 예정이에요.";
+            ? "결제 완료 이후 목록에서 구매 확정과 거래 취소를 할 수 있어요. 카드 전체는 상세로 이동해요."
+            : "판매 상태와 판매 날짜를 함께 확인할 수 있어요. 진행 중 거래는 목록에서 취소할 수 있고, 배송 조회는 상세에서 확인합니다.";
 
     function changeTab(nextTab: string) {
         setPage(1);
         setMessage("");
+        setActionError("");
         router.push(getOrdersHref(nextTab as OrderTab, filter));
     }
 
     function changeFilter(nextFilter: string) {
         setPage(1);
         setMessage("");
+        setActionError("");
         router.push(getOrdersHref(tab, nextFilter as OrderFilter));
     }
 
     function handleAction(order: Order, action: OrderListAction) {
+        setActionError("");
+        setMessage("");
+
         if (action === ORDER_LIST_ACTION.CONFIRM) {
             setDialog({ kind: "confirm", order });
             return;
@@ -136,25 +148,77 @@ export function OrdersPage({ tab, filter }: OrdersPageProps) {
     }
 
     function closeDialog() {
-        setDialog(null);
-    }
-
-    function confirmDialog() {
-        if (!dialog) {
+        if (submitting) {
             return;
         }
 
-        if (dialog.kind === "confirm") {
-            setMessage(
-                `${dialog.order.productTitle} 구매 확정 API는 아직 준비 중입니다.`,
-            );
-        } else {
-            setMessage(
-                `${dialog.order.productTitle} 거래 취소 API는 아직 준비 중입니다.`,
-            );
+        setDialog(null);
+    }
+
+    const handleExpired = useCallback(
+        (detail: string) => {
+            setDialog(null);
+            expireSession(detail);
+        },
+        [expireSession],
+    );
+
+    async function confirmDialog() {
+        if (!dialog || dialog.kind !== "confirm" || submitting) {
+            return;
+        }
+
+        setSubmitting(true);
+        setActionError("");
+
+        const result = await confirmOrderTrade(dialog.order.id);
+
+        setSubmitting(false);
+
+        if (!result.ok) {
+            if (result.expired) {
+                handleExpired(result.message);
+                return;
+            }
+
+            setActionError(result.message);
+            return;
         }
 
         setDialog(null);
+        setMessage(result.result.message);
+        setReloadKey((key) => key + 1);
+    }
+
+    async function cancelDialog(input: { cancelReasonCode: string; cancelDetail?: string }) {
+        if (!dialog || dialog.kind !== "cancel" || submitting) {
+            return;
+        }
+
+        setSubmitting(true);
+        setActionError("");
+
+        const result = await cancelOrderTrade({
+            tradeId: dialog.order.id,
+            cancelReasonCode: input.cancelReasonCode,
+            cancelDetail: input.cancelDetail,
+        });
+
+        setSubmitting(false);
+
+        if (!result.ok) {
+            if (result.expired) {
+                handleExpired(result.message);
+                return;
+            }
+
+            setActionError(result.message);
+            return;
+        }
+
+        setDialog(null);
+        setMessage(result.result.message);
+        setReloadKey((key) => key + 1);
     }
 
     return (
@@ -179,6 +243,7 @@ export function OrdersPage({ tab, filter }: OrdersPageProps) {
                 }
             >
                 {message ? <p className="text-sm text-[#2F7D4A]">{message}</p> : null}
+                {actionError ? <p className="text-sm text-[#8454E8]">{actionError}</p> : null}
                 {loadError ? <p className="text-sm text-[#8454E8]">{loadError}</p> : null}
                 {loading ? (
                     <p className="rounded-2xl border border-dashed border-clay-line bg-white px-5 py-10 text-center text-sm text-[#6B678A]">
@@ -222,20 +287,26 @@ export function OrdersPage({ tab, filter }: OrdersPageProps) {
             </OrdersTemplate>
             {dialog?.kind === "confirm" ? (
                 <ConfirmDialog
-                    message="구매를 확정할까요? 배송완료 후 5일이 지나면 자동 구매확정되며, 확정 뒤에는 취소할 수 없어요."
+                    message="구매를 확정할까요? 결제 완료 이후 확정할 수 있고, 배송완료 후 5일이 지나면 자동 구매확정되며, 확정 뒤에는 취소할 수 없어요."
                     cancelLabel="닫기"
                     confirmLabel="구매 확정"
+                    submitting={submitting}
                     onCancel={closeDialog}
-                    onConfirm={confirmDialog}
+                    onConfirm={() => {
+                        void confirmDialog();
+                    }}
                 />
             ) : null}
             {dialog?.kind === "cancel" ? (
-                <ConfirmDialog
-                    message="거래를 취소할까요? 결제 완료 이전은 바로 반영되고, 배송 완료 이후는 관리자 확인이 필요해요."
-                    cancelLabel="닫기"
-                    confirmLabel="거래 취소"
+                <OrderCancelDialog
+                    productTitle={dialog.order.productTitle}
+                    submitting={submitting}
+                    errorMessage={actionError}
                     onCancel={closeDialog}
-                    onConfirm={confirmDialog}
+                    onConfirm={(input) => {
+                        void cancelDialog(input);
+                    }}
+                    onExpired={handleExpired}
                 />
             ) : null}
         </>

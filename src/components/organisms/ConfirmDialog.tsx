@@ -5,6 +5,7 @@ type ConfirmDialogProps = {
     message: string;
     cancelLabel?: string;
     confirmLabel: string;
+    submitting?: boolean;
     onCancel: () => void;
     onConfirm: () => void;
 };
@@ -23,6 +24,7 @@ export function ConfirmDialog({
     message,
     cancelLabel,
     confirmLabel,
+    submitting = false,
     onCancel,
     onConfirm,
 }: ConfirmDialogProps) {
@@ -52,7 +54,9 @@ export function ConfirmDialog({
                 // 아래에 열린 폼보다 먼저 Escape를 소비한다.
                 event.preventDefault();
                 event.stopImmediatePropagation();
-                onCancelRef.current();
+                if (!submitting) {
+                    onCancelRef.current();
+                }
                 return;
             }
 
@@ -93,14 +97,22 @@ export function ConfirmDialog({
                 previous.focus();
             }
         };
-    }, []);
+    }, [submitting]);
 
     function cancel() {
+        if (submitting) {
+            return;
+        }
+
         restoreFocusRef.current = true;
         onCancel();
     }
 
     function confirm() {
+        if (submitting) {
+            return;
+        }
+
         restoreFocusRef.current = false;
         onConfirm();
     }
@@ -119,12 +131,22 @@ export function ConfirmDialog({
                 </p>
                 <div className="mt-6 flex gap-2">
                     {cancelLabel ? (
-                        <Button variant="secondary" className="flex-1" onClick={cancel}>
+                        <Button
+                            variant="secondary"
+                            className="flex-1"
+                            onClick={cancel}
+                            disabled={submitting}
+                        >
                             {cancelLabel}
                         </Button>
                     ) : null}
-                    <Button variant="accent" className="flex-1" onClick={confirm}>
-                        {confirmLabel}
+                    <Button
+                        variant="accent"
+                        className="flex-1"
+                        onClick={confirm}
+                        disabled={submitting}
+                    >
+                        {submitting ? "처리 중" : confirmLabel}
                     </Button>
                 </div>
             </div>
