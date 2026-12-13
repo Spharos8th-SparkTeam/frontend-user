@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { SellerPage } from "@/components/pages/SellerPage";
 import { getSellerProfile } from "@/features/product/api/GetProductDetail";
@@ -9,6 +10,7 @@ type SellerRouteProps = {
 };
 
 export async function generateMetadata({ params }: SellerRouteProps): Promise<Metadata> {
+    await connection();
     const { id } = await params;
 
     try {
@@ -33,6 +35,8 @@ export default function Page({ params }: SellerRouteProps) {
 }
 
 async function SellerRoute({ params }: SellerRouteProps) {
+    // cacheComponents prerender에서 Presigned URL의 Date.now() 충돌을 피한다.
+    await connection();
     const { id } = await params;
     const profile = await getSellerProfile(id);
 
