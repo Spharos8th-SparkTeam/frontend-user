@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createMediaS3Client } from "@/features/media/api/MediaS3Client";
+import { readProfileUploadPrefix } from "@/features/media/api/MediaUploadConfig";
 import { issueMediaUploadGrantToken } from "@/features/media/api/MediaUploadGrantStore";
 import {
     MEDIA_UPLOAD_PURPOSE,
@@ -27,8 +28,11 @@ function buildObjectKey(params: {
     }
 
     // 클라이언트 fileName은 object key로 쓰지 않는다. 경로 조작·충돌을 막기 위함이다.
-    // 상품: {prefix}/{uuid}.ext. 채팅: backend-chat 계약 {prefix}/{memberId}/{uuid}.ext
-    if (params.purpose === MEDIA_UPLOAD_PURPOSE.CHAT) {
+    // 상품: {prefix}/{uuid}.ext. 채팅·프로필: {prefix}/{memberId}/{uuid}.ext
+    if (
+        params.purpose === MEDIA_UPLOAD_PURPOSE.CHAT ||
+        params.purpose === MEDIA_UPLOAD_PURPOSE.PROFILE
+    ) {
         const memberId = params.memberId.trim();
 
         if (!MEMBER_UUID_PATTERN.test(memberId)) {
@@ -51,7 +55,9 @@ export async function createMediaUploadUrl(params: {
     const uploadPrefix =
         purpose === MEDIA_UPLOAD_PURPOSE.CHAT
             ? config.chatUploadPrefix
-            : config.productUploadPrefix;
+            : purpose === MEDIA_UPLOAD_PURPOSE.PROFILE
+              ? readProfileUploadPrefix()
+              : config.productUploadPrefix;
     const objectKey = buildObjectKey({
         uploadPrefix,
         contentType,

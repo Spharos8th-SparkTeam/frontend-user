@@ -150,6 +150,7 @@ export async function readAuthMemberSession(): Promise<AuthMemberSession> {
     const authorization = jar.get(ACCESS_TOKEN_COOKIE)?.value?.trim();
     const memberId = jar.get(MEMBER_ID_COOKIE)?.value?.trim();
 
+    // 서명 검증 전이라, 필수 쿠키가 빠진 세션은 JWT sub만으로 복구하지 않는다.
     if (!authorization || !memberId) {
         return { ok: false, reason: "missing" };
     }
