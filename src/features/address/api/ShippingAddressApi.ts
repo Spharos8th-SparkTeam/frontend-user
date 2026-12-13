@@ -8,7 +8,9 @@ import {
     type ShippingAddressAuthFailureReason,
 } from "@/features/address/api/ShippingAddressResult";
 import {
+    DEFAULT_SHIPPING_COUNTRY,
     SHIPPING_ADDRESS_LIMIT,
+    normalizeShippingCountry,
     sortShippingAddresses,
     type ShippingAddress,
     type ShippingAddressDraft,
@@ -86,31 +88,44 @@ function toShippingAddress(value: unknown): ShippingAddress | undefined {
         typeof value.recipientName !== "string" ||
         typeof value.phoneNumber !== "string" ||
         typeof value.addressLine !== "string" ||
-        typeof value.addressDetail !== "string" ||
+        typeof value.city !== "string" ||
+        typeof value.adminArea !== "string" ||
         typeof value.postcode !== "string" ||
+        typeof value.country !== "string" ||
         typeof value.defaultAddress !== "boolean"
     ) {
         return undefined;
     }
+
+    const addressDetail =
+        typeof value.addressDetail === "string" ? value.addressDetail : "";
 
     return {
         id,
         recipientName: value.recipientName,
         phoneNumber: value.phoneNumber,
         addressLine: value.addressLine,
-        addressDetail: value.addressDetail,
+        addressDetail,
+        city: value.city,
+        adminArea: value.adminArea,
         postcode: value.postcode,
+        country: normalizeShippingCountry(value.country) || DEFAULT_SHIPPING_COUNTRY,
         defaultAddress: value.defaultAddress,
     };
 }
 
 function toCreateBody(draft: ShippingAddressDraft) {
+    const addressDetail = draft.addressDetail.trim();
+
     return {
         recipientName: draft.recipientName.trim(),
         phoneNumber: draft.phoneNumber.trim(),
         addressLine: draft.addressLine.trim(),
-        addressDetail: draft.addressDetail.trim(),
+        ...(addressDetail !== "" ? { addressDetail } : {}),
+        city: draft.city.trim(),
+        adminArea: draft.adminArea.trim(),
         postcode: draft.postcode.trim(),
+        country: normalizeShippingCountry(draft.country) || DEFAULT_SHIPPING_COUNTRY,
         defaultAddress: draft.defaultAddress,
     };
 }
@@ -120,8 +135,12 @@ function toUpdateBody(draft: ShippingAddressDraft) {
         recipientName: draft.recipientName.trim(),
         phoneNumber: draft.phoneNumber.trim(),
         addressLine: draft.addressLine.trim(),
+        // 빈 문자열이면 서버가 addressDetail을 null로 지운다.
         addressDetail: draft.addressDetail.trim(),
+        city: draft.city.trim(),
+        adminArea: draft.adminArea.trim(),
         postcode: draft.postcode.trim(),
+        country: normalizeShippingCountry(draft.country) || DEFAULT_SHIPPING_COUNTRY,
         defaultAddress: draft.defaultAddress,
     };
 }
