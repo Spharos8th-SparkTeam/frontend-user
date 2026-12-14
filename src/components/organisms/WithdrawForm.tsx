@@ -4,6 +4,7 @@ import { useId } from "react";
 import { Button } from "@/components/atoms/Button";
 import { Input } from "@/components/atoms/Input";
 import { FormField } from "@/components/molecules/FormField";
+import { PasswordField } from "@/components/molecules/PasswordField";
 
 type WithdrawFormProps = {
     email: string;
@@ -109,15 +110,11 @@ export function WithdrawForm({
                     </Button>
                 </div>
             </div>
-            {codeRemainLabel ? (
-                <p className="text-xs text-[#6B678A]">{codeRemainLabel}</p>
-            ) : null}
+            {codeRemainLabel ? <p className="text-xs text-[#6B678A]">{codeRemainLabel}</p> : null}
 
             <FormField id={passwordId} label="현재 비밀번호" required>
-                <Input
+                <PasswordField
                     id={passwordId}
-                    variant="field"
-                    type="password"
                     value={password}
                     placeholder="현재 비밀번호"
                     required
@@ -134,7 +131,7 @@ export function WithdrawForm({
             {error ? <p className="text-sm text-[#8454E8]">{error}</p> : null}
 
             <Button type="submit" variant="primary" className="w-full" disabled={blocked}>
-                {pending ? "탈퇴 처리 중" : actionsEnabled ? "탈퇴" : "연동 대기"}
+                {pending ? "탈퇴 처리 중" : "탈퇴"}
             </Button>
         </form>
     );

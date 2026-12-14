@@ -177,7 +177,6 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                 {isMine ? (
                     <ProductManageSection
                         title="상품 관리"
-                        description="수정과 삭제는 여기서 관리해요."
                         editHref={`/sell/${product.id}`}
                         editLabel="수정"
                         deleteLabel="삭제"

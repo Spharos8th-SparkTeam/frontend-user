@@ -79,6 +79,16 @@ export function ChatPage({ roomId }: ChatPageProps) {
     return <ChatPageSession key={roomId ?? "empty"} roomId={roomId} />;
 }
 
+function revokeChatPreviewUrl(url?: string) {
+    if (url?.startsWith("blob:")) {
+        URL.revokeObjectURL(url);
+    }
+}
+
+function revokeChatPreviewUrls(attachments: ChatAttachment[]) {
+    attachments.forEach((attachment) => revokeChatPreviewUrl(attachment.url));
+}
+
 function readMemberScope(member: { memberId?: string; email: string } | null): string {
     if (!member) {
         return "guest";
@@ -100,6 +110,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     const chatStoreSnapshot = useChatStoreSnapshot();
     const [draft, setDraft] = useState("");
     const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
+    const draftPreviewUrlsRef = useRef(new Set<string>());
     const [translatedIds, setTranslatedIds] = useState<Set<string>>(new Set());
     // 메시지별 마지막 번역 언어. 같은 언어면 API를 다시 치지 않는다.
     const [translatedLanguageById, setTranslatedLanguageById] = useState<Record<string, string>>(
@@ -142,6 +153,16 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     }
     const sendTimesRef = useRef<number[]>([]);
     const freezeTimerRef = useRef<number | null>(null);
+
+    useEffect(() => {
+        const draftPreviewUrls = draftPreviewUrlsRef.current;
+
+        return () => {
+            // 초안에 남은 미리보기만 해제한다. 목업 메시지가 쓰는 URL은 전송 때 초안에서 비운다.
+            draftPreviewUrls.forEach((url) => revokeChatPreviewUrl(url));
+            draftPreviewUrls.clear();
+        };
+    }, []);
 
     // 실채팅 UUID 방만 STOMP 구독한다. 목업 roomId로는 구독하지 않는다.
     const subscribeRoomId = useApi && roomId && isChatRoomUuid(roomId) ? roomId : undefined;
@@ -215,7 +236,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                 setApiRooms([]);
                 setApiActiveRoom(null);
                 setApiMessages([]);
-                setNotice("채팅 목록을 불러오지 못했어요. 목업 목록을 보여 줄게요.");
+                setNotice("채팅 목록을 불러오지 못했어요.");
                 setChatListReady(true);
                 return;
             }
@@ -243,9 +264,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             if (roomId && !isChatRoomUuid(roomId)) {
                 setUseApi(false);
                 setAllowMockFallback(true);
-                setNotice(
-                    "목업 채팅방입니다. 상품 상세에서 1:1 채팅으로 실제 방을 다시 만들어 주세요.",
-                );
+                setNotice("채팅방을 열 수 없어요. 상품 상세에서 다시 시도해 주세요.");
                 setChatListReady(true);
                 return;
             }
@@ -534,7 +553,8 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             return;
         }
 
-        const next: ChatAttachment[] = [];
+        const accepted: ChatAttachment[] = [];
+        let overflow = false;
 
         for (const file of Array.from(files)) {
             if (!isAllowedChatMedia(file)) {
@@ -549,23 +569,45 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                 continue;
             }
 
-            next.push({
+            if (attachments.length + accepted.length >= CHAT_MEDIA_MAX) {
+                overflow = true;
+                continue;
+            }
+
+            const previewUrl = URL.createObjectURL(file);
+            draftPreviewUrlsRef.current.add(previewUrl);
+            accepted.push({
                 id: `file-${Date.now()}-${file.name}-${file.size}`,
                 name: file.name,
                 kind: toChatAttachmentKind(file),
                 file,
+                // 첨부 가능한 파일만 미리보기 URL을 만든다. 목업 메시지도 같은 URL을 쓴다.
+                url: previewUrl,
             });
         }
 
-        setAttachments((prev) => {
-            const merged = [...prev, ...next];
+        if (overflow) {
+            setNotice(`채팅 미디어는 최대 ${CHAT_MEDIA_MAX}개까지예요.`);
+        }
 
-            if (merged.length > CHAT_MEDIA_MAX) {
-                setNotice(`채팅 미디어는 최대 ${CHAT_MEDIA_MAX}개까지예요.`);
-                return merged.slice(0, CHAT_MEDIA_MAX);
+        if (accepted.length === 0) {
+            return;
+        }
+
+        setAttachments((prev) => {
+            const room = Math.max(0, CHAT_MEDIA_MAX - prev.length);
+
+            if (accepted.length <= room) {
+                return [...prev, ...accepted];
             }
 
-            return merged;
+            accepted.slice(room).forEach((attachment) => {
+                revokeChatPreviewUrl(attachment.url);
+                if (attachment.url) {
+                    draftPreviewUrlsRef.current.delete(attachment.url);
+                }
+            });
+            return [...prev, ...accepted.slice(0, room)];
         });
     }
 
@@ -656,12 +698,25 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             setApiMessageRefreshKey((value) => value + 1);
             // 대기 중 새로 입력한 초안은 지우지 않는다.
             setDraft((current) => (current.trim() === sentDraft ? "" : current));
+            // 실채팅 메시지는 서버 URL을 쓰므로 초안 미리보기는 여기서 해제한다.
+            revokeChatPreviewUrls(pending);
+            pending.forEach((attachment) => {
+                if (attachment.url) {
+                    draftPreviewUrlsRef.current.delete(attachment.url);
+                }
+            });
             setAttachments([]);
             return;
         }
 
         sendChatMessage(roomId, content, attachments);
         setDraft("");
+        // 목업 메시지가 같은 blob URL을 계속 쓰므로 전송 직후에는 해제하지 않는다.
+        attachments.forEach((attachment) => {
+            if (attachment.url) {
+                draftPreviewUrlsRef.current.delete(attachment.url);
+            }
+        });
         setAttachments([]);
         setMessageOverrides((prev) => {
             const next = { ...prev };
@@ -829,7 +884,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
 
         setMessageOverrides((prev) => ({ ...prev, [roomId]: next }));
         setApproveTarget(null);
-        setNotice("판매를 승인했어요. 목업 방에서 결제 요청 카드를 확인할 수 있어요.");
+        setNotice("판매를 승인했어요. 목업 방의 로컬 거래만 바뀌며 실제 거래에는 반영되지 않아요.");
     }
 
     async function confirmApiApprove(selection: SellerPurchaseApproveConfirm) {
@@ -1083,8 +1138,10 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         }
 
         setLeaveOpen(false);
-        setNotice("채팅방에서 나갔어요. 대화 목록에서 제거됩니다.");
+        setNotice("채팅방에서 나갔어요.");
         setDraft("");
+        draftPreviewUrlsRef.current.forEach((url) => revokeChatPreviewUrl(url));
+        draftPreviewUrlsRef.current.clear();
         setAttachments([]);
         setTranslatedIds(new Set());
         setApiRefreshKey((value) => value + 1);
@@ -1102,11 +1159,6 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                             fallbackRole={activeRoom?.myRole ?? CHAT_ROLE.BUYER}
                             onChange={(role) => {
                                 setSimulatedChatTradeRole(role);
-                                setNotice(
-                                    role === CHAT_ROLE.SELLER
-                                        ? "목업 판매자 역할로 전환했어요. 승인 대기 카드에서 승인을 확인할 수 있어요."
-                                        : "목업 구매자 역할로 전환했어요. 구매신청하기를 확인할 수 있어요.",
-                                );
                             }}
                         />
                     ) : null
@@ -1134,7 +1186,14 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                         onDraftChange={setDraft}
                         onAttach={handleAttach}
                         onRemoveAttachment={(id) =>
-                            setAttachments((prev) => prev.filter((file) => file.id !== id))
+                            setAttachments((prev) => {
+                                const target = prev.find((file) => file.id === id);
+                                revokeChatPreviewUrl(target?.url);
+                                if (target?.url) {
+                                    draftPreviewUrlsRef.current.delete(target.url);
+                                }
+                                return prev.filter((file) => file.id !== id);
+                            })
                         }
                         onSend={() => {
                             void handleSend();
@@ -1152,7 +1211,9 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                                   }
                                 : undefined
                         }
-                        onReport={() => setNotice("신고를 접수했어요. 목업 안내입니다.")}
+                        onReport={() =>
+                            setNotice("신고 기능은 아직 준비 중이에요. 접수되지 않았습니다.")
+                        }
                         onLeave={() => setLeaveOpen(true)}
                     />
                 }

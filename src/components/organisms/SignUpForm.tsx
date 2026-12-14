@@ -1,6 +1,7 @@
 import { Button } from "@/components/atoms/Button";
 import { Input } from "@/components/atoms/Input";
 import { FormField } from "@/components/molecules/FormField";
+import { PasswordField } from "@/components/molecules/PasswordField";
 import { InlineLink } from "@/components/molecules/InlineLink";
 import { AgreementField } from "@/components/molecules/AgreementField";
 import { CodeDigitInput } from "@/components/molecules/CodeDigitInput";
@@ -342,25 +343,15 @@ export function SignUpForm({
                             hint={passwordHint}
                             required
                         >
-                            <div className="relative">
-                                <Input
-                                    id="sign-up-password"
-                                    variant="field"
-                                    type={passwordVisible ? "text" : "password"}
-                                    value={password}
-                                    placeholder={passwordPlaceholder}
-                                    required
-                                    onChange={onPasswordChange}
-                                    className="pr-16"
-                                />
-                                <button
-                                    type="button"
-                                    className="absolute top-1/2 right-4 -translate-y-1/2 text-xs font-medium text-[#6B678A]"
-                                    onClick={() => onPasswordVisibleChange(!passwordVisible)}
-                                >
-                                    {passwordVisible ? "숨김" : "표시"}
-                                </button>
-                            </div>
+                            <PasswordField
+                                id="sign-up-password"
+                                value={password}
+                                placeholder={passwordPlaceholder}
+                                required
+                                visible={passwordVisible}
+                                onVisibleChange={onPasswordVisibleChange}
+                                onChange={onPasswordChange}
+                            />
                         </FormField>
                         <FormField
                             id="sign-up-password-confirm"
@@ -368,27 +359,15 @@ export function SignUpForm({
                             hint={passwordConfirmHint}
                             required
                         >
-                            <div className="relative">
-                                <Input
-                                    id="sign-up-password-confirm"
-                                    variant="field"
-                                    type={passwordConfirmVisible ? "text" : "password"}
-                                    value={passwordConfirm}
-                                    placeholder={passwordConfirmPlaceholder}
-                                    required
-                                    onChange={onPasswordConfirmChange}
-                                    className="pr-16"
-                                />
-                                <button
-                                    type="button"
-                                    className="absolute top-1/2 right-4 -translate-y-1/2 text-xs font-medium text-[#6B678A]"
-                                    onClick={() =>
-                                        onPasswordConfirmVisibleChange(!passwordConfirmVisible)
-                                    }
-                                >
-                                    {passwordConfirmVisible ? "숨김" : "표시"}
-                                </button>
-                            </div>
+                            <PasswordField
+                                id="sign-up-password-confirm"
+                                value={passwordConfirm}
+                                placeholder={passwordConfirmPlaceholder}
+                                required
+                                visible={passwordConfirmVisible}
+                                onVisibleChange={onPasswordConfirmVisibleChange}
+                                onChange={onPasswordConfirmChange}
+                            />
                         </FormField>
                         <Button
                             variant="accent"
@@ -429,18 +408,6 @@ export function SignUpForm({
                                         onChange={agreement.onChange}
                                         onView={agreement.onView}
                                     />
-                                    {agreement.content ? (
-                                        <div className="max-h-28 overflow-y-auto whitespace-pre-wrap rounded-2xl border border-clay-line bg-white/70 px-4 py-3 text-sm leading-6 text-[#6B678A]">
-                                            {agreement.content}
-                                        </div>
-                                    ) : agreement.contentMessage ? (
-                                        <p className="text-xs leading-5 text-[#8454E8]">
-                                            {agreement.contentMessage}
-                                            {agreement.contentUrl
-                                                ? ` ${agreement.contentUrl}`
-                                                : ""}
-                                        </p>
-                                    ) : null}
                                 </div>
                             ))}
                         </div>

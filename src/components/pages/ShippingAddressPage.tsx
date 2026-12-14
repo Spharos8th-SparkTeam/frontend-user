@@ -32,10 +32,7 @@ import {
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 
-type FormState =
-    | { mode: "create" }
-    | { mode: "edit"; address: ShippingAddress }
-    | null;
+type FormState = { mode: "create" } | { mode: "edit"; address: ShippingAddress } | null;
 
 type Notice = {
     text: string;
@@ -184,8 +181,7 @@ export function ShippingAddressPage() {
 
         function isStaleRequest(): boolean {
             return (
-                requestId !== listRequestIdRef.current ||
-                memberScopeRef.current !== scopeAtStart
+                requestId !== listRequestIdRef.current || memberScopeRef.current !== scopeAtStart
             );
         }
 
@@ -234,8 +230,7 @@ export function ShippingAddressPage() {
                 return undefined;
             }
 
-            const message =
-                error instanceof Error ? error.message : LIST_LOAD_FAILED_MESSAGE;
+            const message = error instanceof Error ? error.message : LIST_LOAD_FAILED_MESSAGE;
 
             if (!options?.silent) {
                 markListLoadFailed(message);
@@ -345,8 +340,7 @@ export function ShippingAddressPage() {
     }, [memberScope]);
 
     const description = useMemo(
-        () =>
-            `이름, 전화번호, 주소, 상세주소, 우편번호, 기본 배송지는 모두 필수예요. ${addresses.length}/${SHIPPING_ADDRESS_LIMIT}개`,
+        () => `${addresses.length}/${SHIPPING_ADDRESS_LIMIT}개`,
         [addresses.length],
     );
 
@@ -683,10 +677,7 @@ export function ShippingAddressPage() {
             <ShippingAddressTemplate
                 description={description}
                 actions={
-                    <Button
-                        onClick={openCreateForm}
-                        disabled={loading || submitting || !canMutate}
-                    >
+                    <Button onClick={openCreateForm} disabled={loading || submitting || !canMutate}>
                         <Icon name="plus" className="h-4 w-4" />
                         배송지 추가
                     </Button>
@@ -723,7 +714,11 @@ export function ShippingAddressPage() {
                 }
                 footer={
                     pageCount > 1 ? (
-                        <Pagination page={currentPage} pageCount={pageCount} onPageChange={setPage} />
+                        <Pagination
+                            page={currentPage}
+                            pageCount={pageCount}
+                            onPageChange={setPage}
+                        />
                     ) : null
                 }
             >

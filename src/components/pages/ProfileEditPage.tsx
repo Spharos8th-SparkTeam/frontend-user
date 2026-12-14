@@ -348,7 +348,7 @@ export function ProfileEditPage() {
     }
 
     return (
-        <ProfileEditTemplate description="프로필 사진과 닉네임을 수정할 수 있어요. 이메일은 바꿀 수 없습니다.">
+        <ProfileEditTemplate>
             <ProfileEditForm
                 email={email || currentMember.email}
                 nickname={nickname}

@@ -231,7 +231,7 @@ async function readAuthorizedChatMemberId(): Promise<
     if (!isChatApiConfigured()) {
         return {
             ok: false,
-            message: "CHAT_API_URL이 없어 목업을 사용합니다.",
+            message: "채팅 목록을 불러오지 못했어요.",
             fallbackMock: true,
         };
     }
@@ -253,7 +253,7 @@ async function readAuthorizedChatMemberId(): Promise<
     if (authorizedMemberId) {
         return {
             ok: false,
-            message: "Gateway 채팅은 이메일 로그인이 필요해요. 목업 목록을 보여 줄게요.",
+            message: "이메일로 로그인하면 채팅을 이용할 수 있어요.",
             fallbackMock: true,
         };
     }
@@ -282,7 +282,7 @@ async function chatFetch(
 
     if (!authorization) {
         return {
-            error: "로그인이 필요해요. Gateway 채팅 API는 Access Token이 필요합니다.",
+            error: "로그인이 필요해요.",
             fallbackMock: false,
         };
     }
@@ -301,7 +301,7 @@ async function chatFetch(
         });
     } catch {
         return {
-            error: "채팅 서비스에 연결하지 못했어요. CHAT_API_URL을 확인해 주세요.",
+            error: "채팅 서비스에 연결하지 못했어요.",
             fallbackMock: true,
         };
     }

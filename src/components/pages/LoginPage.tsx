@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/atoms/Button";
 import { Input } from "@/components/atoms/Input";
 import { FormField } from "@/components/molecules/FormField";
+import { PasswordField } from "@/components/molecules/PasswordField";
 import { InlineLink } from "@/components/molecules/InlineLink";
 import { SocialAuthGroup, type SocialProvider } from "@/components/molecules/SocialAuthGroup";
 import { SignUpIntro } from "@/components/organisms/SignUpIntro";
@@ -76,30 +77,18 @@ export function LoginPage() {
         setError("");
 
         try {
-            if (provider === "google") {
-                const googleResult = await beginGoogleLogin(searchParams.get("next") ?? undefined);
+            const googleResult = await beginGoogleLogin(searchParams.get("next") ?? undefined);
 
-                if (googleResult.mode === "error") {
-                    setError(googleResult.message);
-                    return;
-                }
-
-                // OAuth 미설정 로컬에서만 데모 세션으로 이어진다.
-                const demoResult = await loginWithSocial("google");
-
-                if (!demoResult.ok) {
-                    setError(demoResult.message);
-                    return;
-                }
-
-                router.push(readNextPath(searchParams.get("next")));
+            if (googleResult.mode === "error") {
+                setError(googleResult.message);
                 return;
             }
 
-            const result = await loginWithSocial(provider);
+            // OAuth 미설정 로컬에서만 데모 세션으로 이어진다.
+            const demoResult = await loginWithSocial(provider);
 
-            if (!result.ok) {
-                setError(result.message);
+            if (!demoResult.ok) {
+                setError(demoResult.message);
                 return;
             }
 
@@ -117,10 +106,7 @@ export function LoginPage() {
 
     return (
         <div className="mx-auto flex w-full max-w-xl flex-col gap-8 pt-8">
-            <SignUpIntro
-                title="다시 만나서 반가워요"
-                description="이메일로 들어오거나, 아래 소셜 계정을 사용할 수 있어요."
-            />
+            <SignUpIntro title="다시 만나서 반가워요" />
             <form
                 className="space-y-6 clay-panel rounded-clay p-5 sm:p-6"
                 onSubmit={(event) => {
@@ -139,10 +125,8 @@ export function LoginPage() {
                     />
                 </FormField>
                 <FormField id="login-password" label="비밀번호" required>
-                    <Input
+                    <PasswordField
                         id="login-password"
-                        variant="field"
-                        type="password"
                         value={password}
                         placeholder="비밀번호"
                         onChange={setPassword}
@@ -161,12 +145,7 @@ export function LoginPage() {
                 <div className="border-t border-clay-line pt-6">
                     <SocialAuthGroup
                         title="또는 소셜 계정으로 계속하기"
-                        options={[
-                            { id: "line", label: "LINE으로 계속하기" },
-                            { id: "google", label: "Google로 계속하기" },
-                            { id: "x", label: "X로 계속하기" },
-                            { id: "apple", label: "Apple로 계속하기" },
-                        ]}
+                        options={[{ id: "google", label: "Google로 계속하기" }]}
                         onSelect={(provider) => {
                             void submitSocial(provider);
                         }}
