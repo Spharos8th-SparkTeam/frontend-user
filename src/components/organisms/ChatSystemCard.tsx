@@ -29,6 +29,10 @@ function systemCardEyebrow(message: ChatMessage): string {
             return "구매 거절";
         case CHAT_SYSTEM_CODE.PAYMENT_COMPLETED:
             return "결제 완료";
+        case CHAT_SYSTEM_CODE.EXTERNAL_PAYMENT_WARNING:
+            return "외부 결제 안내";
+        case CHAT_SYSTEM_CODE.PERSONAL_INFO_WARNING:
+            return "개인정보 안내";
         default:
             return "안내";
     }

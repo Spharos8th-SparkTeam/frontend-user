@@ -8,17 +8,24 @@ import {
 } from "@/features/auth/api/AuthSessionCookie";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import {
+    CHAT_MESSAGE_MAX_LENGTH,
     CHAT_ROLE,
     CHAT_SYSTEM_CODE,
-    applyChatPurchasePhase,
+    CHAT_WARNING_CODE,
     isChatPurchaseSystemCode,
+    isChatTradeSystemCode,
+    isChatWarningSystemCode,
+    toChatPurchasePhaseFromTradePhase,
     type ChatMessage,
     type ChatPurchasePhase,
     type ChatPurchaseSystemCode,
     type ChatRole,
     type ChatRoom,
     type ChatSystemCode,
+    type ChatWarningCode,
 } from "@/features/chat/model/Chat";
+import { fetchTradeDetail } from "@/features/order/api/TradeApi";
+import { ORDER_TAB } from "@/features/order/model/Order";
 import {
     fillChatRoomProductCard,
     fillChatRoomsProductCards,
@@ -73,6 +80,8 @@ export type CreateChatSystemMessageResult =
 const TRANSLATION_LOCKED_CODE = 9001;
 const TRANSLATION_FAILED_CODE = 5021;
 const INVALID_REQUEST_CODE = 4002;
+const MESSAGE_SEND_LOCKED_CODE = 9000;
+const CHAT_ROOM_ALREADY_LEFT_CODE = 4090;
 
 function readErrorCode(body: unknown): number | undefined {
     if (!isRecord(body) || typeof body.code !== "number" || !Number.isFinite(body.code)) {
@@ -331,6 +340,79 @@ function mapSystemCode(value: unknown): ChatSystemCode | undefined {
     return undefined;
 }
 
+function mapWarningCode(value: unknown): ChatWarningCode | undefined {
+    const text = readString(value);
+
+    if (!text) {
+        return undefined;
+    }
+
+    if ((Object.values(CHAT_WARNING_CODE) as string[]).includes(text)) {
+        return text as ChatWarningCode;
+    }
+
+    return undefined;
+}
+
+function warningSystemCodeFromWarning(warningCode: ChatWarningCode): ChatSystemCode {
+    if (warningCode === CHAT_WARNING_CODE.PERSONAL_INFO) {
+        return CHAT_SYSTEM_CODE.PERSONAL_INFO_WARNING;
+    }
+
+    return CHAT_SYSTEM_CODE.EXTERNAL_PAYMENT_WARNING;
+}
+
+async function fillChatPurchasePhases(messages: ChatMessage[]): Promise<ChatMessage[]> {
+    const purchaseIds = [
+        ...new Set(
+            messages
+                .filter(
+                    (message) =>
+                        isChatTradeSystemCode(message.systemCode) &&
+                        Boolean(message.purchaseId?.trim()),
+                )
+                .map((message) => message.purchaseId!.trim()),
+        ),
+    ];
+
+    if (purchaseIds.length === 0) {
+        return messages;
+    }
+
+    const phaseByPurchaseId = new Map<string, ChatPurchasePhase>();
+
+    await Promise.all(
+        purchaseIds.map(async (purchaseId) => {
+            try {
+                const order = await fetchTradeDetail(purchaseId, ORDER_TAB.BUY);
+                const purchasePhase = toChatPurchasePhaseFromTradePhase(order.phase);
+
+                if (purchasePhase) {
+                    phaseByPurchaseId.set(purchaseId, purchasePhase);
+                }
+            } catch {
+                // 거래 상태를 못 읽으면 버튼을 숨긴 채 카드만 보여 준다.
+            }
+        }),
+    );
+
+    return messages.map((message) => {
+        const purchaseId = message.purchaseId?.trim();
+
+        if (!purchaseId || !isChatTradeSystemCode(message.systemCode)) {
+            return message;
+        }
+
+        const purchasePhase = phaseByPurchaseId.get(purchaseId);
+
+        if (!purchasePhase) {
+            return message;
+        }
+
+        return { ...message, purchasePhase };
+    });
+}
+
 // backend-chat productThumbnailKey(S3 object key) → 상품 카드와 동일한 공개 URL.
 function resolveChatProductImageUrl(thumbnailKey: string): string {
     const value = thumbnailKey.trim();
@@ -389,8 +471,7 @@ async function enrichChatRoomDisplay(
     options?: ChatRoomEnrichOptions,
 ): Promise<ChatRoom> {
     // 채팅 방 스냅샷은 생성 시점 값이라, 표시 카드는 현재 상품 목록으로 덮는다.
-    const filled =
-        options?.enrichProducts === false ? room : await fillChatRoomProductCard(room);
+    const filled = options?.enrichProducts === false ? room : await fillChatRoomProductCard(room);
 
     try {
         return await enrichChatRoomPeerNameAsync(filled);
@@ -507,7 +588,10 @@ function mapMessage(raw: unknown, memberId: string): ChatMessage | null {
         return null;
     }
 
-    const systemCode = mapSystemCode(raw.systemCode);
+    const warningCode = mapWarningCode(raw.warningCode);
+    const systemCode =
+        mapSystemCode(raw.systemCode) ??
+        (warningCode ? warningSystemCodeFromWarning(warningCode) : undefined);
     const senderId = readUuid(raw.senderId);
     const mediaKeys = readChatMediaStringList(raw.mediaKeys);
     const mediaUrls = readChatMediaStringList(raw.mediaUrls);
@@ -515,7 +599,7 @@ function mapMessage(raw: unknown, memberId: string): ChatMessage | null {
 
     let sender: ChatMessage["sender"] = "peer";
 
-    if (systemCode) {
+    if (systemCode || warningCode || isChatWarningSystemCode(systemCode)) {
         sender = "system";
     } else if (senderId && senderId === memberId) {
         sender = "me";
@@ -545,14 +629,13 @@ function mapMessage(raw: unknown, memberId: string): ChatMessage | null {
             };
         }),
         systemCode,
+        warningCode,
         purchaseId: readUuid(raw.purchaseId),
         purchasePhase: undefined as ChatPurchasePhase | undefined,
     };
 }
 
-export async function listChatRooms(
-    options?: ChatRoomEnrichOptions,
-): Promise<ListChatRoomsResult> {
+export async function listChatRooms(options?: ChatRoomEnrichOptions): Promise<ListChatRoomsResult> {
     const auth = await readAuthorizedChatMemberId();
 
     if (!auth.ok) {
@@ -779,6 +862,8 @@ export async function createChatRoom(input: {
     }
 
     if (!result.response.ok) {
+        const code = readErrorCode(result.body);
+        const alreadyLeft = result.response.status === 409 || code === CHAT_ROOM_ALREADY_LEFT_CODE;
         const message = readErrorMessage(
             result.body,
             `채팅방을 만들지 못했어요. (${result.response.status})`,
@@ -790,9 +875,11 @@ export async function createChatRoom(input: {
         return {
             ok: false,
             status: result.response.status,
-            message: productLookupFailed
-                ? "채팅 서버가 상품 정보를 확인하지 못했어요. backend-chat을 SPRING_PROFILES_ACTIVE=local, PRODUCT_BASE_URL=http://localhost:8080 으로 다시 실행해 주세요."
-                : message,
+            message: alreadyLeft
+                ? "이미 나간 채팅방이에요. 같은 상품으로는 다시 만들 수 없어요."
+                : productLookupFailed
+                  ? "채팅 서버가 상품 정보를 확인하지 못했어요. backend-chat을 SPRING_PROFILES_ACTIVE=local, PRODUCT_BASE_URL=http://localhost:8080 으로 다시 실행해 주세요."
+                  : message,
             fallbackMock: false,
         };
     }
@@ -935,7 +1022,7 @@ export async function listChatMessages(chatRoomId: string): Promise<ListChatMess
     }
 
     const list = Array.isArray(result.body) ? result.body : [];
-    const messages = applyChatPurchasePhase(
+    const messages = await fillChatPurchasePhases(
         list
             .map((item) => mapMessage(item, auth.memberId))
             .filter((item): item is ChatMessage => item !== null),
@@ -971,6 +1058,14 @@ export async function sendChatMessageApi(input: {
         return { ok: false, message: "메시지 내용을 입력해 주세요.", fallbackMock: false };
     }
 
+    if (content.length > CHAT_MESSAGE_MAX_LENGTH) {
+        return {
+            ok: false,
+            message: `메시지는 최대 ${CHAT_MESSAGE_MAX_LENGTH}자까지 보낼 수 있어요.`,
+            fallbackMock: false,
+        };
+    }
+
     const result = await chatFetch(`${CHAT_API_PATH}/${roomId}/messages`, {
         method: "POST",
         body: {
@@ -984,13 +1079,18 @@ export async function sendChatMessageApi(input: {
     }
 
     if (!result.response.ok) {
+        const code = readErrorCode(result.body);
+        const sendLocked = result.response.status === 429 || code === MESSAGE_SEND_LOCKED_CODE;
+
         return {
             ok: false,
             status: result.response.status,
-            message: readErrorMessage(
-                result.body,
-                `메시지 전송에 실패했어요. (${result.response.status})`,
-            ),
+            message: sendLocked
+                ? "메시지 전송이 잠시 제한됐어요. 10초 뒤 다시 시도해 주세요."
+                : readErrorMessage(
+                      result.body,
+                      `메시지 전송에 실패했어요. (${result.response.status})`,
+                  ),
             fallbackMock: false,
         };
     }

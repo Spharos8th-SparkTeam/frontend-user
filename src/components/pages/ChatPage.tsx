@@ -50,6 +50,7 @@ import {
 } from "@/features/chat/api/GetChatList";
 import {
     CHAT_MEDIA_MAX,
+    CHAT_MESSAGE_MAX_LENGTH,
     CHAT_PURCHASE_PHASE,
     CHAT_PURCHASE_SYSTEM_CODE,
     CHAT_ROLE,
@@ -622,6 +623,11 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             return;
         }
 
+        if (content.length > CHAT_MESSAGE_MAX_LENGTH) {
+            setNotice(`메시지는 최대 ${CHAT_MESSAGE_MAX_LENGTH}자까지 보낼 수 있어요.`);
+            return;
+        }
+
         if (/카카오톡|계좌|입금|텔레그램|라인\s*톡/i.test(content)) {
             setNotice(
                 "외부결제나 개인정보 전송은 경고 1회가 누적됩니다. Spark 안전결제를 이용해 주세요.",
@@ -635,12 +641,13 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         recent.push(stamp);
         sendTimesRef.current = recent;
 
-        if (recent.length >= CHAT_RATE_LIMIT_COUNT) {
-            startFreeze(stamp + CHAT_RATE_LIMIT_FREEZE_MS);
-            setNotice("1초 안에 5회 전송되어 10초 동안 채팅이 정지됩니다.");
-            sendTimesRef.current = [];
-            return;
-        }
+        const freezeAfterSend = () => {
+            if (recent.length >= CHAT_RATE_LIMIT_COUNT) {
+                startFreeze(Date.now() + CHAT_RATE_LIMIT_FREEZE_MS);
+                setNotice("1초 안에 5회 전송되어 10초 동안 채팅이 정지됩니다.");
+                sendTimesRef.current = [];
+            }
+        };
 
         if (useApi) {
             const pending = attachments;
@@ -690,6 +697,12 @@ function ChatPageSession({ roomId }: ChatPageProps) {
 
             if (!sent.ok) {
                 setNotice(sent.message);
+
+                if (sent.status === 429) {
+                    startFreeze(Date.now() + CHAT_RATE_LIMIT_FREEZE_MS);
+                    sendTimesRef.current = [];
+                }
+
                 return;
             }
 
@@ -706,6 +719,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                 }
             });
             setAttachments([]);
+            freezeAfterSend();
             return;
         }
 
@@ -718,6 +732,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             }
         });
         setAttachments([]);
+        freezeAfterSend();
         setMessageOverrides((prev) => {
             const next = { ...prev };
             delete next[roomId];
@@ -845,7 +860,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         setApproveTarget(message);
     }
 
-    function handleApproveConfirm(selection: SellerPurchaseApproveConfirm) {
+    async function handleApproveConfirm(selection: SellerPurchaseApproveConfirm) {
         if (!roomId || !approveTarget?.purchaseId || !activeRoom) {
             return;
         }
@@ -945,7 +960,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         setRejectTarget(message);
     }
 
-    function confirmReject() {
+    async function confirmReject() {
         if (!roomId || !rejectTarget?.purchaseId) {
             return;
         }
@@ -1235,7 +1250,9 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                     cancelLabel="닫기"
                     confirmLabel="거절하기"
                     onCancel={() => setRejectTarget(null)}
-                    onConfirm={confirmReject}
+                    onConfirm={() => {
+                        void confirmReject();
+                    }}
                 />
             ) : null}
             {approveTarget && activeRoom && memberId ? (
@@ -1253,7 +1270,9 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                     }
                     submitting={approveSubmitting}
                     onClose={() => setApproveTarget(null)}
-                    onConfirm={handleApproveConfirm}
+                    onConfirm={(selection) => {
+                        void handleApproveConfirm(selection);
+                    }}
                 />
             ) : null}
         </>

@@ -135,6 +135,17 @@ export async function registerOrderShipment(input: {
     }
 }
 
+export async function acceptOrderTrade(input: {
+    tradeId: string;
+    addressId: string;
+}): Promise<TradeActionApiResult> {
+    return runTradeAction(() => acceptTrade(input.tradeId, input.addressId));
+}
+
+export async function rejectOrderTrade(tradeId: string): Promise<TradeActionApiResult> {
+    return runTradeAction(() => rejectTrade(tradeId));
+}
+
 export async function confirmOrderTrade(tradeId: string): Promise<TradeActionApiResult> {
     return runTradeAction(() => confirmTrade(tradeId));
 }
@@ -170,13 +181,6 @@ export async function requestOrderTrade(input: {
     sellerNickname: string;
 }): Promise<TradeActionApiResult> {
     return runTradeAction(() => requestTrade(input));
-}
-
-export async function acceptOrderTrade(input: {
-    tradeId: string;
-    addressId: string;
-}): Promise<TradeActionApiResult> {
-    return runTradeAction(() => acceptTrade(input.tradeId, input.addressId));
 }
 
 const BUYER_ADDRESS_MISMATCH_MESSAGE =
@@ -319,10 +323,6 @@ export async function saveOrderBuyerShippingAddress(input: {
             expired: message === AUTH_SESSION_EXPIRED_MESSAGE,
         };
     }
-}
-
-export async function rejectOrderTrade(tradeId: string): Promise<TradeActionApiResult> {
-    return runTradeAction(() => rejectTrade(tradeId));
 }
 
 export async function cancelOrderTrade(input: {

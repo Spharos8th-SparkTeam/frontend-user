@@ -171,7 +171,9 @@ function readMessageOverrides(): Record<string, ChatMessage[]> {
         const raw = window.localStorage.getItem(messageOverrideKey());
         const parsed = raw ? (JSON.parse(raw) as unknown) : {};
 
-        return parsed && typeof parsed === "object" ? (parsed as Record<string, ChatMessage[]>) : {};
+        return parsed && typeof parsed === "object"
+            ? (parsed as Record<string, ChatMessage[]>)
+            : {};
     } catch {
         return {};
     }
@@ -258,7 +260,9 @@ export function getChatRoomList(activeRoomId?: string): ChatRoom[] {
         })
         .map(withLatestMessage)
         .map(applySimulatedTradeRole)
-        .sort((leftRoom, rightRoom) => rightRoom.lastMessageAt.localeCompare(leftRoom.lastMessageAt));
+        .sort((leftRoom, rightRoom) =>
+            rightRoom.lastMessageAt.localeCompare(leftRoom.lastMessageAt),
+        );
 }
 
 export function getChatRoomById(roomId: string): ChatRoom | null {
@@ -422,7 +426,12 @@ export function openOrCreateProductChatRoom(input: CreateProductChatRoomInput): 
     return created;
 }
 
-const TRADE_SYSTEM_CODE_SET = new Set<string>(Object.values(CHAT_SYSTEM_CODE));
+const TRADE_SYSTEM_CODE_SET = new Set<string>([
+    CHAT_SYSTEM_CODE.PURCHASE_REQUEST,
+    CHAT_SYSTEM_CODE.PAYMENT_REQUEST,
+    CHAT_SYSTEM_CODE.PURCHASE_REJECTED,
+    CHAT_SYSTEM_CODE.PAYMENT_COMPLETED,
+]);
 
 export function isChatTradeSystemMessage(message: ChatMessage): boolean {
     return Boolean(message.systemCode && TRADE_SYSTEM_CODE_SET.has(message.systemCode));
@@ -634,9 +643,7 @@ function parseProductIdFromPurchaseId(purchaseId: string): string | null {
     return match?.[1] ?? null;
 }
 
-function parsePurchaseRequestContent(
-    content: string,
-): { title: string; price: number } | null {
+function parsePurchaseRequestContent(content: string): { title: string; price: number } | null {
     // Intl currency 출력($1,200.00)의 천 단위 구분자를 허용한다.
     const match = /^(.+) · \$([0-9,]+(?:\.[0-9]+)?)\s+구매를 신청합니다/.exec(content.trim());
 
@@ -683,11 +690,7 @@ function resolvePurchaseProductSnapshot(
         request.purchaseProductId?.trim() || parseProductIdFromPurchaseId(purchaseId) || "";
 
     // 구매 ID로 상품을 못 찾으면, 신청 본문 제목이 방 상품과 같을 때만 방 정보로 보완한다.
-    if (
-        productId === "" &&
-        fromContent &&
-        fromContent.title === room.productTitle.trim()
-    ) {
+    if (productId === "" && fromContent && fromContent.title === room.productTitle.trim()) {
         productId = room.productId;
     }
 
@@ -718,10 +721,7 @@ function resolvePurchaseProductSnapshot(
             ? request.purchaseProductPrice
             : (fromContent?.price ?? mock?.price ?? fromRoom?.price);
     const productImageUrl =
-        request.purchaseProductImageUrl?.trim() ||
-        mock?.imageUrl ||
-        fromRoom?.imageUrl ||
-        "";
+        request.purchaseProductImageUrl?.trim() || mock?.imageUrl || fromRoom?.imageUrl || "";
 
     if (productTitle === "" || typeof productPrice !== "number" || Number.isNaN(productPrice)) {
         return null;
@@ -910,13 +910,15 @@ export function findChatPurchaseCheckoutContext(
 }
 
 export function canOpenChatPurchaseCheckout(purchaseId: string): boolean {
+    const trimmed = purchaseId.trim();
+
     // 실거래 UUID는 결제 화면이 GET 거래 상세로 상품을 읽는다. 목업 스냅샷을 요구하지 않는다.
-    if (isPaymentTradeUuid(purchaseId)) {
+    if (isPaymentTradeUuid(trimmed)) {
         return true;
     }
 
     // 화면 렌더에서는 저장하지 않고 조회만 한다.
-    return lookupChatPurchaseCheckoutContext(purchaseId) !== null;
+    return lookupChatPurchaseCheckoutContext(trimmed) !== null;
 }
 
 export function getChatPurchasePaymentPhase(
@@ -963,10 +965,7 @@ export function getChatPurchasePaymentPhase(
 }
 
 // 결제 완료 후: 구매자 방의 ACCEPTED 결제 요청만 PAID로 바꾸고 배송 준비 메시지를 남긴다.
-export function completePurchasePayment(
-    roomId: string,
-    purchaseId: string,
-): ChatMessage[] | null {
+export function completePurchasePayment(roomId: string, purchaseId: string): ChatMessage[] | null {
     const trimmedRoomId = roomId.trim();
     const trimmedPurchaseId = purchaseId.trim();
 
