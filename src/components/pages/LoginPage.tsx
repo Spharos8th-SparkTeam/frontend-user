@@ -77,30 +77,18 @@ export function LoginPage() {
         setError("");
 
         try {
-            if (provider === "google") {
-                const googleResult = await beginGoogleLogin(searchParams.get("next") ?? undefined);
+            const googleResult = await beginGoogleLogin(searchParams.get("next") ?? undefined);
 
-                if (googleResult.mode === "error") {
-                    setError(googleResult.message);
-                    return;
-                }
-
-                // OAuth 미설정 로컬에서만 데모 세션으로 이어진다.
-                const demoResult = await loginWithSocial("google");
-
-                if (!demoResult.ok) {
-                    setError(demoResult.message);
-                    return;
-                }
-
-                router.push(readNextPath(searchParams.get("next")));
+            if (googleResult.mode === "error") {
+                setError(googleResult.message);
                 return;
             }
 
-            const result = await loginWithSocial(provider);
+            // OAuth 미설정 로컬에서만 데모 세션으로 이어진다.
+            const demoResult = await loginWithSocial(provider);
 
-            if (!result.ok) {
-                setError(result.message);
+            if (!demoResult.ok) {
+                setError(demoResult.message);
                 return;
             }
 
@@ -157,12 +145,7 @@ export function LoginPage() {
                 <div className="border-t border-clay-line pt-6">
                     <SocialAuthGroup
                         title="또는 소셜 계정으로 계속하기"
-                        options={[
-                            { id: "line", label: "LINE으로 계속하기" },
-                            { id: "google", label: "Google로 계속하기" },
-                            { id: "x", label: "X로 계속하기" },
-                            { id: "apple", label: "Apple로 계속하기" },
-                        ]}
+                        options={[{ id: "google", label: "Google로 계속하기" }]}
                         onSelect={(provider) => {
                             void submitSocial(provider);
                         }}

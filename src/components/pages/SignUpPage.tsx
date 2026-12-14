@@ -19,10 +19,7 @@ const PASSWORD_HINT = "10~20자, 숫자·대문자·소문자·특수기호(! ~ 
 const CODE_HINT = "인증번호는 6자리입니다.";
 const CODE_TTL_MS = 10 * 60 * 1000;
 const SOCIAL_NAME: Record<SocialProvider, string> = {
-    line: "LINE",
     google: "Google",
-    x: "X",
-    apple: "Apple",
 };
 
 type SignUpPageProps = {
@@ -472,12 +469,7 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
                 loginHref: "/login",
                 loginLabel: "로그인",
                 socialTitle: "또는 소셜 계정으로 가입하기",
-                socialOptions: [
-                    { id: "line", label: "LINE으로 계속하기" },
-                    { id: "google", label: "Google로 계속하기" },
-                    { id: "x", label: "X로 계속하기" },
-                    { id: "apple", label: "Apple로 계속하기" },
-                ],
+                socialOptions: [{ id: "google", label: "Google로 계속하기" }],
                 onSelectSocial: (id) => {
                     setPreviewId(undefined);
                     setSocialError(false);
@@ -501,9 +493,7 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
                     ? previewTerm.content ||
                       `${previewTerm.contentMessage ?? "약관 본문이 없습니다."}${previewTerm.contentUrl ? ` ${previewTerm.contentUrl}` : ""}`
                     : socialError
-                      ? (notice ??
-                          termsMessage ??
-                          "필수 약관에 동의해 주세요.")
+                      ? (notice ?? termsMessage ?? "필수 약관에 동의해 주세요.")
                       : `${socialName} 계정으로 가입하려면 필수 약관에 동의해 주세요. 동의하기 전에는 계정이 만들어지지 않습니다.`,
                 agreements: preview ? [preview] : requiredAgreements,
                 submitLabel: preview ? "확인" : "동의하고 가입하기",
