@@ -661,6 +661,31 @@ export async function fetchCancelReasons(): Promise<CancelReason[]> {
         .sort((left, right) => left.sortOrder - right.sortOrder);
 }
 
+// POST /api/v1/orders/{tradeId}/accept. 판매자만, 수락 대기 거래.
+export async function acceptTrade(tradeId: string, addressId: string): Promise<TradeActionResult> {
+    const trimmedAddressId = addressId.trim();
+
+    if (trimmedAddressId === "") {
+        throw new Error("발송지를 선택해 주세요.");
+    }
+
+    const body = await requestTradeApi(`/api/v1/orders/${requireTradeUuid(tradeId)}/accept`, {
+        method: "POST",
+        body: { addressId: trimmedAddressId },
+    });
+
+    return parseTradeAction(body, "구매 신청을 승인했습니다");
+}
+
+// POST /api/v1/orders/{tradeId}/reject. 판매자만, 수락 대기 거래.
+export async function rejectTrade(tradeId: string): Promise<TradeActionResult> {
+    const body = await requestTradeApi(`/api/v1/orders/${requireTradeUuid(tradeId)}/reject`, {
+        method: "POST",
+    });
+
+    return parseTradeAction(body, "구매 신청을 거절했습니다");
+}
+
 // POST /api/v1/orders/{tradeId}/confirm. 구매자만, PAID/SHIPPING/DELIVERED.
 export async function confirmTrade(tradeId: string): Promise<TradeActionResult> {
     const body = await requestTradeApi(`/api/v1/orders/${requireTradeUuid(tradeId)}/confirm`, {

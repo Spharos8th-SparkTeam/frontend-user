@@ -3,9 +3,18 @@ export const CHAT_SYSTEM_CODE = {
     PAYMENT_REQUEST: "PAYMENT_REQUEST",
     PURCHASE_REJECTED: "PURCHASE_REJECTED",
     PAYMENT_COMPLETED: "PAYMENT_COMPLETED",
+    EXTERNAL_PAYMENT_WARNING: "EXTERNAL_PAYMENT_WARNING",
+    PERSONAL_INFO_WARNING: "PERSONAL_INFO_WARNING",
 } as const;
 
 export type ChatSystemCode = (typeof CHAT_SYSTEM_CODE)[keyof typeof CHAT_SYSTEM_CODE];
+
+export const CHAT_WARNING_CODE = {
+    EXTERNAL_PAYMENT: "EXTERNAL_PAYMENT",
+    PERSONAL_INFO: "PERSONAL_INFO",
+} as const;
+
+export type ChatWarningCode = (typeof CHAT_WARNING_CODE)[keyof typeof CHAT_WARNING_CODE];
 
 export const CHAT_PURCHASE_PHASE = {
     AWAITING_ACCEPT: "AWAITING_ACCEPT",
@@ -44,6 +53,7 @@ export type ChatMessage = {
     translatedContent?: string;
     attachments?: ChatAttachment[];
     systemCode?: ChatSystemCode;
+    warningCode?: ChatWarningCode;
     purchaseId?: string;
     purchasePhase?: ChatPurchasePhase;
     // 구매 신청 시점 상품 스냅샷. 방의 현재 상품과 섞지 않는다.
@@ -74,6 +84,52 @@ export const CHAT_MEDIA_MAX = 10;
 export const CHAT_RATE_LIMIT_COUNT = 5;
 export const CHAT_RATE_LIMIT_WINDOW_MS = 1_000;
 export const CHAT_RATE_LIMIT_FREEZE_MS = 10_000;
+export const CHAT_MESSAGE_MAX_LENGTH = 2_000;
+
+export function isChatWarningSystemCode(systemCode: ChatSystemCode | undefined): boolean {
+    return (
+        systemCode === CHAT_SYSTEM_CODE.EXTERNAL_PAYMENT_WARNING ||
+        systemCode === CHAT_SYSTEM_CODE.PERSONAL_INFO_WARNING
+    );
+}
+
+export function isChatPurchaseSystemCode(systemCode: ChatSystemCode | undefined): boolean {
+    return (
+        systemCode === CHAT_SYSTEM_CODE.PURCHASE_REQUEST ||
+        systemCode === CHAT_SYSTEM_CODE.PAYMENT_REQUEST ||
+        systemCode === CHAT_SYSTEM_CODE.PURCHASE_REJECTED ||
+        systemCode === CHAT_SYSTEM_CODE.PAYMENT_COMPLETED
+    );
+}
+
+// 구매 서비스 TradePhase를 채팅 카드 버튼 조건으로 바꾼다.
+export function toChatPurchasePhaseFromTradePhase(
+    phase: string | undefined,
+): ChatPurchasePhase | undefined {
+    if (phase === "REQUESTED") {
+        return CHAT_PURCHASE_PHASE.AWAITING_ACCEPT;
+    }
+
+    if (phase === "AWAITING_PAYMENT") {
+        return CHAT_PURCHASE_PHASE.ACCEPTED;
+    }
+
+    if (phase === "CANCELED") {
+        return CHAT_PURCHASE_PHASE.REJECTED;
+    }
+
+    if (
+        phase === "PAID" ||
+        phase === "SHIPPING" ||
+        phase === "DELIVERED" ||
+        phase === "CONFIRMED" ||
+        phase === "CANCEL_REQUESTED"
+    ) {
+        return CHAT_PURCHASE_PHASE.PAID;
+    }
+
+    return undefined;
+}
 
 const CHAT_MEDIA_CONTENT_TYPE_BY_EXTENSION: Readonly<Record<string, string>> = {
     png: "image/png",

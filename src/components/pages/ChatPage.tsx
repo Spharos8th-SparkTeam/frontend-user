@@ -39,6 +39,7 @@ import {
 } from "@/features/chat/api/GetChatList";
 import {
     CHAT_MEDIA_MAX,
+    CHAT_MESSAGE_MAX_LENGTH,
     CHAT_PURCHASE_PHASE,
     CHAT_ROLE,
     CHAT_RATE_LIMIT_COUNT,
@@ -56,6 +57,7 @@ import { recordSellerPurchaseApproveSelection } from "@/features/chat/model/Sell
 import { useChatRoomSubscription } from "@/features/chat/model/ChatWebSocketSession";
 import { uploadChatMediaFile } from "@/features/media/api/UploadChatMediaFile";
 import { MEDIA_UPLOAD_MAX_BYTES } from "@/features/media/model/MediaUpload";
+import { acceptOrderTrade, rejectOrderTrade } from "@/features/order/api/TradeActionApi";
 
 type ChatPageProps = {
     roomId?: string;
@@ -462,6 +464,11 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             return;
         }
 
+        if (content.length > CHAT_MESSAGE_MAX_LENGTH) {
+            setNotice(`메시지는 최대 ${CHAT_MESSAGE_MAX_LENGTH}자까지 보낼 수 있어요.`);
+            return;
+        }
+
         if (/카카오톡|계좌|입금|텔레그램|라인\s*톡/i.test(content)) {
             setNotice(
                 "외부결제나 개인정보 전송은 경고 1회가 누적됩니다. Spark 안전결제를 이용해 주세요.",
@@ -475,12 +482,13 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         recent.push(stamp);
         sendTimesRef.current = recent;
 
-        if (recent.length >= CHAT_RATE_LIMIT_COUNT) {
-            startFreeze(stamp + CHAT_RATE_LIMIT_FREEZE_MS);
-            setNotice("1초 안에 5회 전송되어 10초 동안 채팅이 정지됩니다.");
-            sendTimesRef.current = [];
-            return;
-        }
+        const freezeAfterSend = () => {
+            if (recent.length >= CHAT_RATE_LIMIT_COUNT) {
+                startFreeze(Date.now() + CHAT_RATE_LIMIT_FREEZE_MS);
+                setNotice("1초 안에 5회 전송되어 10초 동안 채팅이 정지됩니다.");
+                sendTimesRef.current = [];
+            }
+        };
 
         if (useApi) {
             const pending = attachments;
@@ -530,6 +538,12 @@ function ChatPageSession({ roomId }: ChatPageProps) {
 
             if (!sent.ok) {
                 setNotice(sent.message);
+
+                if (sent.status === 429) {
+                    startFreeze(Date.now() + CHAT_RATE_LIMIT_FREEZE_MS);
+                    sendTimesRef.current = [];
+                }
+
                 return;
             }
 
@@ -539,12 +553,14 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             // 대기 중 새로 입력한 초안은 지우지 않는다.
             setDraft((current) => (current.trim() === sentDraft ? "" : current));
             setAttachments([]);
+            freezeAfterSend();
             return;
         }
 
         sendChatMessage(roomId, content, attachments);
         setDraft("");
         setAttachments([]);
+        freezeAfterSend();
         setMessageOverrides((prev) => {
             const next = { ...prev };
             delete next[roomId];
@@ -663,33 +679,45 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             return;
         }
 
-        // 실채팅에는 로컬 거래 카드를 올리지 않는다.
-        if (useApi || isChatRoomUuid(roomId)) {
-            setNotice(
-                "구매 승인 API 연동 전입니다. 목업 채팅방에서만 승인 흐름을 확인할 수 있어요.",
-            );
-            return;
-        }
-
         if (!member || !memberId) {
             setNotice("로그인이 필요해요. 다시 로그인해 주세요.");
             return;
         }
 
-        // 프로토타입: 승인 전에 발송지·정산 계좌를 확인한다.
+        // 승인 전에 발송지·정산 계좌를 확인한다.
         setApproveTarget(message);
     }
 
-    function handleApproveConfirm(selection: SellerPurchaseApproveConfirm) {
+    async function handleApproveConfirm(selection: SellerPurchaseApproveConfirm) {
         if (!roomId || !approveTarget?.purchaseId || !activeRoom) {
             return;
         }
 
         if (useApi || isChatRoomUuid(roomId)) {
+            setApproveSubmitting(true);
+            const result = await acceptOrderTrade({
+                tradeId: approveTarget.purchaseId,
+                addressId: selection.addressId,
+            });
+            setApproveSubmitting(false);
+
+            if (!result.ok) {
+                setNotice(result.message);
+                return;
+            }
+
+            recordSellerPurchaseApproveSelection({
+                purchaseId: approveTarget.purchaseId,
+                roomId,
+                addressId: selection.addressId,
+                accountId: selection.accountId,
+                productAmount: selection.payout.productAmount,
+                feeRate: selection.payout.feeRate,
+                payoutAmount: selection.payout.payoutAmount,
+            });
             setApproveTarget(null);
-            setNotice(
-                "구매 승인 API 연동 전입니다. 목업 채팅방에서만 승인 흐름을 확인할 수 있어요.",
-            );
+            setNotice("판매를 승인했어요.");
+            setApiRefreshKey((value) => value + 1);
             return;
         }
 
@@ -730,26 +758,25 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             return;
         }
 
-        if (useApi || isChatRoomUuid(roomId)) {
-            setNotice(
-                "구매 거절 API 연동 전입니다. 목업 채팅방에서만 거절 흐름을 확인할 수 있어요.",
-            );
-            return;
-        }
-
         setRejectTarget(message);
     }
 
-    function confirmReject() {
+    async function confirmReject() {
         if (!roomId || !rejectTarget?.purchaseId) {
             return;
         }
 
         if (useApi || isChatRoomUuid(roomId)) {
+            const result = await rejectOrderTrade(rejectTarget.purchaseId);
             setRejectTarget(null);
-            setNotice(
-                "구매 거절 API 연동 전입니다. 목업 채팅방에서만 거절 흐름을 확인할 수 있어요.",
-            );
+
+            if (!result.ok) {
+                setNotice(result.message);
+                return;
+            }
+
+            setNotice("구매 신청을 거절했어요. 상품은 판매중으로 유지됩니다.");
+            setApiRefreshKey((value) => value + 1);
             return;
         }
 
@@ -898,7 +925,9 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                     cancelLabel="닫기"
                     confirmLabel="거절하기"
                     onCancel={() => setRejectTarget(null)}
-                    onConfirm={confirmReject}
+                    onConfirm={() => {
+                        void confirmReject();
+                    }}
                 />
             ) : null}
             {approveTarget && activeRoom && memberId ? (
@@ -915,7 +944,9 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                     }
                     submitting={approveSubmitting}
                     onClose={() => setApproveTarget(null)}
-                    onConfirm={handleApproveConfirm}
+                    onConfirm={(selection) => {
+                        void handleApproveConfirm(selection);
+                    }}
                 />
             ) : null}
         </>

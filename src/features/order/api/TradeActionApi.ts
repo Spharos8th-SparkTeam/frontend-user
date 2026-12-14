@@ -2,11 +2,13 @@
 
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import {
+    acceptTrade,
     cancelTrade,
     confirmTrade,
     fetchCancelReasons,
     fetchTradeShipment,
     registerTradeShipment,
+    rejectTrade,
     type CancelReason,
     type ShipmentDetail,
     type TradeActionResult,
@@ -121,6 +123,17 @@ export async function registerOrderShipment(input: {
             expired: message === AUTH_SESSION_EXPIRED_MESSAGE,
         };
     }
+}
+
+export async function acceptOrderTrade(input: {
+    tradeId: string;
+    addressId: string;
+}): Promise<TradeActionApiResult> {
+    return runTradeAction(() => acceptTrade(input.tradeId, input.addressId));
+}
+
+export async function rejectOrderTrade(tradeId: string): Promise<TradeActionApiResult> {
+    return runTradeAction(() => rejectTrade(tradeId));
 }
 
 export async function confirmOrderTrade(tradeId: string): Promise<TradeActionApiResult> {
