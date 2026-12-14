@@ -231,7 +231,6 @@ export function CategoryPage({
                     slug === CATEGORY_ALL_SLUG
                         ? translate(locale, "categoryAllProducts")
                         : translateCategoryLabel(locale, slug || label),
-                description: "원하는 상품을 찾아보세요.",
             }}
             filter={{
                 title: "상세 검색",

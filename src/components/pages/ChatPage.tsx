@@ -13,15 +13,26 @@ import {
 import { ChatTemplate } from "@/components/templates/ChatTemplate";
 import { usePageLocale } from "@/components/templates/MainTemplate";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
+import { leaveChatRoomApi, translateChatMessageApi } from "@/features/chat/api/ChatApi";
 import {
-    getChatRoom,
-    leaveChatRoomApi,
-    listChatMessages,
-    listChatRooms,
-    markChatRoomReadApi,
-    sendChatMessageApi,
-    translateChatMessageApi,
-} from "@/features/chat/api/ChatApi";
+    getChatRoomClient,
+    listChatMessagesClient,
+    listChatRoomsClient,
+    markChatRoomReadClient,
+    sendChatMessageClient,
+} from "@/features/chat/api/ChatClientApi";
+import {
+    acceptChatPurchase,
+    rejectChatPurchase,
+    requestChatPurchase,
+    retryChatPurchaseSystemMessage,
+} from "@/features/chat/api/ChatPurchaseFlow";
+import { mapChatMessage } from "@/features/chat/model/ChatMessageMap";
+import { isPlaceholderChatPeerName } from "@/features/chat/model/ChatPeerNameLabel";
+import {
+    readPendingChatSystemMessage,
+    writePendingChatSystemMessage,
+} from "@/features/chat/model/PendingChatSystemMessage";
 import { pickMergedProductPrice } from "@/features/chat/model/ChatProductCard";
 import {
     getChatMessages,
@@ -39,8 +50,11 @@ import {
 } from "@/features/chat/api/GetChatList";
 import {
     CHAT_MEDIA_MAX,
+    CHAT_MESSAGE_MAX_LENGTH,
     CHAT_PURCHASE_PHASE,
+    CHAT_PURCHASE_SYSTEM_CODE,
     CHAT_ROLE,
+    applyChatPurchasePhase,
     CHAT_RATE_LIMIT_COUNT,
     CHAT_RATE_LIMIT_FREEZE_MS,
     CHAT_RATE_LIMIT_WINDOW_MS,
@@ -66,6 +80,16 @@ export function ChatPage({ roomId }: ChatPageProps) {
     return <ChatPageSession key={roomId ?? "empty"} roomId={roomId} />;
 }
 
+function revokeChatPreviewUrl(url?: string) {
+    if (url?.startsWith("blob:")) {
+        URL.revokeObjectURL(url);
+    }
+}
+
+function revokeChatPreviewUrls(attachments: ChatAttachment[]) {
+    attachments.forEach((attachment) => revokeChatPreviewUrl(attachment.url));
+}
+
 function readMemberScope(member: { memberId?: string; email: string } | null): string {
     if (!member) {
         return "guest";
@@ -87,6 +111,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     const chatStoreSnapshot = useChatStoreSnapshot();
     const [draft, setDraft] = useState("");
     const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
+    const draftPreviewUrlsRef = useRef(new Set<string>());
     const [translatedIds, setTranslatedIds] = useState<Set<string>>(new Set());
     // 메시지별 마지막 번역 언어. 같은 언어면 API를 다시 치지 않는다.
     const [translatedLanguageById, setTranslatedLanguageById] = useState<Record<string, string>>(
@@ -95,7 +120,13 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     const [translatedLocale, setTranslatedLocale] = useState(locale);
     const [translatingMessageId, setTranslatingMessageId] = useState<string>();
     const [messageOverrides, setMessageOverrides] = useState<Record<string, ChatMessage[]>>({});
-    const [notice, setNotice] = useState("");
+    const initialPendingSystemMessage =
+        roomId && isChatRoomUuid(roomId) ? readPendingChatSystemMessage(roomId) : null;
+    const [notice, setNotice] = useState(
+        initialPendingSystemMessage
+            ? "거래는 처리됐지만 채팅 카드를 남기지 못했어요. 다시 시도해 주세요."
+            : "",
+    );
     const [freezeUntil, setFreezeUntil] = useState(0);
     const [leaveOpen, setLeaveOpen] = useState(false);
     const [rejectTarget, setRejectTarget] = useState<ChatMessage | null>(null);
@@ -111,7 +142,10 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     const [apiActiveRoom, setApiActiveRoom] = useState<ChatRoom | null>(null);
     const [apiMessages, setApiMessages] = useState<ChatMessage[]>([]);
     const [apiRefreshKey, setApiRefreshKey] = useState(0);
+    const [apiMessageRefreshKey, setApiMessageRefreshKey] = useState(0);
     const [submitting, setSubmitting] = useState(false);
+    const [purchaseSubmitting, setPurchaseSubmitting] = useState(false);
+    const [pendingSystemMessage, setPendingSystemMessage] = useState(initialPendingSystemMessage);
 
     // 헤더 언어가 바뀌면 이전 번역문을 숨기고 원문으로 되돌린다.
     if (translatedLocale !== locale) {
@@ -120,6 +154,17 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     }
     const sendTimesRef = useRef<number[]>([]);
     const freezeTimerRef = useRef<number | null>(null);
+    const loadedChatIdentityRef = useRef("");
+
+    useEffect(() => {
+        const draftPreviewUrls = draftPreviewUrlsRef.current;
+
+        return () => {
+            // 초안에 남은 미리보기만 해제한다. 목업 메시지가 쓰는 URL은 전송 때 초안에서 비운다.
+            draftPreviewUrls.forEach((url) => revokeChatPreviewUrl(url));
+            draftPreviewUrls.clear();
+        };
+    }, []);
 
     // 실채팅 UUID 방만 STOMP 구독한다. 목업 roomId로는 구독하지 않는다.
     const subscribeRoomId = useApi && roomId && isChatRoomUuid(roomId) ? roomId : undefined;
@@ -138,7 +183,50 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             return;
         }
 
-        setApiRefreshKey((value) => value + 1);
+        const incoming = mapChatMessage(record, memberId);
+
+        if (!incoming || incoming.roomId !== subscribeRoomId) {
+            return;
+        }
+
+        setApiMessages((current) =>
+            current.some((message) => message.id === incoming.id)
+                ? current
+                : [...current, incoming],
+        );
+        setApiRooms((current) =>
+            current.map((room) =>
+                room.id === subscribeRoomId
+                    ? {
+                          ...room,
+                          lastMessage: incoming.content.trim() || room.lastMessage,
+                          lastMessageAt: incoming.createdAt,
+                          unreadCount: 0,
+                      }
+                    : room,
+            ),
+        );
+        setApiActiveRoom((current) =>
+            current && current.id === subscribeRoomId
+                ? {
+                      ...current,
+                      lastMessage: incoming.content.trim() || current.lastMessage,
+                      lastMessageAt: incoming.createdAt,
+                      unreadCount: 0,
+                  }
+                : current,
+        );
+
+        void markChatRoomReadClient(subscribeRoomId);
+
+        // 거래·경고 카드는 거래 단계와 서버 표시 URL이 필요해서 화면은 유지한 채 메시지만 다시 읽는다.
+        if (
+            incoming.systemCode ||
+            incoming.warningCode ||
+            (incoming.attachments?.length ?? 0) > 0
+        ) {
+            setApiMessageRefreshKey((value) => value + 1);
+        }
     });
     // 끊김 동안 쌓인 메시지는 푸시만으로는 복구되지 않으므로, 재연결 뒤 REST로 다시 읽는다.
     const sawSocketDisconnectRef = useRef(false);
@@ -156,7 +244,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
 
         if (chatSocketStatus === "connected" && sawSocketDisconnectRef.current) {
             sawSocketDisconnectRef.current = false;
-            setApiRefreshKey((value) => value + 1);
+            setApiMessageRefreshKey((value) => value + 1);
         }
     }, [chatSocketStatus, subscribeRoomId]);
 
@@ -177,23 +265,32 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         let cancelled = false;
 
         void (async () => {
-            setChatListReady(false);
+            const loadIdentity = `${member?.memberId ?? ""}:${roomId ?? ""}`;
+            const silent = loadedChatIdentityRef.current === loadIdentity;
 
-            let listed: Awaited<ReturnType<typeof listChatRooms>>;
+            if (!silent) {
+                setChatListReady(false);
+            }
+
+            let listed: Awaited<ReturnType<typeof listChatRoomsClient>>;
 
             try {
-                listed = await listChatRooms();
+                listed = await listChatRoomsClient();
             } catch {
                 if (cancelled) {
                     return;
                 }
 
-                setUseApi(false);
-                setAllowMockFallback(true);
-                setApiRooms([]);
-                setApiActiveRoom(null);
-                setApiMessages([]);
-                setNotice("채팅 목록을 불러오지 못했어요. 목업 목록을 보여 줄게요.");
+                if (!silent) {
+                    setUseApi(false);
+                    setAllowMockFallback(true);
+                    setApiRooms([]);
+                    setApiActiveRoom(null);
+                    setApiMessages([]);
+                    setNotice("채팅 목록을 불러오지 못했어요.");
+                }
+
+                loadedChatIdentityRef.current = loadIdentity;
                 setChatListReady(true);
                 return;
             }
@@ -203,16 +300,19 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             }
 
             if (!listed.ok) {
-                setUseApi(false);
-                setAllowMockFallback(listed.fallbackMock);
-                setApiRooms([]);
-                setApiActiveRoom(null);
-                setApiMessages([]);
+                if (!silent) {
+                    setUseApi(false);
+                    setAllowMockFallback(listed.fallbackMock);
+                    setApiRooms([]);
+                    setApiActiveRoom(null);
+                    setApiMessages([]);
 
-                if (!listed.fallbackMock) {
-                    setNotice(listed.message);
+                    if (!listed.fallbackMock) {
+                        setNotice(listed.message);
+                    }
                 }
 
+                loadedChatIdentityRef.current = loadIdentity;
                 setChatListReady(true);
                 return;
             }
@@ -221,9 +321,8 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             if (roomId && !isChatRoomUuid(roomId)) {
                 setUseApi(false);
                 setAllowMockFallback(true);
-                setNotice(
-                    "목업 채팅방입니다. 상품 상세에서 1:1 채팅으로 실제 방을 다시 만들어 주세요.",
-                );
+                setNotice("채팅방을 열 수 없어요. 상품 상세에서 다시 시도해 주세요.");
+                loadedChatIdentityRef.current = loadIdentity;
                 setChatListReady(true);
                 return;
             }
@@ -233,7 +332,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             let rooms = listed.rooms;
 
             if (roomId) {
-                const detail = await getChatRoom(roomId);
+                const detail = await getChatRoomClient(roomId);
 
                 if (cancelled) {
                     return;
@@ -241,7 +340,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
 
                 if (detail.ok) {
                     const listed = rooms.find((item) => item.id === roomId);
-                    // 단건에 스냅샷이 비면 목록에서 채운 상품 카드를 유지한다.
+                    // 단건·목록 모두 현재 상품 카드로 채운 뒤, 단건 값을 우선한다.
                     const detailTitle = detail.room.productTitle.trim();
                     const listedTitle = listed?.productTitle.trim() ?? "";
                     const merged = {
@@ -275,7 +374,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                     setNotice(detail.message);
                 }
 
-                const messageList = await listChatMessages(roomId);
+                const messageList = await listChatMessagesClient(roomId);
 
                 if (cancelled) {
                     return;
@@ -285,7 +384,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                     setApiMessages(messageList.messages);
 
                     // 조회에 성공한 뒤에만 읽음 처리해, 못 본 메시지의 미확인이 사라지지 않게 한다.
-                    const read = await markChatRoomReadApi(roomId);
+                    const read = await markChatRoomReadClient(roomId);
 
                     if (!cancelled && read.ok) {
                         const markRead = (room: ChatRoom): ChatRoom =>
@@ -303,6 +402,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             }
 
             if (!cancelled) {
+                loadedChatIdentityRef.current = loadIdentity;
                 setApiRooms(rooms);
                 setChatListReady(true);
             }
@@ -312,6 +412,102 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             cancelled = true;
         };
     }, [member?.memberId, roomId, apiRefreshKey]);
+
+    useEffect(() => {
+        if (
+            apiMessageRefreshKey === 0 ||
+            !useApi ||
+            !chatListReady ||
+            !roomId ||
+            !isChatRoomUuid(roomId)
+        ) {
+            return;
+        }
+
+        let cancelled = false;
+
+        void (async () => {
+            try {
+                const listed = await listChatRoomsClient({ enrichProducts: false });
+
+                if (cancelled) {
+                    return;
+                }
+
+                if (listed.ok) {
+                    setApiRooms((current) => {
+                        const previousById = new Map(current.map((room) => [room.id, room]));
+
+                        return listed.rooms.map((room) => {
+                            const previous = previousById.get(room.id);
+
+                            if (!previous) {
+                                return room;
+                            }
+
+                            // 목록 myRole 기본값은 BUYER라, 상세에서 확정한 판매자 역할을 유지한다.
+                            return {
+                                ...room,
+                                myRole: previous.myRole,
+                                sellerId: previous.sellerId,
+                                peerName: previous.peerName,
+                                peerHandle: previous.peerHandle,
+                                productTitle: previous.productTitle,
+                                productImageUrl: previous.productImageUrl,
+                                productPrice: previous.productPrice,
+                                productStatus: previous.productStatus,
+                            };
+                        });
+                    });
+
+                    const listedActive = listed.rooms.find((item) => item.id === roomId);
+
+                    if (listedActive) {
+                        // 활성 방은 상세 역할을 유지하고, 마지막 메시지·시각·미확인만 목록에서 갱신한다.
+                        setApiActiveRoom((current) =>
+                            current
+                                ? {
+                                      ...current,
+                                      lastMessage: listedActive.lastMessage,
+                                      lastMessageAt: listedActive.lastMessageAt,
+                                      unreadCount: listedActive.unreadCount,
+                                  }
+                                : listedActive,
+                        );
+                    }
+                }
+
+                const messageList = await listChatMessagesClient(roomId);
+
+                if (cancelled) {
+                    return;
+                }
+
+                if (messageList.ok) {
+                    setApiMessages(messageList.messages);
+                    const read = await markChatRoomReadClient(roomId);
+
+                    if (!cancelled && read.ok) {
+                        const markRead = (room: ChatRoom): ChatRoom =>
+                            room.id === roomId ? { ...room, unreadCount: 0 } : room;
+
+                        setApiRooms((current) => current.map(markRead));
+                        setApiActiveRoom((current) => (current ? markRead(current) : current));
+                    }
+                } else if (!messageList.fallbackMock) {
+                    setNotice(messageList.message);
+                }
+            } catch {
+                if (!cancelled) {
+                    setNotice("새 메시지를 다시 불러오지 못했어요.");
+                }
+            }
+        })();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [apiMessageRefreshKey, chatListReady, roomId, useApi]);
 
     useEffect(() => {
         return () => {
@@ -359,7 +555,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             return [];
         }
 
-        return messageOverrides[roomId] ?? getChatMessages(roomId);
+        return applyChatPurchasePhase(messageOverrides[roomId] ?? getChatMessages(roomId));
     }, [roomId, chatStoreSnapshot, messageOverrides]);
 
     const rooms = !chatListReady ? [] : useApi ? apiRooms : allowMockFallback ? mockRooms : [];
@@ -416,7 +612,8 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             return;
         }
 
-        const next: ChatAttachment[] = [];
+        const accepted: ChatAttachment[] = [];
+        let overflow = false;
 
         for (const file of Array.from(files)) {
             if (!isAllowedChatMedia(file)) {
@@ -431,23 +628,45 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                 continue;
             }
 
-            next.push({
+            if (attachments.length + accepted.length >= CHAT_MEDIA_MAX) {
+                overflow = true;
+                continue;
+            }
+
+            const previewUrl = URL.createObjectURL(file);
+            draftPreviewUrlsRef.current.add(previewUrl);
+            accepted.push({
                 id: `file-${Date.now()}-${file.name}-${file.size}`,
                 name: file.name,
                 kind: toChatAttachmentKind(file),
                 file,
+                // 첨부 가능한 파일만 미리보기 URL을 만든다. 목업 메시지도 같은 URL을 쓴다.
+                url: previewUrl,
             });
         }
 
-        setAttachments((prev) => {
-            const merged = [...prev, ...next];
+        if (overflow) {
+            setNotice(`채팅 미디어는 최대 ${CHAT_MEDIA_MAX}개까지예요.`);
+        }
 
-            if (merged.length > CHAT_MEDIA_MAX) {
-                setNotice(`채팅 미디어는 최대 ${CHAT_MEDIA_MAX}개까지예요.`);
-                return merged.slice(0, CHAT_MEDIA_MAX);
+        if (accepted.length === 0) {
+            return;
+        }
+
+        setAttachments((prev) => {
+            const room = Math.max(0, CHAT_MEDIA_MAX - prev.length);
+
+            if (accepted.length <= room) {
+                return [...prev, ...accepted];
             }
 
-            return merged;
+            accepted.slice(room).forEach((attachment) => {
+                revokeChatPreviewUrl(attachment.url);
+                if (attachment.url) {
+                    draftPreviewUrlsRef.current.delete(attachment.url);
+                }
+            });
+            return [...prev, ...accepted.slice(0, room)];
         });
     }
 
@@ -459,6 +678,11 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         const content = draft.trim();
 
         if (!content && attachments.length === 0) {
+            return;
+        }
+
+        if (content.length > CHAT_MESSAGE_MAX_LENGTH) {
+            setNotice(`메시지는 최대 ${CHAT_MESSAGE_MAX_LENGTH}자까지 보낼 수 있어요.`);
             return;
         }
 
@@ -475,12 +699,13 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         recent.push(stamp);
         sendTimesRef.current = recent;
 
-        if (recent.length >= CHAT_RATE_LIMIT_COUNT) {
-            startFreeze(stamp + CHAT_RATE_LIMIT_FREEZE_MS);
-            setNotice("1초 안에 5회 전송되어 10초 동안 채팅이 정지됩니다.");
-            sendTimesRef.current = [];
-            return;
-        }
+        const freezeAfterSend = () => {
+            if (recent.length >= CHAT_RATE_LIMIT_COUNT) {
+                startFreeze(Date.now() + CHAT_RATE_LIMIT_FREEZE_MS);
+                setNotice("1초 안에 5회 전송되어 10초 동안 채팅이 정지됩니다.");
+                sendTimesRef.current = [];
+            }
+        };
 
         if (useApi) {
             const pending = attachments;
@@ -521,7 +746,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                 mediaKeys.push(uploaded.objectKey);
             }
 
-            const sent = await sendChatMessageApi({
+            const sent = await sendChatMessageClient({
                 chatRoomId: roomId,
                 content: sentDraft,
                 mediaKeys,
@@ -530,21 +755,73 @@ function ChatPageSession({ roomId }: ChatPageProps) {
 
             if (!sent.ok) {
                 setNotice(sent.message);
+
+                if (sent.status === 429) {
+                    startFreeze(Date.now() + CHAT_RATE_LIMIT_FREEZE_MS);
+                    sendTimesRef.current = [];
+                }
+
                 return;
             }
 
             // 실채팅은 REST 저장만 한다. 서버가 구독자에게 푸시하므로 STOMP SEND는 쓰지 않는다.
-            setApiMessages((current) => [...current, sent.message]);
-            setApiRefreshKey((value) => value + 1);
+            setApiMessages((current) =>
+                current.some((message) => message.id === sent.message.id)
+                    ? current
+                    : [...current, sent.message],
+            );
+            setApiRooms((current) =>
+                current.map((room) =>
+                    room.id === roomId
+                        ? {
+                              ...room,
+                              lastMessage: sent.message.content.trim() || room.lastMessage,
+                              lastMessageAt: sent.message.createdAt,
+                          }
+                        : room,
+                ),
+            );
+            setApiActiveRoom((current) =>
+                current && current.id === roomId
+                    ? {
+                          ...current,
+                          lastMessage: sent.message.content.trim() || current.lastMessage,
+                          lastMessageAt: sent.message.createdAt,
+                      }
+                    : current,
+            );
+            // 경고 카드·첨부 표시 URL은 서버 목록이 필요해서, 화면은 유지한 채 메시지만 다시 읽는다.
+            if (
+                sent.message.warningCode ||
+                (sent.message.attachments?.length ?? 0) > 0 ||
+                /카카오톡|계좌|입금|텔레그램|라인\s*톡/i.test(sentDraft)
+            ) {
+                setApiMessageRefreshKey((value) => value + 1);
+            }
             // 대기 중 새로 입력한 초안은 지우지 않는다.
             setDraft((current) => (current.trim() === sentDraft ? "" : current));
+            // 실채팅 메시지는 서버 URL을 쓰므로 초안 미리보기는 여기서 해제한다.
+            revokeChatPreviewUrls(pending);
+            pending.forEach((attachment) => {
+                if (attachment.url) {
+                    draftPreviewUrlsRef.current.delete(attachment.url);
+                }
+            });
             setAttachments([]);
+            freezeAfterSend();
             return;
         }
 
         sendChatMessage(roomId, content, attachments);
         setDraft("");
+        // 목업 메시지가 같은 blob URL을 계속 쓰므로 전송 직후에는 해제하지 않는다.
+        attachments.forEach((attachment) => {
+            if (attachment.url) {
+                draftPreviewUrlsRef.current.delete(attachment.url);
+            }
+        });
         setAttachments([]);
+        freezeAfterSend();
         setMessageOverrides((prev) => {
             const next = { ...prev };
             delete next[roomId];
@@ -663,33 +940,22 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             return;
         }
 
-        // 실채팅에는 로컬 거래 카드를 올리지 않는다.
-        if (useApi || isChatRoomUuid(roomId)) {
-            setNotice(
-                "구매 승인 API 연동 전입니다. 목업 채팅방에서만 승인 흐름을 확인할 수 있어요.",
-            );
-            return;
-        }
-
         if (!member || !memberId) {
             setNotice("로그인이 필요해요. 다시 로그인해 주세요.");
             return;
         }
 
-        // 프로토타입: 승인 전에 발송지·정산 계좌를 확인한다.
+        // 승인 전에 발송지·정산 계좌를 확인한다.
         setApproveTarget(message);
     }
 
-    function handleApproveConfirm(selection: SellerPurchaseApproveConfirm) {
+    async function handleApproveConfirm(selection: SellerPurchaseApproveConfirm) {
         if (!roomId || !approveTarget?.purchaseId || !activeRoom) {
             return;
         }
 
         if (useApi || isChatRoomUuid(roomId)) {
-            setApproveTarget(null);
-            setNotice(
-                "구매 승인 API 연동 전입니다. 목업 채팅방에서만 승인 흐름을 확인할 수 있어요.",
-            );
+            void confirmApiApprove(selection);
             return;
         }
 
@@ -722,7 +988,57 @@ function ChatPageSession({ roomId }: ChatPageProps) {
 
         setMessageOverrides((prev) => ({ ...prev, [roomId]: next }));
         setApproveTarget(null);
-        setNotice("판매를 승인했어요. 목업 방에서 결제 요청 카드를 확인할 수 있어요.");
+        setNotice("판매를 승인했어요. 목업 방의 로컬 거래만 바뀌며 실제 거래에는 반영되지 않아요.");
+    }
+
+    async function confirmApiApprove(selection: SellerPurchaseApproveConfirm) {
+        if (!roomId || !approveTarget?.purchaseId) {
+            return;
+        }
+
+        const purchaseId = approveTarget.purchaseId.trim();
+        setApproveSubmitting(true);
+
+        const accepted = await acceptChatPurchase({
+            chatRoomId: roomId,
+            purchaseId,
+            addressId: selection.addressId,
+        });
+
+        setApproveSubmitting(false);
+        setApproveTarget(null);
+
+        if (!accepted.ok) {
+            setNotice(accepted.message);
+            return;
+        }
+
+        recordSellerPurchaseApproveSelection({
+            purchaseId,
+            roomId,
+            addressId: selection.addressId,
+            accountId: selection.accountId,
+            productAmount: selection.payout.productAmount,
+            feeRate: selection.payout.feeRate,
+            payoutAmount: selection.payout.payoutAmount,
+        });
+
+        if (accepted.systemMessageFailed) {
+            const pending = {
+                purchaseId,
+                systemCode: CHAT_PURCHASE_SYSTEM_CODE.PAYMENT_REQUEST,
+            };
+            setPendingSystemMessage(pending);
+            writePendingChatSystemMessage(roomId, pending);
+            setNotice(accepted.notice);
+            setApiMessageRefreshKey((value) => value + 1);
+            return;
+        }
+
+        setPendingSystemMessage(null);
+        writePendingChatSystemMessage(roomId, null);
+        setNotice(accepted.notice);
+        setApiMessageRefreshKey((value) => value + 1);
     }
 
     function handleReject(message: ChatMessage) {
@@ -730,26 +1046,16 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             return;
         }
 
-        if (useApi || isChatRoomUuid(roomId)) {
-            setNotice(
-                "구매 거절 API 연동 전입니다. 목업 채팅방에서만 거절 흐름을 확인할 수 있어요.",
-            );
-            return;
-        }
-
         setRejectTarget(message);
     }
 
-    function confirmReject() {
+    async function confirmReject() {
         if (!roomId || !rejectTarget?.purchaseId) {
             return;
         }
 
         if (useApi || isChatRoomUuid(roomId)) {
-            setRejectTarget(null);
-            setNotice(
-                "구매 거절 API 연동 전입니다. 목업 채팅방에서만 거절 흐름을 확인할 수 있어요.",
-            );
+            void confirmApiReject();
             return;
         }
 
@@ -770,12 +1076,137 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         setNotice("구매 신청을 거절했어요. 상품은 판매중으로 유지됩니다.");
     }
 
+    async function confirmApiReject() {
+        if (!roomId || !rejectTarget?.purchaseId) {
+            return;
+        }
+
+        const purchaseId = rejectTarget.purchaseId.trim();
+        setRejectTarget(null);
+        setPurchaseSubmitting(true);
+
+        const rejected = await rejectChatPurchase({
+            chatRoomId: roomId,
+            purchaseId,
+        });
+
+        setPurchaseSubmitting(false);
+
+        if (!rejected.ok) {
+            setNotice(rejected.message);
+            return;
+        }
+
+        if (rejected.systemMessageFailed) {
+            const pending = {
+                purchaseId,
+                systemCode: CHAT_PURCHASE_SYSTEM_CODE.PURCHASE_REJECTED,
+            };
+            setPendingSystemMessage(pending);
+            writePendingChatSystemMessage(roomId, pending);
+            setNotice(rejected.notice);
+            setApiMessageRefreshKey((value) => value + 1);
+            return;
+        }
+
+        setPendingSystemMessage(null);
+        writePendingChatSystemMessage(roomId, null);
+        setNotice(rejected.notice);
+        setApiMessageRefreshKey((value) => value + 1);
+    }
+
+    async function handleApiPurchaseRequest() {
+        if (!roomId || !activeRoom || purchaseSubmitting) {
+            return;
+        }
+
+        if (pendingSystemMessage) {
+            await retryPendingSystemMessage();
+            return;
+        }
+
+        if (!member || !memberId) {
+            setNotice("로그인이 필요해요. 다시 로그인해 주세요.");
+            return;
+        }
+
+        const buyerNickname = member.name.trim();
+        const sellerNickname = (
+            isPlaceholderChatPeerName(activeRoom.peerName, activeRoom.peerHandle)
+                ? "판매자"
+                : activeRoom.peerName.trim() || "판매자"
+        ).slice(0, 30);
+
+        setPurchaseSubmitting(true);
+
+        const requested = await requestChatPurchase({
+            productId: activeRoom.productId,
+            chatRoomId: roomId,
+            buyerNickname,
+            sellerNickname,
+            productTitle: activeRoom.productTitle,
+        });
+
+        setPurchaseSubmitting(false);
+
+        if (!requested.ok) {
+            setNotice(requested.message);
+            return;
+        }
+
+        if (requested.systemMessageFailed) {
+            const pending = {
+                purchaseId: requested.purchaseId,
+                systemCode: CHAT_PURCHASE_SYSTEM_CODE.PURCHASE_REQUEST,
+                productTitle: activeRoom.productTitle,
+            };
+            setPendingSystemMessage(pending);
+            writePendingChatSystemMessage(roomId, pending);
+            setNotice(requested.notice);
+            setApiMessageRefreshKey((value) => value + 1);
+            return;
+        }
+
+        setPendingSystemMessage(null);
+        writePendingChatSystemMessage(roomId, null);
+        setNotice(requested.notice);
+        setApiMessageRefreshKey((value) => value + 1);
+    }
+
+    async function retryPendingSystemMessage() {
+        if (!roomId || !pendingSystemMessage || purchaseSubmitting) {
+            return;
+        }
+
+        setPurchaseSubmitting(true);
+
+        const retried = await retryChatPurchaseSystemMessage({
+            chatRoomId: roomId,
+            purchaseId: pendingSystemMessage.purchaseId,
+            systemCode: pendingSystemMessage.systemCode,
+            productTitle: pendingSystemMessage.productTitle,
+        });
+
+        setPurchaseSubmitting(false);
+
+        if (!retried.ok || retried.systemMessageFailed) {
+            setNotice(retried.ok ? retried.notice : retried.message);
+            return;
+        }
+
+        setPendingSystemMessage(null);
+        writePendingChatSystemMessage(roomId, null);
+        setNotice("채팅 카드를 남겼어요.");
+        setApiMessageRefreshKey((value) => value + 1);
+    }
+
     function handlePurchaseRequest() {
-        // 실채팅은 구매 API 연동 전이라 목업 구매신청을 보내지 않는다.
-        if (!roomId || !activeRoom || useApi || isChatRoomUuid(roomId)) {
-            if (useApi || (roomId && isChatRoomUuid(roomId))) {
-                setNotice("구매 신청 API 연동 전입니다. 채팅에서 판매자와 상의해 주세요.");
-            }
+        if (!roomId || !activeRoom) {
+            return;
+        }
+
+        if (useApi || isChatRoomUuid(roomId)) {
+            void handleApiPurchaseRequest();
             return;
         }
 
@@ -811,8 +1242,10 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         }
 
         setLeaveOpen(false);
-        setNotice("채팅방에서 나갔어요. 대화 목록에서 제거됩니다.");
+        setNotice("채팅방에서 나갔어요.");
         setDraft("");
+        draftPreviewUrlsRef.current.forEach((url) => revokeChatPreviewUrl(url));
+        draftPreviewUrlsRef.current.clear();
         setAttachments([]);
         setTranslatedIds(new Set());
         setApiRefreshKey((value) => value + 1);
@@ -830,11 +1263,6 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                             fallbackRole={activeRoom?.myRole ?? CHAT_ROLE.BUYER}
                             onChange={(role) => {
                                 setSimulatedChatTradeRole(role);
-                                setNotice(
-                                    role === CHAT_ROLE.SELLER
-                                        ? "목업 판매자 역할로 전환했어요. 승인 대기 카드에서 승인을 확인할 수 있어요."
-                                        : "목업 구매자 역할로 전환했어요. 구매신청하기를 확인할 수 있어요.",
-                                );
                             }}
                         />
                     ) : null
@@ -856,12 +1284,20 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                         translatingMessageId={translatingMessageId}
                         freezeMessage={freezeMessage}
                         notice={threadNotice}
+                        noticeActionLabel={pendingSystemMessage ? "다시 시도" : undefined}
                         attachDisabled={false}
-                        sending={submitting}
+                        sending={submitting || purchaseSubmitting}
                         onDraftChange={setDraft}
                         onAttach={handleAttach}
                         onRemoveAttachment={(id) =>
-                            setAttachments((prev) => prev.filter((file) => file.id !== id))
+                            setAttachments((prev) => {
+                                const target = prev.find((file) => file.id === id);
+                                revokeChatPreviewUrl(target?.url);
+                                if (target?.url) {
+                                    draftPreviewUrlsRef.current.delete(target.url);
+                                }
+                                return prev.filter((file) => file.id !== id);
+                            })
                         }
                         onSend={() => {
                             void handleSend();
@@ -871,12 +1307,17 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                         }}
                         onApprove={handleApprove}
                         onReject={handleReject}
-                        onPurchaseRequest={
-                            useApi || (roomId !== undefined && isChatRoomUuid(roomId))
-                                ? undefined
-                                : handlePurchaseRequest
+                        onPurchaseRequest={handlePurchaseRequest}
+                        onNoticeAction={
+                            pendingSystemMessage
+                                ? () => {
+                                      void retryPendingSystemMessage();
+                                  }
+                                : undefined
                         }
-                        onReport={() => setNotice("신고를 접수했어요. 목업 안내입니다.")}
+                        onReport={() =>
+                            setNotice("신고 기능은 아직 준비 중이에요. 접수되지 않았습니다.")
+                        }
                         onLeave={() => setLeaveOpen(true)}
                     />
                 }
@@ -898,13 +1339,16 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                     cancelLabel="닫기"
                     confirmLabel="거절하기"
                     onCancel={() => setRejectTarget(null)}
-                    onConfirm={confirmReject}
+                    onConfirm={() => {
+                        void confirmReject();
+                    }}
                 />
             ) : null}
             {approveTarget && activeRoom && memberId ? (
                 <SellerPurchaseApproveDialog
                     memberScope={memberScope}
                     memberId={memberId}
+                    purchaseId={approveTarget.purchaseId}
                     productTitle={
                         approveTarget.purchaseProductTitle?.trim() || activeRoom.productTitle
                     }
@@ -915,7 +1359,9 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                     }
                     submitting={approveSubmitting}
                     onClose={() => setApproveTarget(null)}
-                    onConfirm={handleApproveConfirm}
+                    onConfirm={(selection) => {
+                        void handleApproveConfirm(selection);
+                    }}
                 />
             ) : null}
         </>

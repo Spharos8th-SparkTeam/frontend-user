@@ -16,10 +16,7 @@ export function ChatTradeRoleToggle({
     const selected = value ?? fallbackRole;
 
     return (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs leading-5 text-clay-muted">
-                목업 역할 전환 · 구매자/판매자를 바꿔 승인·구매신청을 확인할 수 있어요.
-            </p>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
             <div
                 className="inline-flex rounded-full border border-clay-line bg-white/80 p-1"
                 role="group"

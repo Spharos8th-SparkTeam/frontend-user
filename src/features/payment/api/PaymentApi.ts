@@ -332,7 +332,7 @@ async function buildPaymentHeaders(): Promise<Record<string, string>> {
     const authorization = await readAuthAccessToken();
 
     if (!authorization) {
-        throw new Error("로그인이 필요해요. Gateway 결제 API는 Access Token이 필요합니다.");
+        throw new Error("로그인이 필요해요.");
     }
 
     // Gateway가 서명을 검증한 뒤에만 내부 토큰을 발급한다. 클라이언트가 붙인 신원 헤더는 보내지 않는다.

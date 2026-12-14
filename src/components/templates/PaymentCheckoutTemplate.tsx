@@ -6,7 +6,7 @@ import { InlineLink } from "@/components/molecules/InlineLink";
 type PaymentCheckoutTemplateProps = {
     backHref: string;
     backLabel: string;
-    description: string;
+    description?: string;
     children: ReactNode;
     actions?: ReactNode;
 };
@@ -24,7 +24,9 @@ export function PaymentCheckoutTemplate({
                 <InlineLink href={backHref}>{backLabel}</InlineLink>
                 <Text variant="eyebrow">CHECKOUT</Text>
                 <Heading level="h2">결제하기</Heading>
-                <p className="max-w-2xl text-sm leading-6 text-clay-muted">{description}</p>
+                {description ? (
+                    <p className="max-w-2xl text-sm leading-6 text-clay-muted">{description}</p>
+                ) : null}
             </header>
             <div className="flex flex-col gap-5">{children}</div>
             {actions ? <div className="flex flex-col gap-3 sm:flex-row">{actions}</div> : null}

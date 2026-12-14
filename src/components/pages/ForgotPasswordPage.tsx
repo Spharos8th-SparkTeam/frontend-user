@@ -215,7 +215,7 @@ export function ForgotPasswordPage() {
     }
 
     return (
-        <ForgotPasswordTemplate description="가입 이메일로 인증번호를 보낸 뒤 새 비밀번호를 저장해요.">
+        <ForgotPasswordTemplate>
             <ForgotPasswordForm
                 email={email}
                 emailHint={emailHint}

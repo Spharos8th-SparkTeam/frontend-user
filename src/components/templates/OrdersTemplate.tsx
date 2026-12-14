@@ -3,7 +3,7 @@ import { Heading } from "@/components/atoms/Heading";
 import { Text } from "@/components/atoms/Text";
 
 type OrdersTemplateProps = {
-    description: string;
+    description?: string;
     tabs: ReactNode;
     filters: ReactNode;
     children: ReactNode;
@@ -15,7 +15,9 @@ export function OrdersTemplate({ description, tabs, filters, children }: OrdersT
             <header className="flex flex-col gap-2">
                 <Text variant="eyebrow">ORDERS</Text>
                 <Heading level="h2">구매/판매 내역</Heading>
-                <p className="max-w-2xl text-sm leading-6 text-[#6B678A]">{description}</p>
+                {description ? (
+                    <p className="max-w-2xl text-sm leading-6 text-[#6B678A]">{description}</p>
+                ) : null}
             </header>
             <div className="flex flex-col gap-5">
                 {tabs}

@@ -12,6 +12,7 @@ import {
 } from "@/features/payment/model/PaymentCheckout";
 import { isPaymentTradeUuid } from "@/features/payment/model/PaymentCreate";
 import checkoutMocks from "@/features/payment/mocks/checkout.json";
+import { readCurrentProductCard } from "@/features/product/api/ReadCurrentProductCard";
 
 export type PaymentCheckoutAuthReason = Extract<
     ShippingAddressAuthFailureReason,
@@ -145,6 +146,16 @@ function pickDefaultAddressId(addresses: ShippingAddress[]): string {
     return defaultAddress?.id ?? "";
 }
 
+function readStoredOrderShippingAddress(value: string | undefined): string {
+    const trimmed = value?.trim() ?? "";
+
+    if (trimmed === "" || trimmed === "-") {
+        return "";
+    }
+
+    return trimmed;
+}
+
 type CheckoutProductSource = {
     purchaseUuid: string;
     roomId?: string;
@@ -236,15 +247,36 @@ async function readCheckoutProductFromTrade(tradeUuid: string): Promise<Checkout
     }
 }
 
+async function withCurrentCheckoutProduct(
+    source: CheckoutProductSource,
+): Promise<CheckoutProductSource> {
+    const card = await readCurrentProductCard(source.product.id);
+
+    if (!card) {
+        return source;
+    }
+
+    return {
+        ...source,
+        product: {
+            ...source.product,
+            title: card.title || source.product.title,
+            imageUrl: card.imageUrl || source.product.imageUrl,
+            // 결제·Stripe 청구는 거래 스냅샷 금액을 쓴다. 현재 상품가로 덮지 않는다.
+            price: source.product.price,
+        },
+    };
+}
+
 async function resolveCheckoutProduct(purchaseUuid: string): Promise<CheckoutProductSource> {
     const fromChat = readCheckoutProductFromChat(purchaseUuid);
 
     if (fromChat) {
-        return fromChat;
+        return withCurrentCheckoutProduct(fromChat);
     }
 
     if (isPaymentTradeUuid(purchaseUuid)) {
-        return readCheckoutProductFromTrade(purchaseUuid.trim());
+        return withCurrentCheckoutProduct(await readCheckoutProductFromTrade(purchaseUuid.trim()));
     }
 
     throw new Error(
@@ -274,9 +306,11 @@ export async function getPaymentCheckout(
     expectedMemberId: string,
 ): Promise<PaymentCheckout> {
     const raw = await resolveCheckoutProduct(purchaseUuid);
+    const storedOrderAddress = readStoredOrderShippingAddress(raw.orderShippingAddress);
+    const amount = calcPaymentAmount(raw.product.price, raw.membershipApplied, raw.shippingFee);
 
-    // 실거래는 주문 배송지를 보여 준다. 주소록 조회 실패가 결제를 막지 않게 한다.
-    if (raw.fromTrade) {
+    // 이미 거래에 구매자 배송지가 있으면 주소록 없이 그 주소로 결제한다.
+    if (raw.fromTrade && storedOrderAddress !== "") {
         return {
             purchaseUuid: raw.purchaseUuid,
             roomId: raw.roomId,
@@ -284,10 +318,10 @@ export async function getPaymentCheckout(
             addresses: [],
             defaultAddressId: "",
             customsCode: raw.customsCode,
-            amount: calcPaymentAmount(raw.product.price, raw.membershipApplied, raw.shippingFee),
+            amount,
             lockShippingToOrder: true,
             orderShippingRecipientName: raw.orderShippingRecipientName,
-            orderShippingAddress: raw.orderShippingAddress,
+            orderShippingAddress: storedOrderAddress,
         };
     }
 
@@ -306,7 +340,11 @@ export async function getPaymentCheckout(
         addresses,
         defaultAddressId: pickDefaultAddressId(addresses),
         customsCode: raw.customsCode,
-        amount: calcPaymentAmount(raw.product.price, raw.membershipApplied, raw.shippingFee),
+        amount,
+        // 실거래는 결제 전에 구매자 배송지를 거래에 저장한 뒤, 저장된 주소로 결제한다.
+        lockShippingToOrder: raw.fromTrade,
+        orderShippingRecipientName: raw.orderShippingRecipientName,
+        orderShippingAddress: storedOrderAddress,
     };
 }
 

@@ -12,7 +12,9 @@ export function UserMenuButton({ name, imageUrl, fallbackImageUrl, onClick }: Us
     return (
         <Button variant="ghost" ariaLabel={`${name} 메뉴`} onClick={onClick} className="gap-3">
             <Avatar initial={name} imageUrl={imageUrl} fallbackImageUrl={fallbackImageUrl} />
-            <span className="text-sm font-medium text-slate-900">{name}</span>
+            <span className="hidden max-w-[7rem] truncate text-sm font-medium text-slate-900 sm:inline">
+                {name}
+            </span>
         </Button>
     );
 }

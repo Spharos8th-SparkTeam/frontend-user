@@ -19,6 +19,7 @@ import {
     completePurchasePayment,
     getChatPurchasePaymentPhase,
 } from "@/features/chat/api/GetChatList";
+import { saveOrderBuyerShippingAddress } from "@/features/order/api/TradeActionApi";
 import { CHAT_PURCHASE_PHASE, getChatHref } from "@/features/chat/model/Chat";
 import {
     getPaymentCheckout,
@@ -195,7 +196,13 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
 
         let cancelled = false;
 
-        if (checkout?.lockShippingToOrder) {
+        const storedOrderAddress = checkout?.orderShippingAddress?.trim() ?? "";
+        const hasStoredOrderAddress =
+            Boolean(checkout?.lockShippingToOrder) &&
+            storedOrderAddress !== "" &&
+            storedOrderAddress !== "-";
+
+        if (hasStoredOrderAddress) {
             return () => {
                 cancelled = true;
             };
@@ -280,6 +287,7 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
     }, [
         addressSelectedManually,
         checkout?.lockShippingToOrder,
+        checkout?.orderShippingAddress,
         checkoutReady,
         clearDisplayMember,
         memberId,
@@ -292,13 +300,18 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
         [addressId, checkout],
     );
     const lockShippingToOrder = Boolean(checkout?.lockShippingToOrder);
-    const hasShippingAddress = lockShippingToOrder || Boolean(selectedAddress);
+    const storedOrderAddress = checkout?.orderShippingAddress?.trim() ?? "";
+    const lockToStoredOrderAddress =
+        lockShippingToOrder && storedOrderAddress !== "" && storedOrderAddress !== "-";
+    const canChangeShippingAddress = !lockToStoredOrderAddress;
+    // 실거래는 저장된 주문 배송지 또는 주소록 기본·선택 배송지가 있으면 결제하기를 연다.
+    const hasShippingAddress = lockToStoredOrderAddress || Boolean(selectedAddress);
     const hasRequiredAgreements = areRequiredAgreementsChecked(agreements);
     const livePaymentReady = !lockShippingToOrder || paymentApiReady;
     const paymentMethodOptions = lockShippingToOrder
         ? PAYMENT_METHOD_OPTIONS.filter((option) => option.value === PAYMENT_METHOD.CARD)
         : PAYMENT_METHOD_OPTIONS;
-    // 목업은 배송지 선택, 실거래는 주문 배송지·결제 API·필수 약관이 있어야 결제하기를 켠다.
+    // 목업은 배송지 선택, 실거래는 저장 배송지 또는 주소록 배송지·결제 API·필수 약관이 있어야 켠다.
     const canPay =
         Boolean(checkout) &&
         hasShippingAddress &&
@@ -331,7 +344,7 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
             return;
         }
 
-        if (!checkout || (!lockShippingToOrder && !selectedAddress)) {
+        if (!checkout || !hasShippingAddress) {
             return;
         }
 
@@ -358,12 +371,60 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                 }
 
                 if (paymentMethod !== PAYMENT_METHOD.CARD) {
-                    setFieldError("지금은 신용/체크카드(Stripe Checkout)만 지원해요.");
+                    setFieldError("지금은 신용/체크카드만 지원해요.");
                     setSubmitting(false);
                     return;
                 }
 
-                // 주문 배송지는 거래 생성 시 저장된다. 결제 화면 선택값을 주문에 쓰지 않는다.
+                // 실거래는 선택한 구매자 배송지를 거래에 저장한 뒤, 저장된 주소가 확인될 때만 결제한다.
+                if (!lockToStoredOrderAddress) {
+                    if (!memberId || !selectedAddress) {
+                        setFieldError("배송지를 선택해 주세요.");
+                        setSubmitting(false);
+                        return;
+                    }
+
+                    const saved = await saveOrderBuyerShippingAddress({
+                        tradeId: checkout.purchaseUuid,
+                        addressId: selectedAddress.id,
+                        memberId,
+                    });
+
+                    if (!saved.ok) {
+                        if (saved.expired || saved.message.includes("로그인")) {
+                            clearDisplayMember();
+                            setLoginOpen(true);
+                        }
+
+                        if (saved.addressMismatch) {
+                            try {
+                                const refreshed = await getPaymentCheckout(
+                                    checkout.purchaseUuid,
+                                    memberId,
+                                );
+                                setCheckout(refreshed);
+                            } catch {
+                                // 저장된 배송지를 다시 못 읽어도 결제는 멈추고 안내를 남긴다.
+                            }
+                        }
+
+                        setFieldError(saved.message);
+                        setSubmitting(false);
+                        return;
+                    }
+
+                    const refreshed = await getPaymentCheckout(checkout.purchaseUuid, memberId);
+                    const refreshedAddress = refreshed.orderShippingAddress?.trim() ?? "";
+
+                    setCheckout(refreshed);
+
+                    if (refreshedAddress === "" || refreshedAddress === "-") {
+                        setFieldError("거래에 저장된 구매자 배송지를 확인하지 못했어요.");
+                        setSubmitting(false);
+                        return;
+                    }
+                }
+
                 let idempotencyKey = ensurePaymentIdempotencyKey(checkout.purchaseUuid);
                 let created = await createPayment({
                     tradeUuid: checkout.purchaseUuid,
@@ -483,11 +544,7 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
 
     if (!checkout) {
         return (
-            <PaymentCheckoutTemplate
-                backHref="/orders?tab=buy"
-                backLabel="구매 내역으로"
-                description="안전결제로 구매를 완료하는 화면이에요."
-            >
+            <PaymentCheckoutTemplate backHref="/orders?tab=buy" backLabel="구매 내역으로">
                 <p className="text-sm text-clay-purple">{loadError || "결제 정보가 없어요."}</p>
                 {loginOpen ? (
                     <LoginRequiredDialog
@@ -510,13 +567,13 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                 backHref={backHref}
                 backLabel={backLabel}
                 description={
-                    lockShippingToOrder
+                    lockToStoredOrderAddress
                         ? "주문에 저장된 배송지를 확인합니다. 필수 약관에 동의해야 결제가 가능합니다."
                         : "기본 배송지를 불러옵니다. 필수 약관에 동의해야 결제가 가능합니다."
                 }
                 actions={
                     <>
-                        {lockShippingToOrder ? null : (
+                        {canChangeShippingAddress ? (
                             <Button
                                 variant="secondary"
                                 className="flex-1"
@@ -531,7 +588,7 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                             >
                                 {checkout.addresses.length === 0 ? "배송지 등록" : "배송지 수정"}
                             </Button>
-                        )}
+                        ) : null}
                         <Button
                             variant="primary"
                             className={`flex-1 ${canPay ? "" : "pointer-events-none opacity-40"}`}
@@ -582,7 +639,7 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                 </Section>
 
                 <Section title="배송지">
-                    {lockShippingToOrder ? (
+                    {lockToStoredOrderAddress ? (
                         <div className="rounded-2xl border border-clay-line bg-white/80 px-4 py-4">
                             {checkout.orderShippingRecipientName ? (
                                 <p className="text-sm font-semibold text-clay-navy">
@@ -590,12 +647,10 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                                 </p>
                             ) : null}
                             <p className="mt-2 text-sm leading-5 text-clay-navy">
-                                {checkout.orderShippingAddress?.trim() ||
-                                    "주문에 저장된 배송지가 없어요."}
+                                {storedOrderAddress}
                             </p>
                             <p className="mt-2 text-xs text-clay-muted">
-                                실거래는 주문에 저장된 배송지를 그대로 사용해요. 이 화면에서 주소를
-                                바꿔도 주문에는 반영되지 않아요.
+                                주문에 저장된 배송지를 그대로 사용해요.
                             </p>
                         </div>
                     ) : selectedAddress ? (
@@ -616,6 +671,12 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                             <p className="mt-2 text-sm leading-5 text-clay-navy">
                                 {formatShippingAddressLine(selectedAddress)}
                             </p>
+                            {lockShippingToOrder ? (
+                                <p className="mt-2 text-xs text-clay-muted">
+                                    결제 전에 이 배송지를 거래에 저장한 뒤, 저장된 주소로 결제를
+                                    진행해요.
+                                </p>
+                            ) : null}
                         </div>
                     ) : (
                         <div className="flex flex-col gap-3">
@@ -646,7 +707,7 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                         />
                         <p className="text-xs text-clay-muted">
                             {lockShippingToOrder
-                                ? "실거래 통관번호는 주문에 저장된 값만 보여 줘요. 이 화면에서 바꿔도 주문에는 반영되지 않아요."
+                                ? "주문에 저장된 통관번호를 보여 줘요."
                                 : "통관번호는 필수가 아니며, 입력하지 않아도 결제할 수 있어요."}
                         </p>
                     </div>
@@ -672,9 +733,7 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                         ))}
                     </div>
                     {lockShippingToOrder ? (
-                        <p className="text-xs text-clay-muted">
-                            실거래는 신용/체크카드(Stripe Checkout)만 선택할 수 있어요.
-                        </p>
+                        <p className="text-xs text-clay-muted">신용/체크카드만 선택할 수 있어요.</p>
                     ) : null}
                 </Section>
 
@@ -724,14 +783,14 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                         />
                     ))}
                     <p className="text-xs text-clay-muted">
-                        {lockShippingToOrder
-                            ? "필수 약관에 모두 동의해야 결제하기 버튼이 활성화돼요."
+                        {lockToStoredOrderAddress
+                            ? "주문에 저장된 배송지가 있고 필수 약관에 모두 동의해야 결제하기 버튼이 활성화돼요."
                             : "배송지를 선택하고 필수 약관에 모두 동의해야 결제하기 버튼이 활성화돼요."}
                     </p>
                 </Section>
             </PaymentCheckoutTemplate>
 
-            {addressPickerOpen && !lockShippingToOrder ? (
+            {addressPickerOpen && canChangeShippingAddress ? (
                 <PaymentAddressPickerDialog
                     addresses={checkout.addresses}
                     selectedId={addressId}

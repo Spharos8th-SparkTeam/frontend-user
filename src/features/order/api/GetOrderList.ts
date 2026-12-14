@@ -14,6 +14,7 @@ import {
     type OrderTab,
 } from "@/features/order/model/Order";
 import { getPaymentDetail, isPaymentDetailConfigured } from "@/features/payment/api/PaymentApi";
+import { readCurrentProductCard } from "@/features/product/api/ReadCurrentProductCard";
 
 export async function getOrderList(tab: OrderTab, filter: OrderFilter): Promise<Order[]> {
     const list =
@@ -77,11 +78,28 @@ async function withPaymentDetail(order: Order): Promise<Order> {
     };
 }
 
+async function withCurrentProductCard(order: Order): Promise<Order> {
+    const card = await readCurrentProductCard(order.productId);
+
+    if (!card) {
+        return order;
+    }
+
+    return {
+        ...order,
+        productTitle: card.title || order.productTitle,
+        productImageUrl: card.imageUrl || order.productImageUrl,
+        // 주문 금액은 거래 스냅샷을 유지한다. 현재 상품가로 덮지 않는다.
+        price: order.price,
+    };
+}
+
 export async function getOrderById(orderId: string, tab: OrderTab): Promise<Order | null> {
     try {
         const order = await fetchTradeDetail(orderId, tab);
+        const withPayment = await withPaymentDetail(order);
 
-        return await withPaymentDetail(order);
+        return await withCurrentProductCard(withPayment);
     } catch (error) {
         if (error instanceof Error && /404|찾을 수 없|NOT_FOUND/i.test(error.message)) {
             return null;

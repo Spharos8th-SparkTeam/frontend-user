@@ -176,6 +176,10 @@ export type TradeActionResult = {
     tradeId: string;
     phase: TradePhase;
     message: string;
+    productPriceAmount?: number;
+    feeRatePercent?: number;
+    feeAmount?: number;
+    netAmount?: number;
 };
 
 export type ShipmentStatus = "READY" | "SHIPPED" | "DELIVERED";
@@ -217,7 +221,29 @@ function parseTradeAction(value: unknown, fallbackMessage: string): TradeActionR
         throw new Error("거래 처리 응답에 필수 값이 없습니다.");
     }
 
-    return { tradeId, phase, message };
+    return {
+        tradeId,
+        phase,
+        message,
+        productPriceAmount: readNumber(value.productPriceAmount),
+        feeRatePercent: readNumber(value.feeRatePercent),
+        feeAmount: readNumber(value.feeAmount),
+        netAmount: readNumber(value.netAmount),
+    };
+}
+
+function requireTradeNickname(value: string, label: string): string {
+    const nickname = value.trim();
+
+    if (nickname === "") {
+        throw new Error(`${label} 닉네임이 없습니다.`);
+    }
+
+    if (nickname.length > 30) {
+        throw new Error(`${label} 닉네임은 30자까지입니다.`);
+    }
+
+    return nickname;
 }
 
 function parseCancelReason(value: unknown): CancelReason | undefined {
@@ -527,12 +553,19 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
         status = TRADE_STATUS.SETTLED;
     }
 
+    const shippingAddressLine = readString(value.buyerAddressLine)?.trim();
+    const shippingAddressDetail = readString(value.buyerAddressDetail)?.trim();
+    const shippingPostcode = readString(value.buyerPostcode)?.trim();
     const shippingAddress = buildAddress(
-        readString(value.buyerAddressLine) ?? null,
-        readString(value.buyerAddressDetail) ?? null,
-        readString(value.buyerPostcode) ?? null,
+        shippingAddressLine ?? null,
+        shippingAddressDetail ?? null,
+        shippingPostcode ?? null,
     );
     const shippingRecipientName = readString(value.buyerRecipientName)?.trim();
+    const shippingPhoneNumber = readString(value.buyerPhoneNumber)?.trim();
+    const shippingCity = readString(value.buyerCity)?.trim();
+    const shippingAdminArea = readString(value.buyerAdminArea)?.trim();
+    const shippingCountry = readString(value.buyerCountry)?.trim();
     const customsClearanceCode = readString(value.customsClearanceCode)?.trim();
 
     return {
@@ -559,6 +592,13 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
         paidAt,
         shippingAddress,
         shippingRecipientName: shippingRecipientName || undefined,
+        shippingPhoneNumber: shippingPhoneNumber || undefined,
+        shippingAddressLine: shippingAddressLine || undefined,
+        shippingAddressDetail: shippingAddressDetail || undefined,
+        shippingCity: shippingCity || undefined,
+        shippingAdminArea: shippingAdminArea || undefined,
+        shippingCountry: shippingCountry || undefined,
+        shippingPostcode: shippingPostcode || undefined,
         customsCode: customsClearanceCode || "-",
         shippingFee: deliveryFee,
         settlementAmount,
@@ -583,6 +623,65 @@ function parseSummaryList(body: unknown[], tab: OrderTab): Order[] {
     }
 
     return orders;
+}
+
+// POST /api/v1/orders. 구매 신청. body: productId, chatRoomId, buyerNickname, sellerNickname.
+export async function requestTrade(input: {
+    productId: string;
+    chatRoomId: string;
+    buyerNickname: string;
+    sellerNickname: string;
+}): Promise<TradeActionResult> {
+    const body = await requestTradeApi("/api/v1/orders", {
+        method: "POST",
+        body: {
+            productId: requireTradeUuid(input.productId),
+            chatRoomId: requireTradeUuid(input.chatRoomId),
+            buyerNickname: requireTradeNickname(input.buyerNickname, "구매자"),
+            sellerNickname: requireTradeNickname(input.sellerNickname, "판매자"),
+        },
+    });
+
+    return parseTradeAction(body, "구매를 신청했습니다");
+}
+
+// POST /api/v1/orders/{tradeId}/buyer-address. 구매자만. AWAITING_PAYMENT이고 Checkout 연결 전에만 저장한다.
+export async function saveTradeBuyerAddress(
+    tradeId: string,
+    addressId: string,
+): Promise<TradeActionResult> {
+    const body = await requestTradeApi(
+        `/api/v1/orders/${requireTradeUuid(tradeId)}/buyer-address`,
+        {
+            method: "POST",
+            body: {
+                addressId: requireTradeUuid(addressId),
+            },
+        },
+    );
+
+    return parseTradeAction(body, "구매자 배송지가 저장되었습니다");
+}
+
+// POST /api/v1/orders/{tradeId}/accept. 판매자만. body: addressId.
+export async function acceptTrade(tradeId: string, addressId: string): Promise<TradeActionResult> {
+    const body = await requestTradeApi(`/api/v1/orders/${requireTradeUuid(tradeId)}/accept`, {
+        method: "POST",
+        body: {
+            addressId: requireTradeUuid(addressId),
+        },
+    });
+
+    return parseTradeAction(body, "구매를 수락했습니다");
+}
+
+// POST /api/v1/orders/{tradeId}/reject. 판매자만. REQUESTED만.
+export async function rejectTrade(tradeId: string): Promise<TradeActionResult> {
+    const body = await requestTradeApi(`/api/v1/orders/${requireTradeUuid(tradeId)}/reject`, {
+        method: "POST",
+    });
+
+    return parseTradeAction(body, "구매 신청을 거절했습니다");
 }
 
 export async function fetchPurchaseTradeList(): Promise<Order[]> {

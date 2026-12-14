@@ -63,10 +63,7 @@ export function ReceivedReviewsPage() {
             : `전체 ${allReviews.length}개 · 평균 평점 ${formatAverageReviewRating(allReviews)}`;
 
     return (
-        <ReceivedReviewsTemplate
-            summary={summary}
-            description="내가 받은 후기만 최신순으로 보여 줘요. 내가 쓴 리뷰는 여기에 없어요."
-        >
+        <ReceivedReviewsTemplate summary={summary}>
             <ReceivedReviewList
                 items={page.items}
                 emptyLabel="받은 리뷰가 없어요."
