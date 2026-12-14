@@ -4,7 +4,6 @@ import { CopyObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { readAuthorizedMemberId } from "@/features/auth/api/AuthSessionCookie";
 import { createMediaUploadUrl } from "@/features/media/api/CreateMediaUploadUrl";
 import { createMediaS3Client } from "@/features/media/api/MediaS3Client";
-import { readMediaS3Config } from "@/features/media/api/MediaUploadConfig";
 import {
     readMediaTempCompletion,
     saveMediaTempCompletion,
@@ -94,21 +93,36 @@ async function deleteCopiedMediaObject(objectKey: string): Promise<void> {
     }
 }
 
+// 상품 업로드는 product/<파일>이다. 더미 키의 앞 '/'만 S3 복사 전에 걷는다.
+function readReusableProductObjectKey(sourceFileName: string): string | undefined {
+    const objectKey = sourceFileName.trim().replace(/^\/+/, "");
+
+    if (
+        objectKey === "" ||
+        objectKey.includes("..") ||
+        objectKey.includes("\\") ||
+        objectKey.startsWith("http:") ||
+        objectKey.startsWith("https:") ||
+        objectKey.split("/").some((segment) => segment.trim() === "")
+    ) {
+        return undefined;
+    }
+
+    return objectKey;
+}
+
 function readKnownMediaMeta(
-    memberId: string,
     source: ReuseProductMediaSource,
 ):
     | { ok: true; fileName: string; fileSize: number; fileType: ProductMediaFileType }
     | { ok: false; message: string; status?: number }
     | undefined {
-    const sourceFileName = source.sourceFileName.trim();
-    const expectedPrefix = `${readMediaS3Config().productUploadPrefix}/${memberId}/`;
+    const objectKey = readReusableProductObjectKey(source.sourceFileName);
 
-    if (!sourceFileName.startsWith(expectedPrefix)) {
+    if (!objectKey) {
         return {
             ok: false,
-            status: 403,
-            message: "이 계정으로 올린 파일이 아니에요.",
+            message: "미디어 정보가 올바르지 않아요.",
         };
     }
 
@@ -129,7 +143,7 @@ function readKnownMediaMeta(
 
     return {
         ok: true,
-        fileName: sourceFileName,
+        fileName: objectKey,
         fileSize,
         fileType,
     };
@@ -302,7 +316,6 @@ async function copyOwnedMediaAsTemp(
 }
 
 function resolveSourceAgainstProductMedias(
-    memberId: string,
     source: ReuseProductMediaSource,
     allowedByFileName: Map<string, ProductMediaReuseGrantMedia>,
 ):
@@ -314,16 +327,7 @@ function resolveSourceAgainstProductMedias(
         return { ok: false, message: "미디어 정보가 올바르지 않아요." };
     }
 
-    const expectedPrefix = `${readMediaS3Config().productUploadPrefix}/${memberId}/`;
-
-    if (!sourceFileName.startsWith(expectedPrefix)) {
-        return {
-            ok: false,
-            status: 403,
-            message: "이 계정으로 올린 파일이 아니에요.",
-        };
-    }
-
+    // 소유·등록 여부는 수정 페이지 grant가 확인한다. 경로 검사는 업로드 키 형식만 본다.
     const allowed = allowedByFileName.get(sourceFileName);
 
     if (!allowed) {
@@ -335,7 +339,7 @@ function resolveSourceAgainstProductMedias(
     }
 
     // 메타는 서버 grant 값을 쓴다. 클라이언트 fileSize·fileType은 위조될 수 있다.
-    const known = readKnownMediaMeta(memberId, {
+    const known = readKnownMediaMeta({
         sourceFileName,
         fileSize: allowed.fileSize,
         fileType: allowed.fileType,
@@ -420,7 +424,7 @@ export async function reuseProductMediasAsTemp(input: {
 
     // S3 복사 전에 배치 전체를 검증한다.
     for (const source of input.sources) {
-        const resolved = resolveSourceAgainstProductMedias(memberId, source, allowedByFileName);
+        const resolved = resolveSourceAgainstProductMedias(source, allowedByFileName);
 
         if (!resolved.ok) {
             return resolved;
