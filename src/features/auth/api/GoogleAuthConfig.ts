@@ -9,7 +9,7 @@
 export const GOOGLE_SOCIAL_AUTH_READY = true;
 
 export const GOOGLE_SOCIAL_AUTH_UNAVAILABLE_MESSAGE =
-    "Google 가입·로그인은 회원 서비스 소셜 인증이 연동된 뒤 이용할 수 있어요.";
+    "지금은 Google 가입·로그인을 이용할 수 없어요.";
 
 // Google OAuth 클라이언트 값이 있을 때만 NextAuth Google 흐름을 연다.
 export function isGoogleAuthConfigured(): boolean {

@@ -142,14 +142,14 @@ export async function verifyUploadedMediaObject(params: {
             return {
                 ok: false,
                 status: 400,
-                message: "S3에 파일이 없어요. 업로드가 끝난 뒤 다시 저장해 주세요.",
+                message: "파일이 아직 올라가지 않았어요. 업로드가 끝난 뒤 다시 저장해 주세요.",
             };
         }
 
         return {
             ok: false,
             status: 502,
-            message: "S3 파일 확인에 실패했어요. 잠시 후 다시 시도해 주세요.",
+            message: "파일 확인에 실패했어요. 잠시 후 다시 시도해 주세요.",
         };
     }
 
@@ -157,7 +157,7 @@ export async function verifyUploadedMediaObject(params: {
         return {
             ok: false,
             status: 502,
-            message: "S3 파일 크기를 확인하지 못했어요.",
+            message: "파일 크기를 확인하지 못했어요.",
         };
     }
 

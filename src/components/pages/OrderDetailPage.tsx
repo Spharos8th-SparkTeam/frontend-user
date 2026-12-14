@@ -344,7 +344,7 @@ export function OrderDetailPage({
                         {showReview ? (
                             <OrderReviewForm
                                 onSubmit={() => {
-                                    setMessage("리뷰 등록을 접수했어요. 목업 안내입니다.");
+                                    setMessage("리뷰 등록을 접수했어요.");
                                 }}
                             />
                         ) : null}

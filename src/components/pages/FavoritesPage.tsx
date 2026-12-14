@@ -94,7 +94,9 @@ export function FavoritesPage() {
             }
 
             const targetIds = wishIdList.slice(0, visibleCount);
-            const missingIds = targetIds.filter((productId) => !productCacheRef.current.has(productId));
+            const missingIds = targetIds.filter(
+                (productId) => !productCacheRef.current.has(productId),
+            );
 
             function applyVisibleProducts() {
                 const next = targetIds
@@ -158,9 +160,7 @@ export function FavoritesPage() {
                 }
 
                 setLoadError(
-                    error instanceof Error
-                        ? error.message
-                        : "찜한 상품을 불러오지 못했습니다.",
+                    error instanceof Error ? error.message : "찜한 상품을 불러오지 못했습니다.",
                 );
             } finally {
                 if (!cancelled) {
@@ -183,12 +183,12 @@ export function FavoritesPage() {
     );
     const countLabel =
         wishIdList.length === 0
-            ? "찜한 상품이 없어요."
+            ? ""
             : `${wishIdList.length}개 · ${PRODUCT_LIST_PAGE_SIZE}개씩 더 보기`;
 
     return (
-        <FavoritesTemplate description="관심 매물을 모아 보고, 하트로 찜을 해제할 수 있어요. 가격이 내려가면 알림함으로 알려 드려요.">
-            <p className="text-sm text-clay-navy">{countLabel}</p>
+        <FavoritesTemplate>
+            {countLabel ? <p className="text-sm text-clay-navy">{countLabel}</p> : null}
             {loadError ? <p className="text-sm text-[#8454E8]">{loadError}</p> : null}
             {visibleFailedIds.length > 0 ? (
                 <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-clay-line bg-white px-4 py-3">

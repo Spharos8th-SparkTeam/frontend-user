@@ -358,7 +358,7 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                 }
 
                 if (paymentMethod !== PAYMENT_METHOD.CARD) {
-                    setFieldError("지금은 신용/체크카드(Stripe Checkout)만 지원해요.");
+                    setFieldError("지금은 신용/체크카드만 지원해요.");
                     setSubmitting(false);
                     return;
                 }
@@ -483,11 +483,7 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
 
     if (!checkout) {
         return (
-            <PaymentCheckoutTemplate
-                backHref="/orders?tab=buy"
-                backLabel="구매 내역으로"
-                description="안전결제로 구매를 완료하는 화면이에요."
-            >
+            <PaymentCheckoutTemplate backHref="/orders?tab=buy" backLabel="구매 내역으로">
                 <p className="text-sm text-clay-purple">{loadError || "결제 정보가 없어요."}</p>
                 {loginOpen ? (
                     <LoginRequiredDialog
@@ -509,11 +505,6 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
             <PaymentCheckoutTemplate
                 backHref={backHref}
                 backLabel={backLabel}
-                description={
-                    lockShippingToOrder
-                        ? "주문에 저장된 배송지를 확인합니다. 필수 약관에 동의해야 결제가 가능합니다."
-                        : "기본 배송지를 불러옵니다. 필수 약관에 동의해야 결제가 가능합니다."
-                }
                 actions={
                     <>
                         {lockShippingToOrder ? null : (
@@ -594,8 +585,7 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                                     "주문에 저장된 배송지가 없어요."}
                             </p>
                             <p className="mt-2 text-xs text-clay-muted">
-                                실거래는 주문에 저장된 배송지를 그대로 사용해요. 이 화면에서 주소를
-                                바꿔도 주문에는 반영되지 않아요.
+                                주문에 저장된 배송지를 그대로 사용해요.
                             </p>
                         </div>
                     ) : selectedAddress ? (
@@ -646,7 +636,7 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                         />
                         <p className="text-xs text-clay-muted">
                             {lockShippingToOrder
-                                ? "실거래 통관번호는 주문에 저장된 값만 보여 줘요. 이 화면에서 바꿔도 주문에는 반영되지 않아요."
+                                ? "주문에 저장된 통관번호를 보여 줘요."
                                 : "통관번호는 필수가 아니며, 입력하지 않아도 결제할 수 있어요."}
                         </p>
                     </div>
@@ -672,9 +662,7 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                         ))}
                     </div>
                     {lockShippingToOrder ? (
-                        <p className="text-xs text-clay-muted">
-                            실거래는 신용/체크카드(Stripe Checkout)만 선택할 수 있어요.
-                        </p>
+                        <p className="text-xs text-clay-muted">신용/체크카드만 선택할 수 있어요.</p>
                     ) : null}
                 </Section>
 
