@@ -1,15 +1,13 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Avatar } from "@/components/atoms/Avatar";
-import {
-    ORDER_TAB,
-    TRADE_STATUS,
-    type Order,
-} from "@/features/order/model/Order";
+import { ORDER_TAB, TRADE_STATUS, type Order } from "@/features/order/model/Order";
+import type { RefundDetail } from "@/features/payment/model/PaymentRefund";
 import { formatUsd } from "@/features/product/model/Product";
 
 type OrderPaymentSectionProps = {
     order: Order;
+    refund?: RefundDetail | null;
 };
 
 function InfoRow({ label, value }: { label: string; value: string }) {
@@ -52,7 +50,10 @@ function PartyCard({ order }: { order: Order }) {
         <section className="rounded-2xl border border-clay-line bg-white/90 shadow-clay-sm p-5 sm:p-6">
             <h2 className="text-sm font-semibold text-[#6B678A]">{partyLabel}</h2>
             {order.counterparty.id ? (
-                <Link href={`/sellers/${order.counterparty.id}`} className="mt-4 flex items-center gap-3">
+                <Link
+                    href={`/sellers/${order.counterparty.id}`}
+                    className="mt-4 flex items-center gap-3"
+                >
                     {profile}
                 </Link>
             ) : (
@@ -62,7 +63,15 @@ function PartyCard({ order }: { order: Order }) {
     );
 }
 
-function BuySections({ order }: { order: Order }) {
+function formatMoney(amount: number, currencyCode?: string): string {
+    if (currencyCode && currencyCode !== "USD") {
+        return `${amount} ${currencyCode}`;
+    }
+
+    return formatUsd(amount);
+}
+
+function BuySections({ order, refund }: { order: Order; refund?: RefundDetail | null }) {
     return (
         <>
             <Section title="배송지 정보">
@@ -77,11 +86,7 @@ function BuySections({ order }: { order: Order }) {
                 {order.paymentAmount !== undefined ? (
                     <InfoRow
                         label="결제 금액"
-                        value={
-                            order.paymentCurrencyCode && order.paymentCurrencyCode !== "USD"
-                                ? `${order.paymentAmount} ${order.paymentCurrencyCode}`
-                                : formatUsd(order.paymentAmount)
-                        }
+                        value={formatMoney(order.paymentAmount, order.paymentCurrencyCode)}
                     />
                 ) : null}
                 {order.paymentMethod ? (
@@ -93,6 +98,22 @@ function BuySections({ order }: { order: Order }) {
                 {order.paidAt ? <InfoRow label="결제 일시" value={order.paidAt} /> : null}
                 {order.paymentRefundedAt ? (
                     <InfoRow label="환불 일시" value={order.paymentRefundedAt} />
+                ) : null}
+                {refund ? (
+                    <>
+                        <InfoRow label="환불 상태" value={refund.refundStatusLabel} />
+                        <InfoRow
+                            label="환불 금액"
+                            value={formatMoney(refund.refundAmount, refund.currencyCode)}
+                        />
+                        {refund.reason ? <InfoRow label="환불 사유" value={refund.reason} /> : null}
+                        {refund.requestedAt ? (
+                            <InfoRow label="환불 요청 일시" value={refund.requestedAt} />
+                        ) : null}
+                        {refund.refundedAt ? (
+                            <InfoRow label="환불 완료 일시" value={refund.refundedAt} />
+                        ) : null}
+                    </>
                 ) : null}
             </Section>
             {order.status === TRADE_STATUS.CANCELLED ? (
@@ -175,7 +196,9 @@ function SaleSections({ order }: { order: Order }) {
                 <InfoRow
                     label="배송비"
                     value={
-                        order.shippingFee !== undefined ? formatUsd(order.shippingFee) : formatUsd(0)
+                        order.shippingFee !== undefined
+                            ? formatUsd(order.shippingFee)
+                            : formatUsd(0)
                     }
                 />
             </Section>
@@ -206,11 +229,7 @@ function SaleSections({ order }: { order: Order }) {
                     <InfoRow label="상품 금액" value={formatUsd(order.price)} />
                     <InfoRow
                         label="거래 상태"
-                        value={
-                            order.status === TRADE_STATUS.CONFIRMED
-                                ? "구매 확정"
-                                : order.status
-                        }
+                        value={order.status === TRADE_STATUS.CONFIRMED ? "구매 확정" : order.status}
                     />
                 </Section>
             )}
@@ -218,9 +237,9 @@ function SaleSections({ order }: { order: Order }) {
     );
 }
 
-export function OrderPaymentSection({ order }: OrderPaymentSectionProps) {
+export function OrderPaymentSection({ order, refund }: OrderPaymentSectionProps) {
     if (order.tab === ORDER_TAB.BUY) {
-        return <BuySections order={order} />;
+        return <BuySections order={order} refund={refund} />;
     }
 
     return <SaleSections order={order} />;
