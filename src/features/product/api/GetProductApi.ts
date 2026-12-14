@@ -66,15 +66,51 @@ function readProductApiUrl(): string {
 }
 
 async function getProductApi(path: string): Promise<unknown> {
-    let response: Response;
+    const response = await requestProductApi(path);
 
+    if (!response.ok) {
+        const detail = await readErrorMessage(response);
+
+        throw new Error(detail ?? `상품 서비스 응답 ${response.status}. ${path}`);
+    }
+
+    return response.json() as Promise<unknown>;
+}
+
+async function requestProductApi(path: string): Promise<Response> {
     try {
-        response = await fetch(`${readProductApiUrl()}${path}`, {
+        return await fetch(`${readProductApiUrl()}${path}`, {
             signal: AbortSignal.timeout(PRODUCT_API_TIMEOUT_MS),
             cache: "no-store",
         });
     } catch {
         throw new Error(`상품 서비스에 연결하지 못했습니다. ${path}`);
+    }
+}
+
+// 백엔드 ProductDetailValidator는 UUID 길이 36만 검사한다.
+const PRODUCT_UUID_LENGTH = 36;
+
+function isProductUuidCandidate(value: string): boolean {
+    return value.length === PRODUCT_UUID_LENGTH;
+}
+
+// GET /api/v1/products/{productUuid}. 없거나 잘못된 ID는 undefined(notFound).
+export async function fetchProductDetailBody(
+    productUuid: string,
+): Promise<unknown | undefined> {
+    const trimmed = productUuid.trim();
+
+    if (trimmed === "" || !isProductUuidCandidate(trimmed)) {
+        return undefined;
+    }
+
+    const path = `/api/v1/products/${encodeURIComponent(trimmed)}`;
+    const response = await requestProductApi(path);
+
+    // 잘못된 UUID(400)와 없는 상품(404)은 상세 없음으로 처리한다.
+    if (response.status === 404 || response.status === 400) {
+        return undefined;
     }
 
     if (!response.ok) {
@@ -84,6 +120,143 @@ async function getProductApi(path: string): Promise<unknown> {
     }
 
     return response.json() as Promise<unknown>;
+}
+
+export type UserShopKind = "sell" | "sold";
+
+export type UserShopProductPage = {
+    content: HomeProduct[];
+    size: number;
+    hasNext: boolean;
+    nextCursor?: string;
+};
+
+export type UserShopRequestErrorReason = "invalid_kind" | "invalid_cursor" | "request_failed";
+
+export class UserShopRequestError extends Error {
+    readonly reason: UserShopRequestErrorReason;
+
+    constructor(message: string, reason: UserShopRequestErrorReason) {
+        super(message);
+        this.name = "UserShopRequestError";
+        this.reason = reason;
+    }
+}
+
+/** 백엔드 유저 상점 API 페이지 크기와 동일하다. */
+export const USER_SHOP_PAGE_SIZE = 25;
+
+const EMPTY_USER_SHOP_PAGE: UserShopProductPage = {
+    content: [],
+    size: USER_SHOP_PAGE_SIZE,
+    hasNext: false,
+};
+
+export function readUserShopKind(value: unknown): UserShopKind | undefined {
+    if (value === "sell" || value === "sold") {
+        return value;
+    }
+
+    return undefined;
+}
+
+// GET /api/v1/products/{userUuid}/sell|sold. cursor 없으면 첫 페이지.
+export async function fetchUserShopProductPage(
+    userUuid: string,
+    kind: UserShopKind,
+    cursor?: string,
+): Promise<UserShopProductPage> {
+    const safeKind = readUserShopKind(kind);
+
+    if (!safeKind) {
+        throw new UserShopRequestError(
+            "지원하지 않는 상점 상품 목록입니다.",
+            "invalid_kind",
+        );
+    }
+
+    const trimmed = userUuid.trim();
+
+    if (trimmed === "" || !isProductUuidCandidate(trimmed)) {
+        return EMPTY_USER_SHOP_PAGE;
+    }
+
+    const params = new URLSearchParams();
+    const trimmedCursor = cursor?.trim();
+
+    if (trimmedCursor) {
+        params.set("cursor", trimmedCursor);
+    }
+
+    const qs = params.toString();
+    const path = `/api/v1/products/${encodeURIComponent(trimmed)}/${safeKind}${
+        qs ? `?${qs}` : ""
+    }`;
+    const response = await requestProductApi(path);
+
+    if (response.status === 400 || response.status === 404) {
+        // 커서 이어 읽기 실패는 목록 끝과 구분한다.
+        if (trimmedCursor) {
+            const detail = await readErrorMessage(response);
+
+            throw new UserShopRequestError(
+                detail ?? "유효하지 않은 커서입니다. 목록을 처음부터 다시 불러와 주세요.",
+                "invalid_cursor",
+            );
+        }
+
+        // 첫 페이지의 잘못된 유저 UUID 등은 빈 목록으로 본다.
+        return EMPTY_USER_SHOP_PAGE;
+    }
+
+    if (!response.ok) {
+        const detail = await readErrorMessage(response);
+
+        throw new UserShopRequestError(
+            detail ?? `상품 서비스 응답 ${response.status}. ${path}`,
+            "request_failed",
+        );
+    }
+
+    const body: unknown = await response.json();
+
+    if (!isRecord(body) || !Array.isArray(body.content)) {
+        throw new UserShopRequestError(
+            "상점 상품 목록 응답 형식이 다릅니다.",
+            "request_failed",
+        );
+    }
+
+    const size = readNumber(body.size) ?? USER_SHOP_PAGE_SIZE;
+    const hasNext = body.hasNext === true;
+    const nextCursor =
+        typeof body.nextCursor === "string" && body.nextCursor.trim() !== ""
+            ? body.nextCursor.trim()
+            : undefined;
+    const content = body.content.map((item) => toHomeProduct(item));
+
+    return {
+        content,
+        size: Math.max(0, Math.floor(size)),
+        hasNext,
+        nextCursor: hasNext ? nextCursor : undefined,
+    };
+}
+
+export function resolveProductMediaUrl(fileName: string): string {
+    return resolveProductImageUrl(fileName);
+}
+
+export function readProductSaleStatus(status: unknown): SaleStatus | undefined {
+    return SALE_STATUS_BY_API[status as keyof typeof SALE_STATUS_BY_API];
+}
+
+export function readProductNumber(value: unknown): number | undefined {
+    return readNumber(value);
+}
+
+export function isProductApiRecord(value: unknown): value is Record<string, unknown> {
+    return isRecord(value);
 }
 
 function buildProductListQuery(query: ProductListQuery): string {
@@ -222,6 +395,35 @@ function readNumber(value: unknown): number | undefined {
     return undefined;
 }
 
+// ProductCardResponseDto 썸네일. mediaUrl 우선, 없으면 fileName / 구 thumbnailFileName.
+function readProductCardImageUrl(value: Record<string, unknown>): string {
+    const fileType =
+        typeof value.fileType === "string" ? value.fileType.trim().toUpperCase() : "";
+
+    // 카드 썸네일은 IMAGE만 쓴다. VIDEO면 표시 URL을 비운다.
+    if (fileType === "VIDEO") {
+        return "";
+    }
+
+    const mediaUrl = typeof value.mediaUrl === "string" ? value.mediaUrl.trim() : "";
+
+    if (mediaUrl !== "") {
+        return resolveProductImageUrl(mediaUrl);
+    }
+
+    const fileName = typeof value.fileName === "string" ? value.fileName.trim() : "";
+
+    if (fileName !== "") {
+        return resolveProductImageUrl(fileName);
+    }
+
+    // 구 목록 응답 호환
+    const legacyThumbnail =
+        typeof value.thumbnailFileName === "string" ? value.thumbnailFileName.trim() : "";
+
+    return resolveProductImageUrl(legacyThumbnail);
+}
+
 function toHomeProduct(value: unknown): HomeProduct {
     if (!isRecord(value)) {
         throw new Error("상품 목록 응답 형식이 다릅니다.");
@@ -245,9 +447,7 @@ function toHomeProduct(value: unknown): HomeProduct {
     return {
         id: value.productUuid,
         title: value.title,
-        imageUrl: resolveProductImageUrl(
-            typeof value.thumbnailFileName === "string" ? value.thumbnailFileName : "",
-        ),
+        imageUrl: readProductCardImageUrl(value),
         category: value.categoryName,
         price,
         saleStatus,
@@ -255,15 +455,34 @@ function toHomeProduct(value: unknown): HomeProduct {
     };
 }
 
-// 시드 썸네일이 상대 경로만 오면 Next/Image가 public에서 404를 내므로 절대 URL만 쓴다.
+// 절대 URL은 그대로 쓴다. 상대 경로·S3 object key는 PRODUCT_MEDIA_BASE_URL 또는 버킷 공개 URL로 만든다.
 function resolveProductImageUrl(thumbnailFileName: string): string {
     const value = thumbnailFileName.trim();
+
+    if (value === "") {
+        return "";
+    }
 
     if (value.startsWith("http://") || value.startsWith("https://")) {
         return value;
     }
 
-    return "";
+    const base = process.env.PRODUCT_MEDIA_BASE_URL?.trim().replace(/\/$/, "");
+    const path = value.startsWith("/") ? value : `/${value}`;
+
+    if (base) {
+        return `${base}${path}`;
+    }
+
+    // mediaUrl이 상대/키만 오고 PRODUCT_MEDIA_BASE_URL이 비었을 때 업로드 버킷으로 폴백한다.
+    const bucket = process.env.S3_BUCKET_NAME?.trim();
+    const region = process.env.AWS_REGION?.trim() || "ap-northeast-2";
+
+    if (!bucket) {
+        return "";
+    }
+
+    return `https://${bucket}.s3.${region}.amazonaws.com${path}`;
 }
 
 function readHomeProducts(value: unknown): HomeProduct[] {

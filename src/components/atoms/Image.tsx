@@ -7,7 +7,7 @@ type ImageProps = {
 
 export function Image({ src, alt }: ImageProps) {
     return (
-        <div className="relative aspect-square overflow-hidden rounded-[20px] bg-[#F4EFE9]">
+        <div className="relative aspect-square overflow-hidden rounded-[22px] bg-gradient-to-br from-clay-peach/40 to-clay-lavender/30">
             {src ? (
                 <NextImage src={src} alt={alt} fill sizes="220px" className="object-cover" />
             ) : null}

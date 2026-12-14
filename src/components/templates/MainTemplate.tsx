@@ -1,19 +1,34 @@
 "use client";
 
-import { createContext, Suspense, useContext, useMemo, useState, type ReactNode } from "react";
+import {
+    createContext,
+    Suspense,
+    useContext,
+    useEffect,
+    useMemo,
+    useState,
+    type ReactNode,
+} from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Footer } from "@/components/organisms/Footer";
 import { Header } from "@/components/organisms/Header";
 import { LoginRequiredDialog } from "@/components/organisms/LoginRequiredDialog";
 import type { HeaderAccountActions } from "@/components/organisms/HeaderMain";
 import { CategoryNav } from "@/components/organisms/CategoryNav";
-import { isMemberOnlyPath } from "@/features/auth/model/MemberPath";
+import { isMemberOnlyPath, shouldAutoRedirectMemberPath } from "@/features/auth/model/MemberPath";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 import { useUnreadChatCount } from "@/features/chat/api/GetChatList";
 import { searchProductSuggestionList } from "@/features/product/api/GetHomeProductList";
 import type { ProductCategoryLink } from "@/features/product/api/GetProductApi";
 import { CATEGORY_ALL_SLUG, formatUsd } from "@/features/product/model/Product";
-import { LOCALE_LIST, translate, type LocaleId } from "@/shared/config/Locale";
+import { useMemberOwnProfile } from "@/features/mypage/model/MemberOwnProfile";
+import {
+    applyDocumentLang,
+    LOCALE_LIST,
+    translate,
+    translateCategoryLabel,
+    type LocaleId,
+} from "@/shared/config/Locale";
 
 const PageLocaleContext = createContext<LocaleId>("ko");
 
@@ -32,8 +47,27 @@ function MemberAccessGate({ children }: { children: ReactNode }) {
     const router = useRouter();
     const { member } = useMemberSession();
     const memberOnly = isMemberOnlyPath(pathname);
+    const autoRedirect = shouldAutoRedirectMemberPath(pathname);
+    // 세션 복원 전에 비회원으로 단정하지 않는다.
+    const [sessionReady, setSessionReady] = useState(false);
+
+    useEffect(() => {
+        setSessionReady(true);
+    }, []);
+
+    useEffect(() => {
+        if (!sessionReady || !memberOnly || member || !autoRedirect) {
+            return;
+        }
+
+        router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    }, [sessionReady, memberOnly, member, autoRedirect, pathname, router]);
 
     if (memberOnly && !member) {
+        if (autoRedirect) {
+            return null;
+        }
+
         return (
             <LoginRequiredDialog
                 message="로그인이 필요한 서비스입니다."
@@ -61,10 +95,12 @@ function CategoryLinks({
     label,
     pathname,
     categories,
+    locale,
 }: {
     label: string;
     pathname?: string;
     categories: ProductCategoryLink[];
+    locale: LocaleId;
 }) {
     return (
         <CategoryNav
@@ -72,12 +108,12 @@ function CategoryLinks({
             categories={[
                 {
                     href: `/c/${CATEGORY_ALL_SLUG}`,
-                    label: "전체 상품",
+                    label: translate(locale, "categoryAllProducts"),
                     current: pathname === `/c/${CATEGORY_ALL_SLUG}`,
                 },
                 ...categories.map((category) => ({
                     href: category.href,
-                    label: category.label,
+                    label: translateCategoryLabel(locale, category.slug || category.label),
                     current: pathname === category.href,
                 })),
             ]}
@@ -88,22 +124,33 @@ function CategoryLinks({
 function CurrentCategoryLinks({
     label,
     categories,
+    locale,
 }: {
     label: string;
     categories: ProductCategoryLink[];
+    locale: LocaleId;
 }) {
     const pathname = usePathname();
 
-    return <CategoryLinks label={label} pathname={pathname} categories={categories} />;
+    return (
+        <CategoryLinks label={label} pathname={pathname} categories={categories} locale={locale} />
+    );
 }
 
 export function MainTemplate({ children, categories, categoryMessage }: MainTemplateProps) {
     const router = useRouter();
     const { member, logout } = useMemberSession();
+    const ownProfile = useMemberOwnProfile(member?.memberId);
     const unreadChatCount = useUnreadChatCount();
     const [locale, setLocale] = useState<LocaleId>("ko");
     const [query, setQuery] = useState("");
     const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+
+    // 헤더 언어와 <html lang>을 맞춰 브라우저가 문서 언어를 정확히 감지하게 한다.
+    useEffect(() => {
+        applyDocumentLang(locale);
+    }, [locale]);
+
     const suggestions = useMemo(
         () =>
             searchProductSuggestionList(query).map((product) => ({
@@ -136,12 +183,12 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
               sellHref: "/sell",
               sellLabel: translate(locale, "sell"),
               notificationLabel: translate(locale, "notification"),
-              notificationCount: 3,
-              notificationHref: "/mypage/notifications",
               chatLabel: translate(locale, "chat"),
               chatCount: unreadChatCount,
               chatHref: "/chat",
-              userName: member.name,
+              userName: ownProfile?.nickname || member.name,
+              userImageUrl: ownProfile?.imageUrl,
+              userFallbackImageUrl: member.imageUrl,
               onUserMenuClick: () => router.push("/mypage"),
               logoutLabel: translate(locale, "logout"),
               onLogout: async () => {
@@ -167,7 +214,7 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
 
     return (
         <PageLocaleContext.Provider value={locale}>
-            <div className="flex min-h-full flex-col bg-[#FFF9F4] text-[#1C1917]">
+            <div className="flex min-h-full flex-col text-clay-navy">
                 <Header
                     searchLabel={translate(locale, "search")}
                     searchValue={query}
@@ -195,19 +242,21 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
                     categoryNav={
                         <>
                             {categoryMessage ? (
-                                <p className="pt-3 text-sm text-[#6F675F]">{categoryMessage}</p>
+                                <p className="pt-3 text-sm text-[#6B678A]">{categoryMessage}</p>
                             ) : null}
                             <Suspense
                                 fallback={
                                     <CategoryLinks
                                         label={translate(locale, "categoryNav")}
                                         categories={categories}
+                                        locale={locale}
                                     />
                                 }
                             >
                                 <CurrentCategoryLinks
                                     label={translate(locale, "categoryNav")}
                                     categories={categories}
+                                    locale={locale}
                                 />
                             </Suspense>
                         </>
@@ -225,7 +274,10 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
                             title: translate(locale, "categoryNav"),
                             links: categories.map((category) => ({
                                 href: category.href,
-                                label: category.label,
+                                label: translateCategoryLabel(
+                                    locale,
+                                    category.slug || category.label,
+                                ),
                             })),
                         },
                         {
@@ -241,19 +293,21 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
                     ]}
                     supportTitle={translate(locale, "help")}
                     supportLinks={[
-                        { href: "/support", label: "고객센터" },
-                        { href: "/support/faqs", label: "FAQ" },
-                        { href: "/support/notices", label: "공지사항" },
-                        { href: "/support/inquiries", label: "문의하기" },
-                        { href: "/support/events", label: "이벤트" },
+                        { href: "/support", label: translate(locale, "help") },
+                        { href: "/support/faqs", label: translate(locale, "supportFaq") },
+                        {
+                            href: "/support/notices",
+                            label: translate(locale, "supportNotices"),
+                        },
+                        {
+                            href: "/support/inquiries",
+                            label: translate(locale, "supportInquiries"),
+                        },
+                        { href: "/support/events", label: translate(locale, "supportEvents") },
                     ]}
-                    hours="평일 10:00–18:00"
+                    hours={translate(locale, "footerHours")}
                     email="help@spark.market"
-                    companyLines={[
-                        "주식회사 스파크랩 · 대표 여도원 · 부산 동구 초량중로 29 한국방송통신전파진흥원 부산본부 3층",
-                        "사업자등록번호 123-45-67890 · 통신판매업 2026-부산동구-0123",
-                        "© 2026 ReSpark. 수집의 설렘을 환하게.",
-                    ]}
+                    companyLines={[translate(locale, "footerCompanyLine3")]}
                 />
             </div>
         </PageLocaleContext.Provider>

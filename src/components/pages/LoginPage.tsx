@@ -6,8 +6,9 @@ import { Button } from "@/components/atoms/Button";
 import { Input } from "@/components/atoms/Input";
 import { FormField } from "@/components/molecules/FormField";
 import { InlineLink } from "@/components/molecules/InlineLink";
-import { SocialAuthGroup } from "@/components/molecules/SocialAuthGroup";
+import { SocialAuthGroup, type SocialProvider } from "@/components/molecules/SocialAuthGroup";
 import { SignUpIntro } from "@/components/organisms/SignUpIntro";
+import { beginGoogleLogin } from "@/features/auth/api/GoogleAuthActions";
 import { readNextPath } from "@/features/auth/model/MemberPath";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 
@@ -17,7 +18,20 @@ export function LoginPage() {
     const { login, loginWithSocial } = useMemberSession();
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
-    const [error, setError] = useState("");
+    const [error, setError] = useState(() => {
+        const socialError = searchParams.get("socialError")?.trim() ?? "";
+
+        if (socialError !== "") {
+            return socialError;
+        }
+
+        // 가입은 됐지만 자동 로그인만 실패한 경우 Google 로그인을 안내한다.
+        if (searchParams.get("googleSignupDone") === "1") {
+            return "가입은 완료됐어요. 아래에서 Google로 로그인해 주세요.";
+        }
+
+        return "";
+    });
     const [pending, setPending] = useState(false);
 
     async function submit() {
@@ -53,7 +67,7 @@ export function LoginPage() {
         }
     }
 
-    async function submitSocial(provider: Parameters<typeof loginWithSocial>[0]) {
+    async function submitSocial(provider: SocialProvider) {
         if (pending) {
             return;
         }
@@ -62,6 +76,26 @@ export function LoginPage() {
         setError("");
 
         try {
+            if (provider === "google") {
+                const googleResult = await beginGoogleLogin(searchParams.get("next") ?? undefined);
+
+                if (googleResult.mode === "error") {
+                    setError(googleResult.message);
+                    return;
+                }
+
+                // OAuth 미설정 로컬에서만 데모 세션으로 이어진다.
+                const demoResult = await loginWithSocial("google");
+
+                if (!demoResult.ok) {
+                    setError(demoResult.message);
+                    return;
+                }
+
+                router.push(readNextPath(searchParams.get("next")));
+                return;
+            }
+
             const result = await loginWithSocial(provider);
 
             if (!result.ok) {
@@ -88,7 +122,7 @@ export function LoginPage() {
                 description="이메일로 들어오거나, 아래 소셜 계정을 사용할 수 있어요."
             />
             <form
-                className="space-y-6 rounded-[28px] bg-white p-5 shadow-[0_10px_30px_rgba(90,60,30,0.04)] sm:p-6"
+                className="space-y-6 clay-panel rounded-clay p-5 sm:p-6"
                 onSubmit={(event) => {
                     event.preventDefault();
                     void submit();
@@ -114,14 +148,17 @@ export function LoginPage() {
                         onChange={setPassword}
                     />
                 </FormField>
-                {error ? <p className="text-sm text-[#BA5847]">{error}</p> : null}
+                <p className="text-right text-sm text-[#6B678A]">
+                    <InlineLink href="/forgot">비밀번호 찾기</InlineLink>
+                </p>
+                {error ? <p className="text-sm text-[#8454E8]">{error}</p> : null}
                 <Button variant="accent" type="submit" className="w-full" disabled={pending}>
                     {pending ? "로그인 중" : "이메일로 로그인"}
                 </Button>
-                <p className="text-center text-sm text-[#6F675F]">
+                <p className="text-center text-sm text-[#6B678A]">
                     계정이 없으신가요? <InlineLink href="/signup">회원가입</InlineLink>
                 </p>
-                <div className="border-t border-[#E7DFD6] pt-6">
+                <div className="border-t border-clay-line pt-6">
                     <SocialAuthGroup
                         title="또는 소셜 계정으로 계속하기"
                         options={[

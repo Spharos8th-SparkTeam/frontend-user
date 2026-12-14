@@ -10,9 +10,9 @@ type AiAssistProps = {
 
 export function AiAssist({ title, description, actionLabel, onAnalyze }: AiAssistProps) {
     return (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#FFFDF5] px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#FFFFFF] px-4 py-3">
             <div>
-                <Text variant="caption" className="text-sm tracking-normal text-[#1C1917]">
+                <Text variant="caption" className="text-sm tracking-normal text-[#29264B]">
                     {title}
                 </Text>
                 <Text variant="catalog" className="mt-1 font-normal normal-case tracking-normal">

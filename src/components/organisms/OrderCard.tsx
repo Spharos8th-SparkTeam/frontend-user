@@ -44,10 +44,10 @@ export function OrderCard({ order, listFilter, onAction }: OrderCardProps) {
     const actions = getOrderListActions(order);
 
     return (
-        <article className="flex h-full flex-col rounded-2xl border border-[#E7DFD6] bg-white p-4">
+        <article className="flex h-full flex-col rounded-2xl border border-clay-line bg-white/90 shadow-clay-sm p-4">
             <Link
                 href={detailHref}
-                className="relative aspect-square w-full overflow-hidden rounded-[18px] bg-[#F4EFE9]"
+                className="relative aspect-square w-full overflow-hidden rounded-[18px] bg-[#FFF0E8]"
             >
                 {order.productImageUrl ? (
                     <NextImage
@@ -62,21 +62,22 @@ export function OrderCard({ order, listFilter, onAction }: OrderCardProps) {
             <div className="mt-3 flex flex-wrap items-center gap-2">
                 <TradeStatusBadge status={order.status} />
                 {order.tab === ORDER_TAB.SALE ? (
-                    <span className="text-xs text-[#8A8178]">{order.orderedAt}</span>
+                    <span className="text-xs text-[#6B678A]">{order.orderedAt}</span>
                 ) : null}
             </div>
             <Link href={detailHref} className="mt-2 block">
-                <h3 className="line-clamp-2 text-sm font-semibold tracking-[-0.02em] text-[#1C1917]">
+                <h3 className="line-clamp-2 text-sm font-semibold tracking-[-0.02em] text-[#29264B]">
                     {order.productTitle}
                 </h3>
             </Link>
-            <Text variant="price" className="mt-1 text-[#1C1917]">
+            <Text variant="price" className="mt-1 text-[#29264B]">
                 {formatUsd(order.price)}
             </Text>
-            <p className="mt-2 text-xs leading-5 text-[#6F675F]">{getCounterpartyLabel(order)}</p>
+            <p className="mt-2 text-xs leading-5 text-[#6B678A]">{getCounterpartyLabel(order)}</p>
             {order.tab === ORDER_TAB.BUY && canConfirmPurchase(order) ? (
-                <p className="mt-2 text-xs leading-5 text-[#8A8178]">
-                    배송완료 후 5일이 지나면 자동 구매확정됩니다.
+                <p className="mt-2 text-xs leading-5 text-[#6B678A]">
+                    결제 완료 이후 구매 확정이 가능하고, 배송완료 후 5일이 지나면 자동
+                    구매확정됩니다.
                 </p>
             ) : null}
             {actions.length > 0 ? (
@@ -84,9 +85,7 @@ export function OrderCard({ order, listFilter, onAction }: OrderCardProps) {
                     {actions.map((action) => (
                         <Button
                             key={action}
-                            variant={
-                                action === ORDER_LIST_ACTION.CONFIRM ? "accent" : "secondary"
-                            }
+                            variant={action === ORDER_LIST_ACTION.CONFIRM ? "accent" : "secondary"}
                             className="flex-1 text-xs"
                             onClick={() => onAction(order, action)}
                         >

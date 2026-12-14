@@ -21,14 +21,14 @@ export function Checkbox({ checked, onChange, children, id }: CheckboxProps) {
             <span
                 className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
                     checked
-                        ? "border-[#BA5847] bg-[#BA5847] text-white"
+                        ? "border-[#8454E8] bg-[#8454E8] text-white"
                         : "border-[#D9D0C7] bg-white"
                 }`}
                 aria-hidden="true"
             >
                 {checked ? <Icon name="check" className="h-3.5 w-3.5" /> : null}
             </span>
-            <span className="text-sm leading-5 text-[#1C1917]">{children}</span>
+            <span className="text-sm leading-5 text-[#29264B]">{children}</span>
         </label>
     );
 }

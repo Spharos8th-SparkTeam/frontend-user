@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { ProductDetailPage } from "@/components/pages/ProductDetailPage";
 import { getProductDetail } from "@/features/product/api/GetProductDetail";
@@ -9,12 +10,20 @@ type ProductRouteProps = {
 };
 
 export async function generateMetadata({ params }: ProductRouteProps): Promise<Metadata> {
+    await connection();
     const { id } = await params;
-    const detail = getProductDetail(id);
 
-    return {
-        title: detail ? `${detail.product.title} · ReSpark` : "상품 상세 · ReSpark",
-    };
+    try {
+        const detail = await getProductDetail(id);
+
+        return {
+            title: detail ? `${detail.product.title} · ReSpark` : "상품 상세 · ReSpark",
+        };
+    } catch {
+        return {
+            title: "상품 상세 · ReSpark",
+        };
+    }
 }
 
 export default function Page({ params }: ProductRouteProps) {
@@ -26,8 +35,11 @@ export default function Page({ params }: ProductRouteProps) {
 }
 
 async function ProductRoute({ params }: ProductRouteProps) {
+    // cacheComponents prerender에서 formatPostedLabel의 Date.now() 충돌을 피한다.
+    await connection();
+
     const { id } = await params;
-    const detail = getProductDetail(id);
+    const detail = await getProductDetail(id);
 
     if (!detail) {
         notFound();

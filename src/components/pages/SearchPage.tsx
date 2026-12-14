@@ -279,6 +279,7 @@ export function SearchPage({ keyword }: SearchPageProps) {
                 page: currentPage,
                 pageCount,
                 onPageChange: setPage,
+                loading,
             }}
         />
     );

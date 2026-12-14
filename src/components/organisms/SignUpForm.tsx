@@ -146,19 +146,19 @@ export function SignUpForm({
     if (step === "done") {
         return (
             <div className="flex flex-col items-start">
-                <span className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-[#BA5847] text-white">
+                <span className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-[#8454E8] text-white">
                     <span className="text-2xl" aria-hidden="true">
                         ✓
                     </span>
                 </span>
-                <p className="mt-6 text-xs font-semibold tracking-[0.16em] text-[#BA5847] uppercase">
+                <p className="mt-6 text-xs font-semibold tracking-[0.16em] text-[#8454E8] uppercase">
                     Welcome to the club
                 </p>
-                <h1 className="mt-3 text-3xl font-bold text-[#1C1917]">{doneTitle}</h1>
-                <p className="mt-3 text-sm leading-6 text-[#6F675F]">{doneDescription}</p>
-                <div className="mt-8 w-full rounded-2xl border border-[#E7DFD6] bg-[#FFFDF9] px-5 py-4">
-                    <p className="text-xs text-[#8A7F74]">{doneEmailLabel}</p>
-                    <p className="mt-1 text-sm font-semibold text-[#1C1917]">{email}</p>
+                <h1 className="mt-3 text-3xl font-bold text-[#29264B]">{doneTitle}</h1>
+                <p className="mt-3 text-sm leading-6 text-[#6B678A]">{doneDescription}</p>
+                <div className="mt-8 w-full rounded-2xl border border-clay-line bg-white/80 px-5 py-4">
+                    <p className="text-xs text-[#6B678A]">{doneEmailLabel}</p>
+                    <p className="mt-1 text-sm font-semibold text-[#29264B]">{email}</p>
                 </div>
                 <Button
                     variant="accent"
@@ -167,7 +167,7 @@ export function SignUpForm({
                 >
                     {doneActionLabel}
                 </Button>
-                <p className="mt-4 text-sm text-[#8A7F74]">{doneCaption}</p>
+                <p className="mt-4 text-sm text-[#6B678A]">{doneCaption}</p>
             </div>
         );
     }
@@ -216,11 +216,11 @@ export function SignUpForm({
             }}
         >
             <SignUpStepper currentStep={step} />
-            <p className="mt-8 text-xs font-semibold tracking-[0.14em] text-[#BA5847]">
+            <p className="mt-8 text-xs font-semibold tracking-[0.14em] text-[#8454E8]">
                 STEP {String(step).padStart(2, "0")} / 04
             </p>
-            <h1 className="mt-3 text-3xl font-bold text-[#1C1917]">{stepMeta[step].title}</h1>
-            <p className="mt-3 text-sm leading-6 text-[#6F675F]">{stepMeta[step].description}</p>
+            <h1 className="mt-3 text-3xl font-bold text-[#29264B]">{stepMeta[step].title}</h1>
+            <p className="mt-3 text-sm leading-6 text-[#6B678A]">{stepMeta[step].description}</p>
 
             <div className="mt-8 space-y-6">
                 {step === 1 ? (
@@ -236,7 +236,7 @@ export function SignUpForm({
                                 onChange={onEmailChange}
                             />
                         </FormField>
-                        <p className="-mt-3 text-xs text-[#8A7F74]">
+                        <p className="-mt-3 text-xs text-[#6B678A]">
                             자주 사용하는 이메일 주소를 입력해 주세요.
                         </p>
                         <Button
@@ -246,14 +246,14 @@ export function SignUpForm({
                         >
                             {sendCodeLabel}
                         </Button>
-                        <div className="rounded-2xl border border-[#E7DFD6] bg-[#FFFDF9] px-4 py-3 text-sm leading-6 text-[#6F675F]">
-                            <p className="font-medium text-[#1C1917]">이메일 인증 안내</p>
+                        <div className="rounded-2xl border border-clay-line bg-white/80 px-4 py-3 text-sm leading-6 text-[#6B678A]">
+                            <p className="font-medium text-[#29264B]">이메일 인증 안내</p>
                             <p className="mt-1">입력한 이메일로 6자리 인증번호를 보내 드려요.</p>
                         </div>
-                        <p className="text-center text-sm text-[#6F675F]">
+                        <p className="text-center text-sm text-[#6B678A]">
                             {accountLabel} <InlineLink href={loginHref}>{loginLabel}</InlineLink>
                         </p>
-                        <div className="border-t border-[#E7DFD6] pt-6">
+                        <div className="border-t border-clay-line pt-6">
                             <SocialAuthGroup
                                 title={socialTitle}
                                 options={socialOptions}
@@ -265,12 +265,12 @@ export function SignUpForm({
 
                 {step === 2 ? (
                     <>
-                        <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E7DFD6] bg-[#FFFDF9] px-4 py-3">
-                            <p className="truncate text-sm font-semibold text-[#1C1917]">{email}</p>
+                        <div className="flex items-center justify-between gap-3 rounded-2xl border border-clay-line bg-white/80 px-4 py-3">
+                            <p className="truncate text-sm font-semibold text-[#29264B]">{email}</p>
                             <button
                                 type="button"
                                 onClick={onEditEmail}
-                                className="shrink-0 text-sm font-medium text-[#BA5847] hover:text-[#D47B68]"
+                                className="shrink-0 text-sm font-medium text-[#8454E8] hover:text-[#9565F5]"
                             >
                                 {editEmailLabel}
                             </button>
@@ -279,12 +279,12 @@ export function SignUpForm({
                             <div className="mb-2 flex items-center justify-between gap-3">
                                 <label
                                     htmlFor="sign-up-code"
-                                    className="text-sm font-medium text-[#1C1917]"
+                                    className="text-sm font-medium text-[#29264B]"
                                 >
                                     {codeLabel}
                                 </label>
                                 {codeRemainLabel ? (
-                                    <span className="text-xs font-medium text-[#BA5847]">
+                                    <span className="text-xs font-medium text-[#8454E8]">
                                         {codeRemainLabel}
                                     </span>
                                 ) : null}
@@ -295,7 +295,7 @@ export function SignUpForm({
                                 onChange={onCodeChange}
                             />
                             {codeHint ? (
-                                <p className="mt-2 text-xs text-[#6F675F]">{codeHint}</p>
+                                <p className="mt-2 text-xs text-[#6B678A]">{codeHint}</p>
                             ) : null}
                         </div>
                         <Button
@@ -305,23 +305,23 @@ export function SignUpForm({
                         >
                             {confirmCodeLabel}
                         </Button>
-                        <div className="flex flex-wrap items-center gap-2 text-sm text-[#6F675F]">
+                        <div className="flex flex-wrap items-center gap-2 text-sm text-[#6B678A]">
                             <span>인증번호를 받지 못하셨나요?</span>
                             <button
                                 type="button"
                                 onClick={onResendCode}
-                                className="font-medium text-[#BA5847] hover:text-[#D47B68]"
+                                className="font-medium text-[#8454E8] hover:text-[#9565F5]"
                             >
                                 {resendLabel}
                             </button>
                         </div>
-                        <p className="text-xs text-[#8A7F74]">
+                        <p className="text-xs text-[#6B678A]">
                             스팸함을 확인해 주세요. 인증번호는 10분 동안 유효해요.
                         </p>
                         <button
                             type="button"
                             onClick={onBack}
-                            className="text-sm font-medium text-[#6F675F] hover:text-[#BA5847]"
+                            className="text-sm font-medium text-[#6B678A] hover:text-[#8454E8]"
                         >
                             {backLabel}
                         </button>
@@ -330,8 +330,8 @@ export function SignUpForm({
 
                 {step === 3 ? (
                     <>
-                        <div className="flex items-center gap-2 rounded-2xl border border-[#E7DFD6] bg-[#FFFDF9] px-4 py-3 text-sm text-[#1C1917]">
-                            <span className="text-[#BA5847]" aria-hidden="true">
+                        <div className="flex items-center gap-2 rounded-2xl border border-clay-line bg-white/80 px-4 py-3 text-sm text-[#29264B]">
+                            <span className="text-[#8454E8]" aria-hidden="true">
                                 ✓
                             </span>
                             <span className="font-semibold">{email}</span>
@@ -355,7 +355,7 @@ export function SignUpForm({
                                 />
                                 <button
                                     type="button"
-                                    className="absolute top-1/2 right-4 -translate-y-1/2 text-xs font-medium text-[#6F675F]"
+                                    className="absolute top-1/2 right-4 -translate-y-1/2 text-xs font-medium text-[#6B678A]"
                                     onClick={() => onPasswordVisibleChange(!passwordVisible)}
                                 >
                                     {passwordVisible ? "숨김" : "표시"}
@@ -381,7 +381,7 @@ export function SignUpForm({
                                 />
                                 <button
                                     type="button"
-                                    className="absolute top-1/2 right-4 -translate-y-1/2 text-xs font-medium text-[#6F675F]"
+                                    className="absolute top-1/2 right-4 -translate-y-1/2 text-xs font-medium text-[#6B678A]"
                                     onClick={() =>
                                         onPasswordConfirmVisibleChange(!passwordConfirmVisible)
                                     }
@@ -400,7 +400,7 @@ export function SignUpForm({
                         <button
                             type="button"
                             onClick={onBack}
-                            className="text-sm font-medium text-[#6F675F] hover:text-[#BA5847]"
+                            className="text-sm font-medium text-[#6B678A] hover:text-[#8454E8]"
                         >
                             {backLabel}
                         </button>
@@ -409,7 +409,7 @@ export function SignUpForm({
 
                 {step === 4 ? (
                     <>
-                        <div className="rounded-2xl border border-[#E7DFD6] bg-[#FFFDF9] px-4 py-3">
+                        <div className="rounded-2xl border border-clay-line bg-white/80 px-4 py-3">
                             <Checkbox
                                 id="sign-up-all-agree"
                                 checked={allAgreed}
@@ -430,11 +430,11 @@ export function SignUpForm({
                                         onView={agreement.onView}
                                     />
                                     {agreement.content ? (
-                                        <div className="max-h-28 overflow-y-auto whitespace-pre-wrap rounded-2xl border border-[#E7DFD6] bg-[#FFF9F4] px-4 py-3 text-sm leading-6 text-[#6F675F]">
+                                        <div className="max-h-28 overflow-y-auto whitespace-pre-wrap rounded-2xl border border-clay-line bg-white/70 px-4 py-3 text-sm leading-6 text-[#6B678A]">
                                             {agreement.content}
                                         </div>
                                     ) : agreement.contentMessage ? (
-                                        <p className="text-xs leading-5 text-[#BA5847]">
+                                        <p className="text-xs leading-5 text-[#8454E8]">
                                             {agreement.contentMessage}
                                             {agreement.contentUrl
                                                 ? ` ${agreement.contentUrl}`
@@ -444,7 +444,7 @@ export function SignUpForm({
                                 </div>
                             ))}
                         </div>
-                        {notice ? <p className="text-sm text-[#BA5847]">{notice}</p> : null}
+                        {notice ? <p className="text-sm text-[#8454E8]">{notice}</p> : null}
                         <Button
                             variant="accent"
                             type="submit"
@@ -455,7 +455,7 @@ export function SignUpForm({
                         <button
                             type="button"
                             onClick={onBack}
-                            className="text-sm font-medium text-[#6F675F] hover:text-[#BA5847]"
+                            className="text-sm font-medium text-[#6B678A] hover:text-[#8454E8]"
                         >
                             {backLabel}
                         </button>

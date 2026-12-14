@@ -20,7 +20,11 @@ export type SellFormProps = {
     prohibitedLabel: string;
     media: SellMediaItem[];
     mediaLimit?: number;
+    mediaAddDisabled?: boolean;
+    mediaEditDisabled?: boolean;
     onSelectFile: (file: File) => void;
+    onRetryFile?: (itemId: string, file: File) => void;
+    onRemoveMedia?: (itemId: string) => void | Promise<void>;
     onMoveMedia: (fromIndex: number, toIndex: number) => void;
     aiTitle: string;
     aiDescription: string;
@@ -57,8 +61,11 @@ export type SellFormProps = {
     shipping: string;
     shippingOptions: RadioOption[];
     shippingHint: string;
+    shippingDisabled?: boolean;
     onShippingChange: (value: string) => void;
     submitLabel: string;
+    submitDisabled?: boolean;
+    submitError?: string;
     onSubmit: () => void;
 };
 
@@ -73,7 +80,11 @@ export function SellForm({
     prohibitedLabel,
     media,
     mediaLimit,
+    mediaAddDisabled,
+    mediaEditDisabled,
     onSelectFile,
+    onRetryFile,
+    onRemoveMedia,
     onMoveMedia,
     aiTitle,
     aiDescription,
@@ -110,8 +121,11 @@ export function SellForm({
     shipping,
     shippingOptions,
     shippingHint,
+    shippingDisabled = false,
     onShippingChange,
     submitLabel,
+    submitDisabled = false,
+    submitError = "",
     onSubmit,
 }: SellFormProps) {
     const nameId = `${idPrefix}-name`;
@@ -123,9 +137,14 @@ export function SellForm({
 
     return (
         <form
-            className="space-y-8 rounded-[28px] bg-white p-5 shadow-[0_10px_30px_rgba(90,60,30,0.04)] sm:p-6"
+            className="clay-panel space-y-8 rounded-clay p-5 sm:p-6"
             onSubmit={(event) => {
                 event.preventDefault();
+
+                if (submitDisabled) {
+                    return;
+                }
+
                 onSubmit();
             }}
         >
@@ -140,7 +159,11 @@ export function SellForm({
                 prohibitedLabel={prohibitedLabel}
                 media={media}
                 mediaLimit={mediaLimit}
+                mediaAddDisabled={mediaAddDisabled}
+                mediaEditDisabled={mediaEditDisabled}
                 onSelectFile={onSelectFile}
+                onRetryFile={onRetryFile}
+                onRemoveMedia={onRemoveMedia}
                 onMoveMedia={onMoveMedia}
             />
             <AiAssist
@@ -219,11 +242,15 @@ export function SellForm({
                     name={`${idPrefix}-shipping`}
                     value={shipping}
                     options={shippingOptions}
+                    disabled={shippingDisabled}
                     onChange={onShippingChange}
                 />
             </FormField>
-            <div className="flex justify-end">
-                <Button type="submit" variant="accent">
+            <div className="flex flex-col items-end gap-2">
+                {submitError.trim() !== "" ? (
+                    <p className="w-full text-right text-sm text-[#D14343]">{submitError}</p>
+                ) : null}
+                <Button type="submit" variant="accent" disabled={submitDisabled}>
                     {submitLabel}
                     <Icon name="arrow" className="h-4 w-4" />
                 </Button>

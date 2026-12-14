@@ -13,7 +13,7 @@ type FilterChipGroupProps = {
 export function FilterChipGroup({ label, value, options, onChange }: FilterChipGroupProps) {
     return (
         <div>
-            <p className="text-sm text-[#8A8178]">{label}</p>
+            <p className="text-sm text-clay-muted">{label}</p>
             <div className="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label={label}>
                 {options.map((option) => {
                     const selected = option.value === value;
@@ -27,8 +27,8 @@ export function FilterChipGroup({ label, value, options, onChange }: FilterChipG
                             onClick={() => onChange(option.value)}
                             className={
                                 selected
-                                    ? "inline-flex items-center gap-1 rounded-full bg-[#BA5847] px-3 py-1.5 text-sm font-semibold text-white"
-                                    : "inline-flex items-center gap-1 rounded-full border border-[#E7DFD6] bg-white px-3 py-1.5 text-sm text-[#1C1917]"
+                                    ? "inline-flex min-w-0 max-w-full items-center gap-1 rounded-full bg-[#8454E8] px-3 py-1.5 text-sm font-semibold text-white whitespace-normal shadow-clay-sm"
+                                    : "inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border border-clay-line bg-white/80 px-3 py-1.5 text-sm text-clay-navy whitespace-normal shadow-clay-sm"
                             }
                         >
                             {selected ? <span aria-hidden="true">✓</span> : null}

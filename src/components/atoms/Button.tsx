@@ -2,16 +2,38 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 const VARIANT_CLASS = {
-    primary: "bg-[#49382F] text-white hover:bg-[#3A332E]", // 판매하기
-    secondary: "border border-[#E7DFD6] bg-white text-[#49382F] hover:bg-[#FBF7F3]", // 구매/판매 내역
-    ghost: "text-[#49382F] hover:bg-white", // lucide 아이콘, 전체보기, 찜수, 미선택 토글
-    accent: "bg-[#BA5847] text-white hover:bg-[#D47B68]", // 매물 등록
-    accentOutline: "border border-[#49382F] bg-[#FFFDF5] text-[#49382F] hover:bg-white", // AI 분석 조회
+    primary: [
+        "bg-[#8454E8] text-white shadow-clay-sm",
+        "hover:bg-[#7040D4]",
+        "active:shadow-clay-pressed active:translate-y-px",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8454E8]",
+        "focus-visible:ring-offset-2 focus-visible:ring-offset-[#FFF8F2]",
+        "transition-[box-shadow,transform,background-color] duration-150",
+        "motion-reduce:transition-none motion-reduce:active:translate-y-0",
+        "motion-reduce:active:shadow-clay-sm clay-motion",
+    ].join(" "),
+    secondary: [
+        "border border-clay-line bg-white/90 text-[#29264B] shadow-clay-sm",
+        "hover:bg-[#FFE4E8]/60",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCCBFF]",
+        "focus-visible:ring-offset-2 focus-visible:ring-offset-[#FFF8F2]",
+    ].join(" "),
+    ghost: "text-[#29264B] hover:bg-white/80",
+    accent: [
+        "bg-[#8454E8] text-white shadow-clay-sm",
+        "hover:bg-[#7040D4]",
+        "active:shadow-clay-pressed",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8454E8]",
+        "focus-visible:ring-offset-2 focus-visible:ring-offset-[#FFF8F2]",
+        "clay-motion",
+    ].join(" "),
+    accentOutline:
+        "border border-[#29264B]/20 bg-white text-[#29264B] hover:bg-[#DCCBFF]/40 shadow-clay-sm",
 } as const;
 
 const SIZE_CLASS = {
-    md: "px-4 py-2 text-sm",
-    icon: "h-9 w-9 p-0 text-sm",
+    md: "min-w-0 px-5 py-2.5 text-sm",
+    icon: "h-10 w-10 min-w-10 p-0 text-sm",
 } as const;
 
 export type ButtonVariant = keyof typeof VARIANT_CLASS;
@@ -42,7 +64,7 @@ export function Button({
     ariaLabel,
     onClick,
 }: ButtonProps) {
-    const classNames = `inline-flex items-center justify-center gap-1 rounded-full font-medium ${SIZE_CLASS[size]} ${VARIANT_CLASS[variant]} ${className}`;
+    const classNames = `inline-flex max-w-full items-center justify-center gap-1 rounded-full font-semibold whitespace-normal ${SIZE_CLASS[size]} ${VARIANT_CLASS[variant]} ${className}`;
 
     if (href) {
         return (

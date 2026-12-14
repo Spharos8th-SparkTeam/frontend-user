@@ -57,7 +57,7 @@ export function CodeDigitInput({ id, value, onChange, length = 6 }: CodeDigitInp
                         event.preventDefault();
                         handlePaste(event.clipboardData.getData("text"));
                     }}
-                    className="h-12 w-10 rounded-xl border border-[#E7DFD6] bg-white text-center text-lg font-semibold text-[#1C1917] outline-none focus:border-[#BA5847] sm:h-14 sm:w-12"
+                    className="h-12 w-10 rounded-xl border border-clay-line bg-white/90 text-center text-lg font-semibold text-[#29264B] outline-none focus:border-[#8454E8] sm:h-14 sm:w-12"
                 />
             ))}
         </div>

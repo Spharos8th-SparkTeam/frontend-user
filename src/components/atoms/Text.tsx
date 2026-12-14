@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 
 const VARIANT_CLASS = {
-    eyebrow: "text-[11px] font-medium tracking-[0.22em] text-[#BA5847]",
-    price: "text-base font-semibold tabular-nums tracking-tight",
-    caption: "font-semibold text-[14px] tracking-wide text-[#58473B]",
-    catalog: "text-[12px] tracking-wide text-[#6F675F]",
+    eyebrow: "text-[11px] font-semibold tracking-[0.2em] text-clay-purple",
+    price: "text-base font-bold tabular-nums tracking-tight text-clay-navy",
+    caption: "font-medium text-[14px] tracking-wide text-clay-muted",
+    catalog: "text-[12px] tracking-wide text-clay-muted",
 } as const;
 
 export type TextVariant = keyof typeof VARIANT_CLASS;

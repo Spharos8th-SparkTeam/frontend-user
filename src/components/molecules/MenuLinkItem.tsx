@@ -12,13 +12,13 @@ export function MenuLinkItem({ href, label, description }: MenuLinkItemProps) {
     return (
         <Link
             href={href}
-            className="flex items-center justify-between gap-3 px-4 py-3.5 hover:bg-[#FFFDF5] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#BA5847]"
+            className="flex items-center justify-between gap-3 px-4 py-3.5 hover:bg-[#FFFFFF] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#8454E8]"
         >
             <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="text-sm font-medium text-[#1C1917]">{label}</span>
-                <span className="text-xs text-[#8A8178]">{description}</span>
+                <span className="text-sm font-medium text-[#29264B]">{label}</span>
+                <span className="text-xs text-[#6B678A]">{description}</span>
             </span>
-            <Icon name="arrow" className="h-4 w-4 shrink-0 text-[#B3A89F]" />
+            <Icon name="arrow" className="h-4 w-4 shrink-0 text-[#9A96B0]" />
         </Link>
     );
 }

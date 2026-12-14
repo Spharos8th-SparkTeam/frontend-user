@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import type { SocialProvider } from "@/components/molecules/SocialAuthGroup";
 import type { SignUpAgreement, SignUpStep } from "@/components/organisms/SignUpForm";
 import { SignUpTemplate } from "@/components/templates/SignUpTemplate";
 import { loginWithEmail } from "@/features/auth/api/LoginApi";
+import { beginGoogleSignup } from "@/features/auth/api/GoogleAuthActions";
 import {
     confirmSignupCode,
     sendSignupCode,
@@ -69,6 +70,7 @@ function formatRemain(ms: number): string {
 
 export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
     const router = useRouter();
+    const searchParams = useSearchParams();
     const { loginWithProfile } = useMemberSession();
     const pending = useRef(false);
     const [step, setStep] = useState<SignUpStep>(1);
@@ -87,7 +89,7 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
     const [passwordConfirmHint, setPasswordConfirmHint] = useState<string>();
     const [passwordConfirmVisible, setPasswordConfirmVisible] = useState(false);
     const [agreed, setAgreed] = useState<Record<string, boolean>>({});
-    const [notice, setNotice] = useState<string>();
+    const [notice, setNotice] = useState(searchParams.get("socialError")?.trim() || undefined);
     const [socialId, setSocialId] = useState<SocialProvider>();
     const [socialError, setSocialError] = useState(false);
     const [previewId, setPreviewId] = useState<string>();
@@ -303,7 +305,7 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
         }
     }
 
-    function submitSocial() {
+    async function submitSocial() {
         if (termsMessage || terms.length === 0) {
             setSocialError(true);
             return;
@@ -316,9 +318,46 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
             return;
         }
 
+        if (!socialId) {
+            setSocialError(true);
+            return;
+        }
+
+        if (socialId !== "google") {
+            setSocialError(true);
+            setNotice("Google 회원가입만 연결돼 있어요. 다른 소셜은 준비 중이에요.");
+            return;
+        }
+
+        if (pending.current) {
+            return;
+        }
+
+        pending.current = true;
         setSocialError(false);
-        setSocialId(undefined);
-        router.push("/");
+        setNotice(undefined);
+
+        try {
+            const result = await beginGoogleSignup({
+                agreements: terms.map((term) => ({
+                    termsId: term.termsId,
+                    agreed: agreed[term.termsId] === true,
+                })),
+            });
+
+            // OAuth redirect가 성공하면 여기까지 오지 않는다.
+            setNotice(result.message);
+            setSocialError(true);
+        } catch (error) {
+            setNotice(
+                error instanceof Error
+                    ? error.message
+                    : "Google 회원가입을 시작하지 못했어요. 다시 시도해 주세요.",
+            );
+            setSocialError(true);
+        } finally {
+            pending.current = false;
+        }
     }
 
     const agreements: SignUpAgreement[] = terms.map((term) => ({
@@ -462,11 +501,17 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
                     ? previewTerm.content ||
                       `${previewTerm.contentMessage ?? "약관 본문이 없습니다."}${previewTerm.contentUrl ? ` ${previewTerm.contentUrl}` : ""}`
                     : socialError
-                      ? (termsMessage ?? "필수 약관에 동의해 주세요.")
+                      ? (notice ??
+                          termsMessage ??
+                          "필수 약관에 동의해 주세요.")
                       : `${socialName} 계정으로 가입하려면 필수 약관에 동의해 주세요. 동의하기 전에는 계정이 만들어지지 않습니다.`,
                 agreements: preview ? [preview] : requiredAgreements,
                 submitLabel: preview ? "확인" : "동의하고 가입하기",
-                onSubmit: preview ? () => setPreviewId(undefined) : submitSocial,
+                onSubmit: preview
+                    ? () => setPreviewId(undefined)
+                    : () => {
+                          void submitSocial();
+                      },
                 onClose: () => {
                     setPreviewId(undefined);
                     setSocialId(undefined);

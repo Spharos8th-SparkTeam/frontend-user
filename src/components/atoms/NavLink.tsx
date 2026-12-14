@@ -15,7 +15,7 @@ export function NavLink({ href, children, current = false, className = "" }: Nav
             aria-current={current ? "page" : undefined}
             className={`text-sm font-semibold ${
                 className ||
-                (current ? "text-[#1C1917]" : "text-[#6F675F] hover:text-[#1C1917]")
+                (current ? "text-[#29264B]" : "text-[#6B678A] hover:text-[#29264B]")
             }`}
         >
             {children}

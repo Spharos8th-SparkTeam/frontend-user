@@ -36,14 +36,14 @@ export function OrderDetailTemplate({
             <header className="flex flex-col gap-4">
                 <Link
                     href={getOrdersHref(tab, listFilter)}
-                    className="text-sm font-medium text-[#8A8178] hover:text-[#49382F]"
+                    className="text-sm font-medium text-[#6B678A] hover:text-[#29264B]"
                 >
                     구매/판매 내역
                 </Link>
                 <div className="flex flex-wrap items-center gap-2">
                     <TradeStatusBadge status={status} />
-                    <span className="text-sm text-[#8A8178]">{orderId}</span>
-                    <span className="text-sm text-[#8A8178]">{orderedAt}</span>
+                    <span className="text-sm text-[#6B678A]">{orderId}</span>
+                    <span className="text-sm text-[#6B678A]">{orderedAt}</span>
                 </div>
                 <Heading level="h1" className="!text-[2rem] sm:!text-[2.5rem]">
                     {title}

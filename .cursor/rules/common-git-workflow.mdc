@@ -124,6 +124,13 @@ alwaysApply: true
 
 브랜치 보호:
 
+### 저장소 범위 (필수)
+
+- AI가 GitHub Issue 생성, Branch 생성, PR 생성을 할 수 있는 저장소는 **이 워크스페이스의 `frontend-user`만**이다.
+- 대상 remote는 `Spharos8th-SparkTeam/frontend-user`다.
+- `backend-user`, `gateway`, 기타 팀 저장소·클론·임시 디렉터리에서는 Issue/Branch/PR을 **생성하지 않는다**.
+- 다른 저장소 수정이 필요하면 코드 제안·안내만 하고, Issue/Branch/PR은 사용자가 직접 하거나 명시적으로 요청한 뒤에만 진행한다.
+- 작업 전 `git remote -v` 또는 `gh repo view`로 현재 저장소가 `frontend-user`인지 확인한다. 아니면 중단하고 사용자에게 알린다.
 
 - GitHub 이슈 생성 및 PR 생성은 GitHub CLI(`gh`)를 우선 사용한다.
 - 작업 시작 전 GitHub 인증 상태와 원격 저장소 연결을 확인한다.

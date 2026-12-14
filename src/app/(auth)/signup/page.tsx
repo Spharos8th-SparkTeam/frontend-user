@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function Page() {
     return (
-        <Suspense fallback={<p className="text-sm text-[#6F675F]">약관을 불러오는 중</p>}>
+        <Suspense fallback={<p className="text-sm text-[#6B678A]">약관을 불러오는 중</p>}>
             <SignUpRoute />
         </Suspense>
     );

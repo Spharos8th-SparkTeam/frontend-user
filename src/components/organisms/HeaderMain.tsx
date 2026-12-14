@@ -4,6 +4,7 @@ import { IconButtonWithBadge } from "@/components/molecules/IconButtonWithBadge"
 import { LanguageSelect } from "@/components/molecules/LanguageSelect";
 import { SearchForm, type SearchSuggestion } from "@/components/molecules/SearchForm";
 import { UserMenuButton } from "@/components/molecules/UserMenuButton";
+import { NotificationBellButton } from "@/components/organisms/NotificationBellButton";
 import type { SelectOption } from "@/components/atoms/Select";
 
 type HeaderMainBaseProps = {
@@ -30,13 +31,12 @@ export type MemberHeaderActions = {
     sellHref: string;
     sellLabel: string;
     notificationLabel: string;
-    notificationCount: number;
-    notificationHref?: string;
-    onNotificationClick?: () => void;
     chatLabel: string;
     chatCount: number;
     chatHref: string;
     userName: string;
+    userImageUrl?: string;
+    userFallbackImageUrl?: string;
     onUserMenuClick?: () => void;
     logoutLabel: string;
     onLogout: () => void | Promise<void>;
@@ -109,13 +109,7 @@ export function HeaderMain({
                             <Button href={accountActions.sellHref}>
                                 {accountActions.sellLabel}
                             </Button>
-                            <IconButtonWithBadge
-                                icon="bell"
-                                count={accountActions.notificationCount}
-                                label={accountActions.notificationLabel}
-                                href={accountActions.notificationHref}
-                                onClick={accountActions.onNotificationClick}
-                            />
+                            <NotificationBellButton label={accountActions.notificationLabel} />
                             <IconButtonWithBadge
                                 icon="chat"
                                 count={accountActions.chatCount}
@@ -124,6 +118,8 @@ export function HeaderMain({
                             />
                             <UserMenuButton
                                 name={accountActions.userName}
+                                imageUrl={accountActions.userImageUrl}
+                                fallbackImageUrl={accountActions.userFallbackImageUrl}
                                 onClick={accountActions.onUserMenuClick}
                             />
                             <Button variant="ghost" onClick={accountActions.onLogout}>

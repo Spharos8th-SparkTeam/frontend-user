@@ -29,14 +29,14 @@ export function SocialTermsDialog({
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/40 px-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#29264B]/40 px-4"
             onClick={onClose}
         >
             <div
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="social-terms-title"
-                className="w-full max-w-md rounded-[28px] bg-white p-5 shadow-[0_10px_30px_rgba(90,60,30,0.04)] sm:p-6"
+                className="w-full max-w-md clay-panel rounded-clay p-5 sm:p-6"
                 onClick={(event) => event.stopPropagation()}
             >
                 <Heading level="h2">

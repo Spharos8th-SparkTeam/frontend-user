@@ -46,13 +46,13 @@ export function SellAside({
 }: SellAsideProps) {
     return (
         <aside className="space-y-6">
-            <section className="rounded-[28px] bg-white p-5 shadow-[0_10px_30px_rgba(90,60,30,0.04)]">
-                <h2 className="text-base font-semibold text-[#1C1917]">{previewTitle}</h2>
+            <section className="clay-panel rounded-clay p-5">
+                <h2 className="text-base font-semibold text-clay-navy">{previewTitle}</h2>
                 <Text variant="catalog" className="mt-1 font-normal normal-case tracking-normal">
                     {previewHint}
                 </Text>
                 <div className="mt-4 rounded-2xl p-3">
-                    <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-[#F4EFE9]">
+                    <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-[#FFF0E8]">
                         {imageSrc ? (
                             <NextImage
                                 src={imageSrc}
@@ -63,7 +63,7 @@ export function SellAside({
                                 className="object-cover"
                             />
                         ) : null}
-                        <span className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-[#8A8178]">
+                        <span className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-[#6B678A]">
                             <Icon name="heart" className="h-4 w-4" />
                         </span>
                     </div>
@@ -74,13 +74,13 @@ export function SellAside({
                     ) : null}
                     <p
                         className={`mt-1 text-sm font-medium leading-5 ${
-                            title ? "text-[#1C1917]" : "text-[#B3A89F]"
+                            title ? "text-[#29264B]" : "text-[#9A96B0]"
                         }`}
                     >
                         {title || titlePlaceholder}
                     </p>
                     <div className="mt-2 flex items-center justify-between">
-                        <p className="text-lg font-semibold text-[#1C1917]">{price}</p>
+                        <p className="text-lg font-semibold text-[#29264B]">{price}</p>
                         <Badge
                             kind="status"
                             status={STATUS_BY_LABEL[statusLabel] ?? "onSale"}

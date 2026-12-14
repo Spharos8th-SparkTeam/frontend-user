@@ -12,8 +12,11 @@ type ChatThreadProps = {
     draft: string;
     attachments: ChatAttachment[];
     translatedIds: Set<string>;
+    translatingMessageId?: string;
     freezeMessage?: string;
     notice?: string;
+    attachDisabled?: boolean;
+    sending?: boolean;
     onDraftChange: (value: string) => void;
     onAttach: (files: FileList | null) => void;
     onRemoveAttachment: (id: string) => void;
@@ -32,8 +35,11 @@ export function ChatThread({
     draft,
     attachments,
     translatedIds,
+    translatingMessageId,
     freezeMessage,
     notice,
+    attachDisabled = false,
+    sending = false,
     onDraftChange,
     onAttach,
     onRemoveAttachment,
@@ -59,18 +65,17 @@ export function ChatThread({
 
     if (!room) {
         return (
-            <section className="flex h-full min-h-0 items-center justify-center rounded-[28px] border border-dashed border-[#E7DFD6] bg-white px-6">
-                <p className="text-sm text-[#8A8178]">대화방을 선택해 주세요.</p>
+            <section className="flex h-full min-h-0 items-center justify-center clay-panel rounded-clay border-dashed px-6">
+                <p className="text-sm text-[#6B678A]">대화방을 선택해 주세요.</p>
             </section>
         );
     }
 
     return (
-        <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-[28px] border border-[#E7DFD6] bg-white">
-            <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#E7DFD6] px-4 py-3">
+        <section className="flex h-full min-h-0 flex-col overflow-hidden clay-panel rounded-clay">
+            <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-clay-line px-4 py-3">
                 <div>
-                    <p className="text-sm font-semibold text-[#1C1917]">{room.peerName}</p>
-                    <p className="text-xs text-[#8A8178]">{room.peerHandle}</p>
+                    <p className="text-sm font-semibold text-[#29264B]">{room.peerName}</p>
                 </div>
                 <div className="flex gap-2">
                     <Button variant="secondary" onClick={onReport}>
@@ -81,15 +86,18 @@ export function ChatThread({
                     </Button>
                 </div>
             </header>
-            <div className="shrink-0 border-b border-[#E7DFD6] px-4 py-3">
+            <div className="shrink-0 border-b border-clay-line px-4 py-3">
                 <ChatProductBar room={room} onPurchaseRequest={onPurchaseRequest} />
             </div>
             {notice ? (
-                <p className="shrink-0 border-b border-[#E7DFD6] bg-[#FFF7F3] px-4 py-2 text-xs text-[#8A5A12]">
+                <p className="shrink-0 border-b border-clay-line bg-clay-butter/40 px-4 py-2 text-xs text-[#7A5C00]">
                     {notice}
                 </p>
             ) : null}
-            <div ref={messageListRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
+            <div
+                ref={messageListRef}
+                className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4"
+            >
                 {messages.map((message) =>
                     message.sender === "system" ? (
                         <ChatSystemCard
@@ -104,6 +112,7 @@ export function ChatThread({
                             key={message.id}
                             message={message}
                             showOriginal={!translatedIds.has(message.id)}
+                            translating={translatingMessageId === message.id}
                             onToggleTranslate={() => onToggleTranslate(message.id)}
                         />
                     ),
@@ -113,7 +122,8 @@ export function ChatThread({
                 <ChatComposer
                     value={draft}
                     attachments={attachments}
-                    disabled={Boolean(freezeMessage)}
+                    disabled={Boolean(freezeMessage) || sending}
+                    attachDisabled={attachDisabled}
                     freezeMessage={freezeMessage}
                     onChange={onDraftChange}
                     onAttach={onAttach}

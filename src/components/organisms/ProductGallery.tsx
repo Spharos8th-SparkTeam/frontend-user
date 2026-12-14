@@ -13,8 +13,8 @@ export function ProductGallery({ title, images }: ProductGalleryProps) {
     const selected = images[selectedIndex] ?? images[0];
 
     return (
-        <div>
-            <div className="relative aspect-square overflow-hidden rounded-[28px] bg-[#F4EFE9]">
+        <div className="clay-panel rounded-clay p-3 sm:p-4">
+            <div className="relative aspect-square overflow-hidden rounded-[22px] bg-gradient-to-br from-clay-peach/40 to-clay-lavender/30">
                 {selected ? (
                     <NextImage
                         src={selected}
@@ -38,8 +38,10 @@ export function ProductGallery({ title, images }: ProductGalleryProps) {
                                     aria-current={current ? "true" : undefined}
                                     aria-label={`사진 ${index + 1}`}
                                     onClick={() => setSelectedIndex(index)}
-                                    className={`relative h-16 w-16 overflow-hidden rounded-xl bg-[#F4EFE9] ${
-                                        current ? "ring-2 ring-[#49382F]" : "ring-1 ring-[#E7DFD6]"
+                                    className={`relative h-16 w-16 overflow-hidden rounded-xl bg-clay-peach/30 ${
+                                        current
+                                            ? "ring-2 ring-[#8454E8]"
+                                            : "ring-1 ring-clay-line"
                                     }`}
                                 >
                                     <NextImage

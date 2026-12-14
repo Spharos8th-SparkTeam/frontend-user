@@ -26,8 +26,8 @@ type HeaderProps = {
 
 export function Header({ categoryNav, ...main }: HeaderProps) {
     return (
-        <header className="sticky top-0 z-40 border-b border-[#EFE6DC] bg-[#FFF9F4]/80 backdrop-blur-md">
-            <div className="mx-auto max-w-7xl px-4 sm:px-6">
+        <header className="sticky top-0 z-40 px-3 pt-3 sm:px-4 sm:pt-4">
+            <div className="clay-panel mx-auto max-w-7xl rounded-[28px] px-4 sm:px-6">
                 <HeaderMain {...main} />
                 {categoryNav}
             </div>

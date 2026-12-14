@@ -34,8 +34,8 @@ export function Select({
             onChange={(event) => onChange(event.target.value)}
             className={
                 variant === "field"
-                    ? "w-full appearance-none rounded-2xl border border-[#E7DFD6] bg-white px-4 py-3 pr-10 text-sm text-[#1C1917] outline-none focus:border-[#CDBFB2]"
-                    : "rounded-full bg-transparent px-2 py-1.5 text-sm text-[#1C1917]"
+                    ? "w-full appearance-none rounded-2xl border border-clay-line bg-white px-4 py-3 pr-10 text-sm text-clay-navy outline-none shadow-clay-sm focus:border-clay-lavender"
+                    : "rounded-full bg-transparent px-2 py-1.5 text-sm text-clay-navy"
             }
         >
             {options.map((option) => (
@@ -55,7 +55,7 @@ export function Select({
             {select}
             <Icon
                 name="arrow"
-                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 rotate-90 text-[#8A8178]"
+                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 rotate-90 text-[#6B678A]"
             />
         </div>
     );

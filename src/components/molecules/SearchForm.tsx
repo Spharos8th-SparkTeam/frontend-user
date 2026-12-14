@@ -60,9 +60,9 @@ export function SearchForm({
                 </Button>
             </div>
             {/* {suggestionsOpen && value.trim() ? (
-                <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 overflow-hidden rounded-3xl border border-[#EFE6DC] bg-white shadow-[0_16px_40px_rgba(70,40,20,0.08)]">
+                <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 overflow-hidden rounded-3xl border border-clay-line bg-white/90 shadow-float">
                     {suggestions.length === 0 ? (
-                        <p className="px-4 py-4 text-sm text-[#8A8178]">{emptyLabel}</p>
+                        <p className="px-4 py-4 text-sm text-[#6B678A]">{emptyLabel}</p>
                     ) : (
                         <ul>
                             {suggestions.map((suggestion) => (
@@ -70,10 +70,10 @@ export function SearchForm({
                                     <button
                                         type="button"
                                         onClick={() => onSelectSuggestion?.(suggestion.id)}
-                                        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-[#FBF7F3]"
+                                        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-[#FFF8F2]"
                                     >
-                                        <span className="line-clamp-1 text-sm text-[#1C1917]">{suggestion.title}</span>
-                                        <span className="shrink-0 text-sm font-medium text-[#1C1917]">
+                                        <span className="line-clamp-1 text-sm text-[#29264B]">{suggestion.title}</span>
+                                        <span className="shrink-0 text-sm font-medium text-[#29264B]">
                                             {suggestion.priceLabel}
                                         </span>
                                     </button>

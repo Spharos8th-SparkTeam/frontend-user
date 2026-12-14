@@ -12,6 +12,7 @@ import {
 // 약관 HTML CDN이 없으면 빨리 실패하고 가입 화면을 연다.
 const TERM_CONTENT_TIMEOUT_MS = 3_000;
 const SIGNUP_PURPOSE = "SIGNUP";
+const SOCIAL_SIGNUP_PURPOSE = "SOCIAL_SIGNUP";
 
 export type SignupTerm = {
     termsId: string;
@@ -74,6 +75,47 @@ export async function confirmSignupCode(
             body: JSON.stringify({
                 email: email.trim(),
                 purpose: SIGNUP_PURPOSE,
+                verificationCode,
+            }),
+        });
+
+        if (
+            !isRecord(body) ||
+            typeof body.verificationToken !== "string" ||
+            body.verificationToken === ""
+        ) {
+            throw new Error("이메일 인증 응답에 증표가 없습니다.");
+        }
+
+        return { ok: true, verificationToken: body.verificationToken };
+    });
+}
+
+// Google 소셜 가입에서 자체 이메일 확인이 필요할 때 쓴다. SIGNUP 증표와 바꿔 쓸 수 없다.
+export async function sendSocialSignupCode(email: string): Promise<SignupActionResult> {
+    return runSignupAction(async () => {
+        await requestUserApi("/api/v1/email/verifications", {
+            method: "POST",
+            body: JSON.stringify({
+                email: email.trim(),
+                purpose: SOCIAL_SIGNUP_PURPOSE,
+            }),
+        });
+
+        return { ok: true };
+    });
+}
+
+export async function confirmSocialSignupCode(
+    email: string,
+    verificationCode: string,
+): Promise<SignupActionResult> {
+    return runSignupAction(async () => {
+        const body = await requestUserApi("/api/v1/email/verifications", {
+            method: "POST",
+            body: JSON.stringify({
+                email: email.trim(),
+                purpose: SOCIAL_SIGNUP_PURPOSE,
                 verificationCode,
             }),
         });

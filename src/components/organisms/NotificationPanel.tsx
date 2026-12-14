@@ -1,0 +1,81 @@
+"use client";
+
+import { useId } from "react";
+import Link from "next/link";
+import { Button } from "@/components/atoms/Button";
+import { NotificationList } from "@/components/organisms/NotificationList";
+import {
+    deleteNotification,
+    markAllNotificationsRead,
+    markNotificationRead,
+} from "@/features/notification/model/NotificationInbox";
+import {
+    NOTIFICATION_INBOX_HREF,
+    type NotificationItem,
+} from "@/features/notification/model/Notification";
+
+type NotificationPanelProps = {
+    items: NotificationItem[];
+    onClose: () => void;
+};
+
+export function NotificationPanel({ items, onClose }: NotificationPanelProps) {
+    const titleId = useId();
+
+    return (
+        <div
+            role="dialog"
+            aria-modal="false"
+            aria-labelledby={titleId}
+            className="absolute right-0 top-full z-40 mt-2 w-[min(100vw-2rem,22rem)] rounded-clay border border-clay-line bg-[#FFF8F2] p-3 shadow-clay"
+        >
+            <div className="mb-3 flex items-center justify-between gap-2">
+                <p id={titleId} className="ml-2 text-sm font-semibold text-clay-navy">
+                    알림
+                </p>
+                <div className="flex items-center gap-1">
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        className="px-2 py-1 text-xs"
+                        onClick={() => markAllNotificationsRead()}
+                    >
+                        모두 읽음
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        className="px-2 py-1 text-xs"
+                        onClick={onClose}
+                    >
+                        닫기
+                    </Button>
+                </div>
+            </div>
+            <div className="max-h-80 overflow-y-auto">
+                <NotificationList
+                    items={items}
+                    emptyLabel="받은 알림이 없어요."
+                    dense
+                    onOpen={(item) => {
+                        if (!item.read) {
+                            markNotificationRead(item.id);
+                        }
+
+                        onClose();
+                    }}
+                    onDelete={deleteNotification}
+                />
+            </div>
+            <div className="mt-3 border-t border-clay-line pt-3 text-center">
+                <Link
+                    href={NOTIFICATION_INBOX_HREF}
+                    className="text-sm font-semibold text-[#8454E8] hover:underline"
+                    onClick={onClose}
+                >
+                    알림함 보기
+                </Link>
+            </div>
+        </div>
+    );
+}

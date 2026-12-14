@@ -3,8 +3,9 @@ import { Button } from "@/components/atoms/Button";
 
 type ConfirmDialogProps = {
     message: string;
-    cancelLabel: string;
+    cancelLabel?: string;
     confirmLabel: string;
+    submitting?: boolean;
     onCancel: () => void;
     onConfirm: () => void;
 };
@@ -23,6 +24,7 @@ export function ConfirmDialog({
     message,
     cancelLabel,
     confirmLabel,
+    submitting = false,
     onCancel,
     onConfirm,
 }: ConfirmDialogProps) {
@@ -49,8 +51,12 @@ export function ConfirmDialog({
             }
 
             if (event.key === "Escape") {
+                // 아래에 열린 폼보다 먼저 Escape를 소비한다.
                 event.preventDefault();
-                onCancelRef.current();
+                event.stopImmediatePropagation();
+                if (!submitting) {
+                    onCancelRef.current();
+                }
                 return;
             }
 
@@ -81,46 +87,66 @@ export function ConfirmDialog({
             }
         }
 
-        document.addEventListener("keydown", onKeyDown);
+        document.addEventListener("keydown", onKeyDown, true);
 
         return () => {
-            document.removeEventListener("keydown", onKeyDown);
+            document.removeEventListener("keydown", onKeyDown, true);
             releaseInert?.();
 
             if (restoreFocusRef.current && previous?.isConnected) {
                 previous.focus();
             }
         };
-    }, []);
+    }, [submitting]);
 
     function cancel() {
+        if (submitting) {
+            return;
+        }
+
         restoreFocusRef.current = true;
         onCancel();
     }
 
     function confirm() {
+        if (submitting) {
+            return;
+        }
+
         restoreFocusRef.current = false;
         onConfirm();
     }
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/40 px-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#29264B]/40 px-4">
             <div
                 ref={dialogRef}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={messageId}
-                className="w-full max-w-sm rounded-[28px] bg-white p-5 shadow-[0_10px_30px_rgba(90,60,30,0.04)] sm:p-6"
+                className="clay-panel w-full max-w-sm rounded-clay p-5 sm:p-6"
             >
-                <p id={messageId} className="text-sm text-[#1C1917]">
+                <p id={messageId} className="text-sm text-clay-navy">
                     {message}
                 </p>
                 <div className="mt-6 flex gap-2">
-                    <Button variant="secondary" className="flex-1" onClick={cancel}>
-                        {cancelLabel}
-                    </Button>
-                    <Button variant="accent" className="flex-1" onClick={confirm}>
-                        {confirmLabel}
+                    {cancelLabel ? (
+                        <Button
+                            variant="secondary"
+                            className="flex-1"
+                            onClick={cancel}
+                            disabled={submitting}
+                        >
+                            {cancelLabel}
+                        </Button>
+                    ) : null}
+                    <Button
+                        variant="accent"
+                        className="flex-1"
+                        onClick={confirm}
+                        disabled={submitting}
+                    >
+                        {submitting ? "처리 중" : confirmLabel}
                     </Button>
                 </div>
             </div>

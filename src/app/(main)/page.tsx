@@ -1,16 +1,20 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { HomePage } from "@/components/pages/HomePage";
 import { getMainNewProducts, getMainPopularProducts } from "@/features/product/api/GetProductApi";
 
 export default function Page() {
     return (
-        <Suspense fallback={<p className="text-sm text-[#6F675F]">상품을 불러오는 중</p>}>
+        <Suspense fallback={<p className="text-sm text-[#6B678A]">상품을 불러오는 중</p>}>
             <HomeRoute />
         </Suspense>
     );
 }
 
 async function HomeRoute() {
+    // cacheComponents prerender에서 AbortSignal.timeout(Date.now) 충돌을 피한다.
+    await connection();
+
     let popularProducts: Awaited<ReturnType<typeof getMainPopularProducts>> = [];
     let newProducts: Awaited<ReturnType<typeof getMainNewProducts>> = [];
     let loadError: string | undefined;

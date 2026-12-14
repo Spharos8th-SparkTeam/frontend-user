@@ -2,6 +2,7 @@ export const CHAT_SYSTEM_CODE = {
     PURCHASE_REQUEST: "PURCHASE_REQUEST",
     PAYMENT_REQUEST: "PAYMENT_REQUEST",
     PURCHASE_REJECTED: "PURCHASE_REJECTED",
+    PAYMENT_COMPLETED: "PAYMENT_COMPLETED",
 } as const;
 
 export type ChatSystemCode = (typeof CHAT_SYSTEM_CODE)[keyof typeof CHAT_SYSTEM_CODE];
@@ -26,6 +27,12 @@ export type ChatAttachment = {
     id: string;
     name: string;
     kind: "image" | "video";
+    // S3 object key 또는 절대 URL을 표시용 URL로 만든 값.
+    url?: string;
+    // 로컬 선택 파일. 실채팅 전송 전 S3 업로드에 쓴다.
+    file?: File;
+    // 업로드가 끝난 S3 object key. 부분 실패 후 재시도 시 다시 올리지 않는다.
+    objectKey?: string;
 };
 
 export type ChatMessage = {
@@ -39,6 +46,11 @@ export type ChatMessage = {
     systemCode?: ChatSystemCode;
     purchaseId?: string;
     purchasePhase?: ChatPurchasePhase;
+    // 구매 신청 시점 상품 스냅샷. 방의 현재 상품과 섞지 않는다.
+    purchaseProductId?: string;
+    purchaseProductTitle?: string;
+    purchaseProductImageUrl?: string;
+    purchaseProductPrice?: number;
 };
 
 export type ChatRoom = {
@@ -46,7 +58,7 @@ export type ChatRoom = {
     productId: string;
     productTitle: string;
     productImageUrl: string;
-    productPrice: number;
+    productPrice?: number;
     productStatus: string;
     sellerId: string;
     peerName: string;
@@ -63,15 +75,45 @@ export const CHAT_RATE_LIMIT_COUNT = 5;
 export const CHAT_RATE_LIMIT_WINDOW_MS = 1_000;
 export const CHAT_RATE_LIMIT_FREEZE_MS = 10_000;
 
+const CHAT_MEDIA_CONTENT_TYPE_BY_EXTENSION: Readonly<Record<string, string>> = {
+    png: "image/png",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    mp4: "video/mp4",
+    mov: "video/quicktime",
+};
+
+const CHAT_MEDIA_ALLOWED_CONTENT_TYPES = new Set([
+    "image/png",
+    "image/jpeg",
+    "video/mp4",
+    "video/quicktime",
+]);
+
+function readChatMediaExtension(fileName: string): string {
+    const normalized = fileName.trim().toLowerCase();
+    const dotIndex = normalized.lastIndexOf(".");
+
+    if (dotIndex < 0 || dotIndex === normalized.length - 1) {
+        return "";
+    }
+
+    return normalized.slice(dotIndex + 1);
+}
+
+// MIME이 비거나 허용 목록 밖이어도 확장자로 보정한다. 첨부·업로드가 같은 기준을 쓰게 한다.
+export function readChatMediaContentType(file: File): string | undefined {
+    const contentType = file.type.trim().toLowerCase().split(";")[0]?.trim() ?? "";
+
+    if (CHAT_MEDIA_ALLOWED_CONTENT_TYPES.has(contentType)) {
+        return contentType;
+    }
+
+    return CHAT_MEDIA_CONTENT_TYPE_BY_EXTENSION[readChatMediaExtension(file.name)];
+}
+
 export function isAllowedChatMedia(file: File): boolean {
-    const name = file.name.toLowerCase();
-    return (
-        name.endsWith(".png") ||
-        name.endsWith(".jpg") ||
-        name.endsWith(".jpeg") ||
-        name.endsWith(".mp4") ||
-        name.endsWith(".mov")
-    );
+    return Boolean(readChatMediaContentType(file));
 }
 
 export function toChatAttachmentKind(file: File): ChatAttachment["kind"] {
@@ -93,5 +135,14 @@ export function canShowPurchaseActions(message: ChatMessage, myRole: ChatRole): 
         myRole === CHAT_ROLE.SELLER &&
         message.systemCode === CHAT_SYSTEM_CODE.PURCHASE_REQUEST &&
         message.purchasePhase === CHAT_PURCHASE_PHASE.AWAITING_ACCEPT
+    );
+}
+
+export function canShowPaymentAction(message: ChatMessage, myRole: ChatRole): boolean {
+    return (
+        myRole === CHAT_ROLE.BUYER &&
+        message.systemCode === CHAT_SYSTEM_CODE.PAYMENT_REQUEST &&
+        message.purchasePhase === CHAT_PURCHASE_PHASE.ACCEPTED &&
+        Boolean(message.purchaseId?.trim())
     );
 }

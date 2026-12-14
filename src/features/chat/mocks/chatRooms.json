@@ -21,7 +21,7 @@
         "productImageUrl": "https://assets.tcgdex.net/en/base/base1/4/high.webp",
         "productPrice": 95,
         "productStatus": "예약중",
-        "sellerId": "me",
+        "sellerId": "11111111-1111-4111-8111-111111111111",
         "peerName": "레고창고",
         "peerHandle": "@legostore",
         "myRole": "seller",
@@ -42,6 +42,21 @@
         "myRole": "buyer",
         "lastMessage": "판매자가 구매를 승인했어요. 결제를 진행해 주세요.",
         "lastMessageAt": "2026.11.29 19:40",
+        "unreadCount": 0
+    },
+    {
+        "id": "room-figure",
+        "productId": "figure-demo",
+        "productTitle": "굿스마일 넨도로이드 데모 상품",
+        "productImageUrl": "https://images.goodsmile.info/cgm/images/product/20230202/13924/111156/large/4478906f4e54aa718662dc86068f4f9f.jpg",
+        "productPrice": 48,
+        "productStatus": "판매중",
+        "sellerId": "demo-seller",
+        "peerName": "데모상점",
+        "peerHandle": "@demoshop",
+        "myRole": "buyer",
+        "lastMessage": "판매자가 구매를 승인했어요. 결제를 진행해 주세요.",
+        "lastMessageAt": "2026.11.28 16:10",
         "unreadCount": 0
     }
 ]
