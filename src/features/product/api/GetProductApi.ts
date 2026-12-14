@@ -120,9 +120,7 @@ function isProductUuidCandidate(value: string): boolean {
 }
 
 // GET /api/v1/products/{productUuid}. 없거나 잘못된 ID는 undefined(notFound).
-export async function fetchProductDetailBody(
-    productUuid: string,
-): Promise<unknown | undefined> {
+export async function fetchProductDetailBody(productUuid: string): Promise<unknown | undefined> {
     const trimmed = productUuid.trim();
 
     if (trimmed === "" || !isProductUuidCandidate(trimmed)) {
@@ -193,10 +191,7 @@ export async function fetchUserShopProductPage(
     const safeKind = readUserShopKind(kind);
 
     if (!safeKind) {
-        throw new UserShopRequestError(
-            "지원하지 않는 상점 상품 목록입니다.",
-            "invalid_kind",
-        );
+        throw new UserShopRequestError("지원하지 않는 상점 상품 목록입니다.", "invalid_kind");
     }
 
     const trimmed = userUuid.trim();
@@ -213,9 +208,7 @@ export async function fetchUserShopProductPage(
     }
 
     const qs = params.toString();
-    const path = `/api/v1/products/${encodeURIComponent(trimmed)}/${safeKind}${
-        qs ? `?${qs}` : ""
-    }`;
+    const path = `/api/v1/products/${encodeURIComponent(trimmed)}/${safeKind}${qs ? `?${qs}` : ""}`;
     const response = await requestProductApi(path);
 
     if (response.status === 400 || response.status === 404) {
@@ -245,10 +238,7 @@ export async function fetchUserShopProductPage(
     const body: unknown = await response.json();
 
     if (!isRecord(body) || !Array.isArray(body.content)) {
-        throw new UserShopRequestError(
-            "상점 상품 목록 응답 형식이 다릅니다.",
-            "request_failed",
-        );
+        throw new UserShopRequestError("상점 상품 목록 응답 형식이 다릅니다.", "request_failed");
     }
 
     const size = readNumber(body.size) ?? USER_SHOP_PAGE_SIZE;
@@ -367,8 +357,7 @@ function collectMatchingProductCards(
 
 function toClientProductCardPage(products: HomeProduct[], page: number): ProductCardPage {
     const totalElements = products.length;
-    const totalPages =
-        totalElements === 0 ? 0 : Math.ceil(totalElements / PRODUCT_LIST_PAGE_SIZE);
+    const totalPages = totalElements === 0 ? 0 : Math.ceil(totalElements / PRODUCT_LIST_PAGE_SIZE);
     const safePage = totalPages === 0 ? 1 : Math.min(Math.max(1, page), totalPages);
     const start = (safePage - 1) * PRODUCT_LIST_PAGE_SIZE;
 
@@ -390,10 +379,7 @@ async function getUniqueProductCardPage(
     const first = readRawProductCardPage(await getProductApi(buildPath(1)));
     appendUniqueProducts(uniqueProducts, first.content);
 
-    const apiTotalPages = Math.min(
-        Math.max(first.totalPages, 1),
-        PRODUCT_LIST_FETCH_PAGE_LIMIT,
-    );
+    const apiTotalPages = Math.min(Math.max(first.totalPages, 1), PRODUCT_LIST_FETCH_PAGE_LIMIT);
 
     for (let page = 2; page <= apiTotalPages; page += 1) {
         const next = readRawProductCardPage(await getProductApi(buildPath(page)));
@@ -439,8 +425,7 @@ function readNumber(value: unknown): number | undefined {
 
 // ProductCardResponseDto 썸네일. mediaUrl 우선, 없으면 fileName / 구 thumbnailFileName.
 function readProductCardImageUrl(value: Record<string, unknown>): string {
-    const fileType =
-        typeof value.fileType === "string" ? value.fileType.trim().toUpperCase() : "";
+    const fileType = typeof value.fileType === "string" ? value.fileType.trim().toUpperCase() : "";
 
     // 카드 썸네일은 IMAGE만 쓴다. VIDEO면 표시 URL을 비운다.
     if (fileType === "VIDEO") {
@@ -587,76 +572,7 @@ export async function getTopProductCategories(): Promise<ProductCategoryLink[]> 
     });
 }
 
-function readDetailCardImageUrl(value: Record<string, unknown>): string {
-    const medias = Array.isArray(value.medias) ? value.medias : [];
-    const images = medias
-        .filter((item): item is Record<string, unknown> => isRecord(item))
-        .sort((left, right) => {
-            const leftOrder = typeof left.sortOrder === "number" ? left.sortOrder : 0;
-            const rightOrder = typeof right.sortOrder === "number" ? right.sortOrder : 0;
-
-            return leftOrder - rightOrder;
-        });
-
-    for (const media of images) {
-        const fileType =
-            typeof media.fileType === "string" ? media.fileType.trim().toUpperCase() : "";
-
-        if (fileType === "VIDEO") {
-            continue;
-        }
-
-        const mediaUrl = typeof media.mediaUrl === "string" ? media.mediaUrl.trim() : "";
-
-        if (mediaUrl !== "") {
-            return resolveProductImageUrl(mediaUrl);
-        }
-
-        const fileName = typeof media.fileName === "string" ? media.fileName.trim() : "";
-
-        if (fileName !== "") {
-            return resolveProductImageUrl(fileName);
-        }
-    }
-
-    return readProductCardImageUrl(value);
-}
-
-function toHomeProductFromDetail(value: unknown): HomeProduct | undefined {
-    if (!isRecord(value)) {
-        return undefined;
-    }
-
-    const saleStatus = readProductSaleStatus(value.status);
-    const price = readNumber(value.price);
-    const likes = readNumber(value.wishCount) ?? 0;
-    const category =
-        typeof value.topCategoryName === "string" && value.topCategoryName.trim() !== ""
-            ? value.topCategoryName.trim()
-            : typeof value.categoryName === "string"
-              ? value.categoryName.trim()
-              : "";
-
-    if (typeof value.productUuid !== "string" || typeof value.title !== "string" || !saleStatus) {
-        return undefined;
-    }
-
-    if (price === undefined) {
-        return undefined;
-    }
-
-    return {
-        id: value.productUuid,
-        title: value.title,
-        imageUrl: readDetailCardImageUrl(value),
-        category: category || "기타",
-        price,
-        saleStatus,
-        likes,
-    };
-}
-
-// 채팅 카드용. 상세 GET은 조회수를 올리므로 캐시와 목록 첫 페이지만 본다.
+// 채팅·주문·결제 카드용. 상세 GET은 조회수를 올리므로 캐시와 목록 첫 페이지만 본다.
 export async function findProductCardsByIds(
     productIds: string[],
 ): Promise<Map<string, HomeProduct>> {
@@ -683,6 +599,8 @@ export async function findProductCardsByIds(
         return found;
     }
 
+    const cachedIds = new Set(found.keys());
+
     try {
         const first = readRawProductCardPage(
             await getProductApi(
@@ -698,14 +616,16 @@ export async function findProductCardsByIds(
         return found;
     }
 
-    for (const product of found.values()) {
-        writeCachedProductCard(product);
+    for (const [productId, product] of found) {
+        if (!cachedIds.has(productId)) {
+            writeCachedProductCard(product);
+        }
     }
 
     return found;
 }
 
-// 주문·결제 카드용. 목록에 없으면 ID로 상세를 한 번만 읽고, 없으면 거래 스냅샷을 쓴다.
+// 주문·결제 카드용. 목록·캐시에 없으면 거래 스냅샷을 쓰고, 상세 GET으로 조회수를 올리지 않는다.
 export async function findProductCardById(productId: string): Promise<HomeProduct | undefined> {
     const trimmed = productId.trim();
 
@@ -714,25 +634,8 @@ export async function findProductCardById(productId: string): Promise<HomeProduc
     }
 
     const listed = await findProductCardsByIds([trimmed]);
-    const cachedOrListed = listed.get(trimmed);
 
-    if (cachedOrListed) {
-        return cachedOrListed;
-    }
-
-    try {
-        const body = await fetchProductDetailBody(trimmed);
-        const product = body === undefined ? undefined : toHomeProductFromDetail(body);
-
-        if (!product) {
-            return undefined;
-        }
-
-        writeCachedProductCard(product);
-        return product;
-    } catch {
-        return undefined;
-    }
+    return listed.get(trimmed);
 }
 
 export async function getAllProductPage(query: ProductListQuery): Promise<ProductCardPage> {

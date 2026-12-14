@@ -17,7 +17,8 @@ import {
     type TradeActionResult,
 } from "@/features/order/api/TradeApi";
 import { listShippingAddresses } from "@/features/address/api/ShippingAddressApi";
-import { ORDER_TAB } from "@/features/order/model/Order";
+import type { ShippingAddress } from "@/features/address/model/ShippingAddress";
+import { ORDER_TAB, type Order } from "@/features/order/model/Order";
 
 const SHIPMENT_NOT_FOUND_MESSAGE = "배송 정보를 찾을 수 없습니다";
 
@@ -178,16 +179,67 @@ export async function acceptOrderTrade(input: {
     return runTradeAction(() => acceptTrade(input.tradeId, input.addressId));
 }
 
+const BUYER_ADDRESS_MISMATCH_MESSAGE =
+    "거래에 저장된 배송지가 선택한 배송지와 달라요. 저장된 배송지를 확인한 뒤 다시 결제해 주세요.";
+
 function hasStoredBuyerAddress(address: string | undefined): boolean {
     const trimmed = address?.trim() ?? "";
 
     return trimmed !== "" && trimmed !== "-";
 }
 
-export type BuyerShippingSaveResult =
-    { ok: true } | { ok: false; message: string; expired: boolean };
+function normalizeAddressPart(value: string | undefined): string {
+    return value?.trim().replace(/\s+/g, " ") ?? "";
+}
 
-// 결제 전: 거래에 구매자 배송지가 있으면 그대로 쓰고, 없으면 선택한 주소록 값을 buyer-address로 저장한 뒤 다시 확인한다.
+function sameIfStored(stored: string | undefined, selected: string): boolean {
+    const left = normalizeAddressPart(stored);
+
+    if (left === "") {
+        return true;
+    }
+
+    return left === normalizeAddressPart(selected);
+}
+
+function matchesSelectedBuyerAddress(order: Order, selected: ShippingAddress): boolean {
+    if (order.shippingAddressLine) {
+        return (
+            sameIfStored(order.shippingRecipientName, selected.recipientName) &&
+            sameIfStored(order.shippingPhoneNumber, selected.phoneNumber) &&
+            sameIfStored(order.shippingAddressLine, selected.addressLine) &&
+            sameIfStored(order.shippingAddressDetail, selected.addressDetail) &&
+            sameIfStored(order.shippingCity, selected.city) &&
+            sameIfStored(order.shippingAdminArea, selected.adminArea) &&
+            sameIfStored(order.shippingCountry, selected.country) &&
+            sameIfStored(order.shippingPostcode, selected.postcode)
+        );
+    }
+
+    const stored = normalizeAddressPart(order.shippingAddress);
+    const detail = normalizeAddressPart(selected.addressDetail);
+    const postcode = normalizeAddressPart(selected.postcode);
+
+    return (
+        stored.includes(normalizeAddressPart(selected.addressLine)) &&
+        (detail === "" || stored.includes(detail)) &&
+        (postcode === "" || stored.includes(postcode))
+    );
+}
+
+function buyerAddressMismatchResult(): BuyerShippingSaveResult {
+    return {
+        ok: false,
+        message: BUYER_ADDRESS_MISMATCH_MESSAGE,
+        expired: false,
+        addressMismatch: true,
+    };
+}
+
+export type BuyerShippingSaveResult =
+    { ok: true } | { ok: false; message: string; expired: boolean; addressMismatch?: boolean };
+
+// 결제 전: 저장된 주소가 선택과 같으면 그대로 쓰고, 다르면 결제를 멈춘다. 없으면 선택한 주소록 값을 저장한 뒤 일치를 확인한다.
 export async function saveOrderBuyerShippingAddress(input: {
     tradeId: string;
     addressId: string;
@@ -195,11 +247,6 @@ export async function saveOrderBuyerShippingAddress(input: {
 }): Promise<BuyerShippingSaveResult> {
     try {
         const current = await fetchTradeDetail(input.tradeId, ORDER_TAB.BUY);
-
-        if (hasStoredBuyerAddress(current.shippingAddress)) {
-            return { ok: true };
-        }
-
         const addressResult = await listShippingAddresses(input.memberId);
 
         if (!addressResult.ok) {
@@ -225,7 +272,26 @@ export async function saveOrderBuyerShippingAddress(input: {
             };
         }
 
-        await saveTradeBuyerAddress(input.tradeId, selected.id);
+        if (hasStoredBuyerAddress(current.shippingAddress)) {
+            return matchesSelectedBuyerAddress(current, selected)
+                ? { ok: true }
+                : buyerAddressMismatchResult();
+        }
+
+        try {
+            await saveTradeBuyerAddress(input.tradeId, selected.id);
+        } catch (error) {
+            const confirmedAfterFail = await fetchTradeDetail(input.tradeId, ORDER_TAB.BUY);
+
+            if (hasStoredBuyerAddress(confirmedAfterFail.shippingAddress)) {
+                return matchesSelectedBuyerAddress(confirmedAfterFail, selected)
+                    ? { ok: true }
+                    : buyerAddressMismatchResult();
+            }
+
+            throw error;
+        }
+
         const confirmed = await fetchTradeDetail(input.tradeId, ORDER_TAB.BUY);
 
         if (!hasStoredBuyerAddress(confirmed.shippingAddress)) {
@@ -234,6 +300,10 @@ export async function saveOrderBuyerShippingAddress(input: {
                 message: "거래에 저장된 구매자 배송지를 확인하지 못했어요.",
                 expired: false,
             };
+        }
+
+        if (!matchesSelectedBuyerAddress(confirmed, selected)) {
+            return buyerAddressMismatchResult();
         }
 
         return { ok: true };

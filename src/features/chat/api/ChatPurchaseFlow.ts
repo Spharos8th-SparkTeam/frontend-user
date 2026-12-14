@@ -1,8 +1,10 @@
 "use server";
 
-import { createChatSystemMessageApi } from "@/features/chat/api/ChatApi";
+import { createChatSystemMessageApi, listChatMessages } from "@/features/chat/api/ChatApi";
 import {
+    CHAT_PURCHASE_PHASE,
     CHAT_PURCHASE_SYSTEM_CODE,
+    CHAT_SYSTEM_CODE,
     type ChatMessage,
     type ChatPurchaseSystemCode,
 } from "@/features/chat/model/Chat";
@@ -11,6 +13,8 @@ import {
     rejectOrderTrade,
     requestOrderTrade,
 } from "@/features/order/api/TradeActionApi";
+import { fetchTradeDetail } from "@/features/order/api/TradeApi";
+import { ORDER_TAB } from "@/features/order/model/Order";
 
 export type ChatPurchaseFlowResult =
     | {
@@ -84,6 +88,70 @@ export async function retryChatPurchaseSystemMessage(input: {
     return createPurchaseSystemMessage(input);
 }
 
+function readReusablePurchaseNotice(phase: string | undefined): string {
+    if (phase === "AWAITING_PAYMENT") {
+        return "이미 승인된 구매가 있어요. 결제를 진행해 주세요.";
+    }
+
+    if (
+        phase === "PAID" ||
+        phase === "SHIPPING" ||
+        phase === "DELIVERED" ||
+        phase === "CONFIRMED" ||
+        phase === "CANCEL_REQUESTED"
+    ) {
+        return "이미 진행 중인 구매가 있어요.";
+    }
+
+    return "이미 구매 신청이 진행 중이에요.";
+}
+
+// 거절·취소가 아닌 거래는 같은 방의 활성 신청으로 본다. 상세를 못 읽으면 채팅 카드 상태로 재사용한다.
+async function findReusableChatPurchase(
+    chatRoomId: string,
+): Promise<{ purchaseId: string; phase?: string } | { error: string } | null> {
+    const listed = await listChatMessages(chatRoomId);
+
+    if (!listed.ok) {
+        return {
+            error: listed.message || "기존 구매 신청을 확인하지 못했어요. 다시 시도해 주세요.",
+        };
+    }
+
+    for (let index = listed.messages.length - 1; index >= 0; index -= 1) {
+        const message = listed.messages[index];
+        const purchaseId = message.purchaseId?.trim() ?? "";
+
+        if (message.systemCode !== CHAT_SYSTEM_CODE.PURCHASE_REQUEST || purchaseId === "") {
+            continue;
+        }
+
+        if (message.purchasePhase === CHAT_PURCHASE_PHASE.REJECTED) {
+            continue;
+        }
+
+        try {
+            const order = await fetchTradeDetail(purchaseId, ORDER_TAB.BUY);
+
+            if (order.phase === "CANCELED") {
+                continue;
+            }
+
+            return { purchaseId, phase: order.phase };
+        } catch {
+            if (
+                message.purchasePhase === CHAT_PURCHASE_PHASE.AWAITING_ACCEPT ||
+                message.purchasePhase === CHAT_PURCHASE_PHASE.ACCEPTED ||
+                message.purchasePhase === CHAT_PURCHASE_PHASE.PAID
+            ) {
+                return { purchaseId, phase: message.purchasePhase };
+            }
+        }
+    }
+
+    return null;
+}
+
 // 구매 신청 성공 뒤에 PURCHASE_REQUEST 카드를 남긴다. 구매 서비스 outbox와 같은 코드라 재호출은 기존 카드를 반환한다.
 export async function requestChatPurchase(input: {
     productId: string;
@@ -92,6 +160,30 @@ export async function requestChatPurchase(input: {
     sellerNickname: string;
     productTitle?: string;
 }): Promise<ChatPurchaseFlowResult> {
+    const reusable = await findReusableChatPurchase(input.chatRoomId);
+
+    if (reusable && "error" in reusable) {
+        return { ok: false, message: reusable.error };
+    }
+
+    if (reusable) {
+        const created = await createPurchaseSystemMessage({
+            chatRoomId: input.chatRoomId,
+            purchaseId: reusable.purchaseId,
+            systemCode: CHAT_PURCHASE_SYSTEM_CODE.PURCHASE_REQUEST,
+            productTitle: input.productTitle,
+        });
+
+        if (created.ok && !created.systemMessageFailed) {
+            return {
+                ...created,
+                notice: readReusablePurchaseNotice(reusable.phase),
+            };
+        }
+
+        return created;
+    }
+
     const requested = await requestOrderTrade({
         productId: input.productId,
         chatRoomId: input.chatRoomId,

@@ -396,6 +396,18 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                             setLoginOpen(true);
                         }
 
+                        if (saved.addressMismatch) {
+                            try {
+                                const refreshed = await getPaymentCheckout(
+                                    checkout.purchaseUuid,
+                                    memberId,
+                                );
+                                setCheckout(refreshed);
+                            } catch {
+                                // 저장된 배송지를 다시 못 읽어도 결제는 멈추고 안내를 남긴다.
+                            }
+                        }
+
                         setFieldError(saved.message);
                         setSubmitting(false);
                         return;

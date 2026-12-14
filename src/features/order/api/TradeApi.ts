@@ -553,12 +553,19 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
         status = TRADE_STATUS.SETTLED;
     }
 
+    const shippingAddressLine = readString(value.buyerAddressLine)?.trim();
+    const shippingAddressDetail = readString(value.buyerAddressDetail)?.trim();
+    const shippingPostcode = readString(value.buyerPostcode)?.trim();
     const shippingAddress = buildAddress(
-        readString(value.buyerAddressLine) ?? null,
-        readString(value.buyerAddressDetail) ?? null,
-        readString(value.buyerPostcode) ?? null,
+        shippingAddressLine ?? null,
+        shippingAddressDetail ?? null,
+        shippingPostcode ?? null,
     );
     const shippingRecipientName = readString(value.buyerRecipientName)?.trim();
+    const shippingPhoneNumber = readString(value.buyerPhoneNumber)?.trim();
+    const shippingCity = readString(value.buyerCity)?.trim();
+    const shippingAdminArea = readString(value.buyerAdminArea)?.trim();
+    const shippingCountry = readString(value.buyerCountry)?.trim();
     const customsClearanceCode = readString(value.customsClearanceCode)?.trim();
 
     return {
@@ -585,6 +592,13 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
         paidAt,
         shippingAddress,
         shippingRecipientName: shippingRecipientName || undefined,
+        shippingPhoneNumber: shippingPhoneNumber || undefined,
+        shippingAddressLine: shippingAddressLine || undefined,
+        shippingAddressDetail: shippingAddressDetail || undefined,
+        shippingCity: shippingCity || undefined,
+        shippingAdminArea: shippingAdminArea || undefined,
+        shippingCountry: shippingCountry || undefined,
+        shippingPostcode: shippingPostcode || undefined,
         customsCode: customsClearanceCode || "-",
         shippingFee: deliveryFee,
         settlementAmount,

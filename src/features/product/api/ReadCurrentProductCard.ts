@@ -8,7 +8,7 @@ export type CurrentProductCard = {
     price: number;
 };
 
-// 주문·결제 표시용. 제목·썸네일은 ID 조회로 읽고, 금액은 호출 측이 스냅샷을 유지한다.
+// 주문·결제 표시용. 제목·썸네일은 캐시·목록 첫 페이지로 읽고, 없으면 호출 측이 거래 스냅샷을 유지한다.
 export async function readCurrentProductCard(
     productId: string,
 ): Promise<CurrentProductCard | null> {
