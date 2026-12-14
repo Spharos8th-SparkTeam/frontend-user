@@ -414,11 +414,7 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
                         ))
                     )}
                 </div>
-            ) : (
-                <p className="text-sm text-[#6B678A]">
-                    회원가입 화면에서 동의한 약관을 이어서 사용해요.
-                </p>
-            )}
+            ) : null}
 
             {notice ? <p className="text-sm text-[#D14343]">{notice}</p> : null}
 

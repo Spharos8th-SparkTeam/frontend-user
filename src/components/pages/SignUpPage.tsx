@@ -20,10 +20,7 @@ const PASSWORD_HINT = "10~20자, 숫자·대문자·소문자·특수기호(! ~ 
 const CODE_HINT = "인증번호는 6자리입니다.";
 const CODE_TTL_MS = 10 * 60 * 1000;
 const SOCIAL_NAME: Record<SocialProvider, string> = {
-    line: "LINE",
     google: "Google",
-    x: "X",
-    apple: "Apple",
 };
 
 type SignUpPageProps = {
@@ -519,12 +516,7 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
                 loginHref: "/login",
                 loginLabel: "로그인",
                 socialTitle: "또는 소셜 계정으로 가입하기",
-                socialOptions: [
-                    { id: "line", label: "LINE으로 계속하기" },
-                    { id: "google", label: "Google로 계속하기" },
-                    { id: "x", label: "X로 계속하기" },
-                    { id: "apple", label: "Apple로 계속하기" },
-                ],
+                socialOptions: [{ id: "google", label: "Google로 계속하기" }],
                 onSelectSocial: (id) => {
                     closeTermPreview();
                     setSocialError(false);

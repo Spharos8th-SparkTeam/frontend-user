@@ -9,10 +9,7 @@ import {
     type ReactNode,
 } from "react";
 import type { SocialProvider } from "@/components/molecules/SocialAuthGroup";
-import {
-    clearAuthSession,
-    setDemoMemberSession,
-} from "@/features/auth/api/AuthSessionActions";
+import { clearAuthSession, setDemoMemberSession } from "@/features/auth/api/AuthSessionActions";
 import { loginWithEmail } from "@/features/auth/api/LoginApi";
 import { TEST_ACCOUNT } from "@/features/auth/model/TestAccount";
 import {
@@ -69,9 +66,9 @@ function subscribeMember(onStoreChange: () => void) {
 function isPersistableImageUrl(value: string | undefined): value is string {
     return Boolean(
         value &&
-            (value.startsWith("data:image/") ||
-                value.startsWith("http://") ||
-                value.startsWith("https://")),
+        (value.startsWith("data:image/") ||
+            value.startsWith("http://") ||
+            value.startsWith("https://")),
     );
 }
 
@@ -203,8 +200,7 @@ async function migrateLegacyProfilePhotos(memberId: string | undefined) {
                 // 소유자를 알 수 없는 스냅샷은 다른 회원에게 넘기지 않고 제거한다.
                 removeOrphanLegacySnapshot = true;
             } else if (legacyOwnerId === memberId) {
-                ownedLegacyName =
-                    typeof parsed.name === "string" ? parsed.name.trim() : undefined;
+                ownedLegacyName = typeof parsed.name === "string" ? parsed.name.trim() : undefined;
                 ownedLegacyImageUrl =
                     typeof parsed.imageUrl === "string" && isPersistableImageUrl(parsed.imageUrl)
                         ? parsed.imageUrl
@@ -218,12 +214,7 @@ async function migrateLegacyProfilePhotos(memberId: string | undefined) {
     const imageUrl = ownedSessionImageUrl || ownedLegacyImageUrl;
     const name = ownedLegacyName || getMemberSnapshot()?.name;
 
-    if (
-        !imageUrl &&
-        !ownedLegacyName &&
-        !removeOrphanLegacySnapshot &&
-        !hasLegacySessionFields
-    ) {
+    if (!imageUrl && !ownedLegacyName && !removeOrphanLegacySnapshot && !hasLegacySessionFields) {
         return;
     }
 
@@ -271,10 +262,7 @@ function getServerMemberSnapshot(): MemberProfile | null {
 }
 
 const SOCIAL_PROVIDER_CODE = {
-    line: "LINE",
     google: "GOOGLE",
-    x: "X",
-    apple: "APPLE",
 } as const;
 
 export function clearDisplayMember() {

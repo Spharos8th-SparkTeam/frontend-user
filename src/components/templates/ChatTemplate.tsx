@@ -14,10 +14,6 @@ export function ChatTemplate({ roomList, thread, roleToggle }: ChatTemplateProps
             <header className="flex flex-col gap-2">
                 <Text variant="eyebrow">CHAT</Text>
                 <Heading level="h2">1:1 채팅</Heading>
-                <p className="max-w-2xl text-sm leading-6 text-[#6B678A]">
-                    상품 문의와 구매·결제·배송 안내가 한 대화방에 쌓여요. 메시지가 있는 방만
-                    목록에 보여요.
-                </p>
                 {roleToggle}
             </header>
             <div className="grid h-[min(680px,calc(100vh-14rem))] grid-rows-[minmax(0,240px)_minmax(0,1fr)] gap-4 lg:grid-cols-[320px_minmax(0,1fr)] lg:grid-rows-none lg:items-stretch">

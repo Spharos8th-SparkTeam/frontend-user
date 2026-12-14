@@ -17,7 +17,6 @@ import {
     ORDER_FILTER,
     ORDER_LIST_ACTION,
     ORDER_PAGE_SIZE,
-    ORDER_TAB,
     ORDER_TAB_OPTIONS,
     getFilterOptions,
     getOrdersHref,
@@ -115,11 +114,6 @@ export function OrdersPage({ tab, filter }: OrdersPageProps) {
             cancelled = true;
         };
     }, [tab, filter, page, member, expireSession, reloadKey]);
-
-    const description =
-        tab === ORDER_TAB.BUY
-            ? "결제 완료 이후 목록에서 구매 확정과 거래 취소를 할 수 있어요. 카드 전체는 상세로 이동해요."
-            : "판매 상태와 판매 날짜를 함께 확인할 수 있어요. 진행 중 거래는 목록에서 취소할 수 있고, 배송 조회는 상세에서 확인합니다.";
 
     function changeTab(nextTab: string) {
         setPage(1);
@@ -224,7 +218,6 @@ export function OrdersPage({ tab, filter }: OrdersPageProps) {
     return (
         <>
             <OrdersTemplate
-                description={description}
                 tabs={
                     <SortTabs
                         value={tab}

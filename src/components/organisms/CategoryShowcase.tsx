@@ -9,7 +9,7 @@ export type CategoryShowcaseItem = {
 
 type CategoryShowcaseProps = {
     title: string;
-    description: string;
+    description?: string;
     categories: CategoryShowcaseItem[];
 };
 
@@ -55,9 +55,14 @@ export function CategoryShowcase({ title, description, categories }: CategorySho
         <section>
             <div className="mb-6 max-w-xl">
                 <Heading level="h2">{title}</Heading>
-                <Text variant="caption" className="mt-2 text-sm tracking-normal text-clay-muted">
-                    {description}
-                </Text>
+                {description ? (
+                    <Text
+                        variant="caption"
+                        className="mt-2 text-sm tracking-normal text-clay-muted"
+                    >
+                        {description}
+                    </Text>
+                ) : null}
             </div>
             <ul className="scroll-clean flex gap-4 overflow-x-auto pb-2 sm:grid sm:grid-cols-3 sm:overflow-visible lg:grid-cols-6">
                 {categories.map((category, index) => {

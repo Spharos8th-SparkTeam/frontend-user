@@ -81,13 +81,9 @@ export function WithdrawPage() {
     }, [clockMs, proofExpiresAtMs, verificationToken]);
 
     const codeDeadlineMs =
-        sentAt === undefined
-            ? undefined
-            : (codeExpiresAtMs ?? sentAt + CODE_TTL_MS);
+        sentAt === undefined ? undefined : (codeExpiresAtMs ?? sentAt + CODE_TTL_MS);
     const remainMs =
-        codeDeadlineMs === undefined
-            ? 0
-            : Math.max(0, codeDeadlineMs - (clockMs || Date.now()));
+        codeDeadlineMs === undefined ? 0 : Math.max(0, codeDeadlineMs - (clockMs || Date.now()));
     const codeVerified = verificationToken !== "";
 
     function redirectToLogin(message = "로그인이 필요합니다.") {
@@ -101,9 +97,7 @@ export function WithdrawPage() {
         message: string,
     ) {
         if (reason === "expired" || reason === "member_mismatch") {
-            redirectToLogin(
-                reason === "expired" ? AUTH_SESSION_EXPIRED_MESSAGE : message,
-            );
+            redirectToLogin(reason === "expired" ? AUTH_SESSION_EXPIRED_MESSAGE : message);
             return true;
         }
 
@@ -209,9 +203,7 @@ export function WithdrawPage() {
                 }
 
                 setVerificationToken("");
-                setCodeHint(
-                    result.ok ? "이메일 인증 응답에 증표가 없습니다." : result.message,
-                );
+                setCodeHint(result.ok ? "이메일 인증 응답에 증표가 없습니다." : result.message);
                 return;
             }
 
@@ -309,7 +301,7 @@ export function WithdrawPage() {
 
     return (
         <>
-            <WithdrawTemplate description="이메일 인증과 현재 비밀번호로 계정을 삭제해요. 탈퇴 뒤에는 되돌릴 수 없어요.">
+            <WithdrawTemplate description="탈퇴 뒤에는 되돌릴 수 없어요.">
                 <WithdrawForm
                     email={member.email}
                     code={code}

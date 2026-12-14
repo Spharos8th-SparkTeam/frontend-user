@@ -122,7 +122,7 @@ export async function saveProductMediaTemp(params: {
             response.status === 401 || response.status === 403
                 ? "미디어 저장 권한이 없어요. 로그인을 확인해 주세요."
                 : response.status === 404
-                  ? "상품 서비스에 TEMP 미디어 API가 없어요. TEMP 저장·mediaUuids 상품 생성을 지원하는 backend-product를 먼저 배포해 주세요."
+                  ? "사진을 저장하지 못했어요. 잠시 후 다시 시도해 주세요."
                   : `임시 미디어 저장에 실패했어요. (${response.status})`;
 
         return {
