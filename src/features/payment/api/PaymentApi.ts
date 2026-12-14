@@ -2,6 +2,7 @@
 
 // 결제 서비스는 브라우저 CORS를 열지 않는다. 서버 액션으로만 호출한다.
 // GET /api/v1/payments/{paymentUuid} — 구매자 본인 결제 상세.
+// POST/GET /api/v1/payments/{paymentUuid}/refund — 전액 환불 요청과 최근 환불 조회.
 // 인증은 Gateway에 Access Token만 전달한다. FE는 내부 토큰을 발급하지 않으며,
 // 비서명 JWT의 회원 UUID를 요청 신원으로 쓰지 않는다. Gateway가 토큰을 검증한 뒤
 // X-Member-UUID·X-Internal-Token을 붙인다.
@@ -11,6 +12,11 @@ import {
     readAuthMemberSession,
 } from "@/features/auth/api/AuthSessionCookie";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
+import {
+    REFUND_REASON_MAX_LENGTH,
+    toRefundStatusLabel,
+    type RefundDetail,
+} from "@/features/payment/model/PaymentRefund";
 
 const PAYMENT_API_TIMEOUT_MS = 60_000;
 const PAYMENT_API_PATH = "/api/v1/payments";
@@ -89,6 +95,37 @@ export type CreatePaymentResult =
 export type CancelPaymentResult =
     | { ok: true; paymentUuid: string; status: string; canceledAt?: string }
     | { ok: false; message: string; status?: number };
+
+export type RefundPaymentInput = {
+    paymentUuid: string;
+    reason: string;
+    // 최초 요청 전에 클라이언트가 만들어 보관한 키. 재시도는 같은 키를 넘긴다.
+    idempotencyKey: string;
+};
+
+export type RefundPaymentDetail = {
+    paymentUuid: string;
+    refundUuid: string;
+    paymentStatus: string;
+    refundStatus: string;
+    refundStatusLabel: string;
+    amount: number;
+    currencyCode: string;
+    completedAt?: string;
+};
+
+export type RefundPaymentResult =
+    | { ok: true; refund: RefundPaymentDetail }
+    | {
+          ok: false;
+          message: string;
+          status?: number;
+          errorCode?: number;
+      };
+
+export type RefundDetailResult =
+    | { ok: true; detail: RefundDetail }
+    | { ok: false; message: string; notFound?: boolean; forbidden?: boolean };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null;
@@ -599,6 +636,268 @@ export async function cancelPayment(paymentUuid: string): Promise<CancelPaymentR
         return {
             ok: false,
             message: /PAYMENT_API_URL|연결하지|fetch|timeout/i.test(message)
+                ? "결제 서비스에 연결하지 못했어요. PAYMENT_API_URL을 확인해 주세요."
+                : message,
+        };
+    }
+}
+
+function parseRefundPayment(value: unknown): RefundPaymentDetail {
+    if (!isRecord(value)) {
+        throw new Error("결제 환불 응답 형식이 다릅니다.");
+    }
+
+    const data = isRecord(value.data) ? value.data : value;
+    const paymentUuid = readUuid(data.paymentUuid);
+    const refundUuid = readUuid(data.refundUuid);
+    const paymentStatus = readString(data.paymentStatus) ?? "";
+    const refundStatus = readString(data.refundStatus) ?? "";
+    const amount = readNumber(data.amount);
+    const currencyCode = readString(data.currencyCode) ?? "USD";
+
+    if (
+        !paymentUuid ||
+        !refundUuid ||
+        paymentStatus === "" ||
+        refundStatus === "" ||
+        amount === undefined
+    ) {
+        throw new Error("결제 환불 응답에 필수 값이 없습니다.");
+    }
+
+    return {
+        paymentUuid,
+        refundUuid,
+        paymentStatus,
+        refundStatus,
+        refundStatusLabel: toRefundStatusLabel(refundStatus),
+        amount,
+        currencyCode,
+        completedAt: formatDateTime(readString(data.completedAt)),
+    };
+}
+
+function parseRefundDetail(value: unknown): RefundDetail {
+    if (!isRecord(value)) {
+        throw new Error("환불 상세 응답 형식이 다릅니다.");
+    }
+
+    const data = isRecord(value.data) ? value.data : value;
+    const refundUuid = readUuid(data.refundUuid);
+    const paymentUuid = readUuid(data.paymentUuid);
+    const refundAmount = readNumber(data.refundAmount);
+    const currencyCode = readString(data.currencyCode) ?? "USD";
+    const refundStatus = readString(data.refundStatus) ?? "";
+    const reason = readString(data.reason) ?? "";
+
+    if (!refundUuid || !paymentUuid || refundAmount === undefined || refundStatus === "") {
+        throw new Error("환불 상세 응답에 필수 값이 없습니다.");
+    }
+
+    return {
+        refundUuid,
+        paymentUuid,
+        refundAmount,
+        currencyCode,
+        refundStatus,
+        refundStatusLabel: toRefundStatusLabel(refundStatus),
+        reason,
+        requestedAt: formatDateTime(readString(data.requestedAt)),
+        refundedAt: formatDateTime(readString(data.refundedAt)),
+    };
+}
+
+function readRefundFailureMessage(
+    status: number,
+    message: string | undefined,
+    errorCode: number | undefined,
+): string {
+    if (message) {
+        return message;
+    }
+
+    if (status === 409 && errorCode === 4901) {
+        return "같은 환불 요청 키에 다른 사유가 전달됐어요. 이전 사유로 다시 시도해 주세요.";
+    }
+
+    if (status === 409 && errorCode === 4900) {
+        return "지금은 이 결제를 환불할 수 없어요. 결제·환불 상태를 다시 확인해 주세요.";
+    }
+
+    return `환불 요청에 실패했어요. (${status}) ${PAYMENT_API_PATH}/{paymentUuid}/refund`;
+}
+
+// POST /api/v1/payments/{paymentUuid}/refund — SUCCEEDED 결제를 전액 환불한다.
+export async function refundPayment(input: RefundPaymentInput): Promise<RefundPaymentResult> {
+    const id = input.paymentUuid.trim();
+    const reason = input.reason.trim();
+    const idempotencyKey = input.idempotencyKey.trim();
+
+    if (!readUuid(id)) {
+        return { ok: false, message: "결제 UUID 형식이 올바르지 않아요." };
+    }
+
+    if (reason === "") {
+        return { ok: false, message: "환불 사유를 입력해 주세요." };
+    }
+
+    if (reason.length > REFUND_REASON_MAX_LENGTH) {
+        return {
+            ok: false,
+            message: `환불 사유는 ${REFUND_REASON_MAX_LENGTH}자를 넘을 수 없어요.`,
+        };
+    }
+
+    if (idempotencyKey === "") {
+        return { ok: false, message: "환불 요청 키가 없어 다시 시도해 주세요." };
+    }
+
+    if (!isPaymentApiConfigured()) {
+        return { ok: false, message: "PAYMENT_API_URL이 없어 환불 요청을 보내지 않습니다." };
+    }
+
+    try {
+        const headers = await buildPaymentHeaders();
+        await readPaymentMemberId();
+        headers["Content-Type"] = "application/json";
+        headers["Idempotency-Key"] = idempotencyKey;
+
+        const response = await fetch(`${readPaymentApiUrl()}${PAYMENT_API_PATH}/${id}/refund`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ reason }),
+            cache: "no-store",
+            signal: AbortSignal.timeout(PAYMENT_API_TIMEOUT_MS),
+        });
+        const body: unknown = await response.json().catch(() => undefined);
+        const message =
+            isRecord(body) && typeof body.message === "string" && body.message.trim() !== ""
+                ? body.message.trim()
+                : undefined;
+        const errorCode = readErrorCode(body);
+
+        if (response.status === 401) {
+            return {
+                ...(await paymentAuthExpiredResult()),
+                status: 401,
+            };
+        }
+
+        if (response.status === 403) {
+            return {
+                ok: false,
+                status: 403,
+                errorCode,
+                message: message ?? "이 결제를 환불할 권한이 없어요.",
+            };
+        }
+
+        if (response.status === 404) {
+            return {
+                ok: false,
+                status: 404,
+                errorCode,
+                message: message ?? "결제 정보를 찾을 수 없어요.",
+            };
+        }
+
+        if (!response.ok) {
+            return {
+                ok: false,
+                status: response.status,
+                errorCode,
+                message: readRefundFailureMessage(response.status, message, errorCode),
+            };
+        }
+
+        try {
+            return { ok: true, refund: parseRefundPayment(body) };
+        } catch (error) {
+            return {
+                ok: false,
+                message: error instanceof Error ? error.message : "결제 환불 응답을 읽지 못했어요.",
+            };
+        }
+    } catch (error) {
+        const message = error instanceof Error ? error.message : "환불 요청을 보내지 못했습니다.";
+
+        if (message === AUTH_SESSION_EXPIRED_MESSAGE || message.includes("로그인이 필요")) {
+            return { ok: false, message };
+        }
+
+        return {
+            ok: false,
+            message: /PAYMENT_API_URL|연결하지|fetch|timeout/i.test(message)
+                ? "결제 서비스에 연결하지 못했어요. PAYMENT_API_URL을 확인해 주세요."
+                : message,
+        };
+    }
+}
+
+// GET /api/v1/payments/{paymentUuid}/refund — 최근 환불 1건. 없으면 404.
+export async function getRefundDetail(paymentUuid: string): Promise<RefundDetailResult> {
+    const id = paymentUuid.trim();
+
+    if (!readUuid(id)) {
+        return { ok: false, message: "결제 UUID 형식이 올바르지 않아요." };
+    }
+
+    if (!isPaymentApiConfigured()) {
+        return { ok: false, message: "PAYMENT_API_URL이 없어 환불 정보를 조회하지 않습니다." };
+    }
+
+    try {
+        const headers = await buildPaymentHeaders();
+        await readPaymentMemberId();
+        const response = await fetch(`${readPaymentApiUrl()}${PAYMENT_API_PATH}/${id}/refund`, {
+            method: "GET",
+            headers,
+            cache: "no-store",
+            signal: AbortSignal.timeout(PAYMENT_API_TIMEOUT_MS),
+        });
+
+        if (response.status === 401) {
+            return await paymentAuthExpiredResult();
+        }
+
+        if (response.status === 404) {
+            return {
+                ok: false,
+                notFound: true,
+                message: (await readErrorMessage(response)) ?? "환불 정보가 없어요.",
+            };
+        }
+
+        if (response.status === 403) {
+            return {
+                ok: false,
+                forbidden: true,
+                message: (await readErrorMessage(response)) ?? "환불 정보에 접근할 수 없어요.",
+            };
+        }
+
+        if (!response.ok) {
+            return {
+                ok: false,
+                message:
+                    (await readErrorMessage(response)) ??
+                    `결제 서비스 응답 ${response.status}. ${PAYMENT_API_PATH}/{paymentUuid}/refund`,
+            };
+        }
+
+        const body: unknown = await response.json();
+
+        return { ok: true, detail: parseRefundDetail(body) };
+    } catch (error) {
+        const message = error instanceof Error ? error.message : "환불 정보를 불러오지 못했습니다.";
+
+        if (message === AUTH_SESSION_EXPIRED_MESSAGE || message === "로그인이 필요합니다.") {
+            return { ok: false, message };
+        }
+
+        return {
+            ok: false,
+            message: /PAYMENT_API_URL|연결하지|fetch/i.test(message)
                 ? "결제 서비스에 연결하지 못했어요. PAYMENT_API_URL을 확인해 주세요."
                 : message,
         };

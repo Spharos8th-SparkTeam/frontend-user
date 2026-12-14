@@ -8,14 +8,23 @@ import {
 } from "@/features/auth/api/AuthSessionCookie";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import {
+    CHAT_MESSAGE_MAX_LENGTH,
     CHAT_ROLE,
-    CHAT_SYSTEM_CODE,
+    isChatPurchaseSystemCode,
+    isChatTradeSystemCode,
+    toChatPurchasePhaseFromTradePhase,
     type ChatMessage,
     type ChatPurchasePhase,
+    type ChatPurchaseSystemCode,
     type ChatRole,
     type ChatRoom,
-    type ChatSystemCode,
 } from "@/features/chat/model/Chat";
+import { fetchTradeDetail } from "@/features/order/api/TradeApi";
+import { ORDER_TAB } from "@/features/order/model/Order";
+import {
+    fillChatRoomProductCard,
+    fillChatRoomsProductCards,
+} from "@/features/chat/api/FillChatProductCard";
 import { pickMergedProductPrice } from "@/features/chat/model/ChatProductCard";
 import {
     buildFallbackChatPeerName,
@@ -25,7 +34,7 @@ import {
     isPlaceholderChatPeerName,
 } from "@/features/chat/model/ChatPeerName";
 import { isChatRoomUuid } from "@/features/chat/model/ChatRoomId";
-import { resolveChatMediaUrl } from "@/features/chat/api/ResolveChatMediaUrl";
+import { mapChatMessage } from "@/features/chat/model/ChatMessageMap";
 
 const CHAT_API_TIMEOUT_MS = 60_000;
 const CHAT_API_PATH = "/api/v1/chats";
@@ -59,10 +68,15 @@ export type TranslateChatMessageResult =
       }
     | ChatApiFailure;
 
+export type CreateChatSystemMessageResult =
+    { ok: true; message: ChatMessage; memberId: string } | ChatApiFailure;
+
 // backend-chat ErrorCode — Google Translation 호출 결과
 const TRANSLATION_LOCKED_CODE = 9001;
 const TRANSLATION_FAILED_CODE = 5021;
 const INVALID_REQUEST_CODE = 4002;
+const MESSAGE_SEND_LOCKED_CODE = 9000;
+const CHAT_ROOM_ALREADY_LEFT_CODE = 4090;
 
 function readErrorCode(body: unknown): number | undefined {
     if (!isRecord(body) || typeof body.code !== "number" || !Number.isFinite(body.code)) {
@@ -126,17 +140,6 @@ function readChatApiUrl(): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null;
-}
-
-function readChatMediaStringList(value: unknown): string[] {
-    if (!Array.isArray(value)) {
-        return [];
-    }
-
-    return value
-        .filter((item): item is string => typeof item === "string")
-        .map((item) => item.trim())
-        .filter(Boolean);
 }
 
 function readString(value: unknown): string | undefined {
@@ -307,18 +310,55 @@ async function chatFetch(
     return { response, body };
 }
 
-function mapSystemCode(value: unknown): ChatSystemCode | undefined {
-    const text = readString(value);
+async function fillChatPurchasePhases(messages: ChatMessage[]): Promise<ChatMessage[]> {
+    const purchaseIds = [
+        ...new Set(
+            messages
+                .filter(
+                    (message) =>
+                        isChatTradeSystemCode(message.systemCode) &&
+                        Boolean(message.purchaseId?.trim()),
+                )
+                .map((message) => message.purchaseId!.trim()),
+        ),
+    ];
 
-    if (!text) {
-        return undefined;
+    if (purchaseIds.length === 0) {
+        return messages;
     }
 
-    if ((Object.values(CHAT_SYSTEM_CODE) as string[]).includes(text)) {
-        return text as ChatSystemCode;
-    }
+    const phaseByPurchaseId = new Map<string, ChatPurchasePhase>();
 
-    return undefined;
+    await Promise.all(
+        purchaseIds.map(async (purchaseId) => {
+            try {
+                const order = await fetchTradeDetail(purchaseId, ORDER_TAB.BUY);
+                const purchasePhase = toChatPurchasePhaseFromTradePhase(order.phase);
+
+                if (purchasePhase) {
+                    phaseByPurchaseId.set(purchaseId, purchasePhase);
+                }
+            } catch {
+                // 거래 상태를 못 읽으면 버튼을 숨긴 채 카드만 보여 준다.
+            }
+        }),
+    );
+
+    return messages.map((message) => {
+        const purchaseId = message.purchaseId?.trim();
+
+        if (!purchaseId || !isChatTradeSystemCode(message.systemCode)) {
+            return message;
+        }
+
+        const purchasePhase = phaseByPurchaseId.get(purchaseId);
+
+        if (!purchasePhase) {
+            return message;
+        }
+
+        return { ...message, purchasePhase };
+    });
 }
 
 // backend-chat productThumbnailKey(S3 object key) → 상품 카드와 동일한 공개 URL.
@@ -369,20 +409,36 @@ function readProductSnapshot(raw: Record<string, unknown>): {
     };
 }
 
-async function enrichChatRoomDisplay(room: ChatRoom): Promise<ChatRoom> {
-    // 상품 상세 GET은 조회수를 올리므로, 카드는 채팅 스냅샷만 쓴다.
+export type ChatRoomEnrichOptions = {
+    // 메시지 수신 갱신은 상품 목록을 다시 훑지 않는다.
+    enrichProducts?: boolean;
+};
+
+async function enrichChatRoomDisplay(
+    room: ChatRoom,
+    options?: ChatRoomEnrichOptions,
+): Promise<ChatRoom> {
+    // 채팅 방 스냅샷은 생성 시점 값이라, 표시 카드는 현재 상품 목록으로 덮는다.
+    const filled = options?.enrichProducts === false ? room : await fillChatRoomProductCard(room);
+
     try {
-        return await enrichChatRoomPeerNameAsync(room);
+        return await enrichChatRoomPeerNameAsync(filled);
     } catch {
-        return enrichChatRoomPeerName(room);
+        return enrichChatRoomPeerName(filled);
     }
 }
 
-async function enrichChatRoomsDisplay(rooms: ChatRoom[]): Promise<ChatRoom[]> {
+async function enrichChatRoomsDisplay(
+    rooms: ChatRoom[],
+    options?: ChatRoomEnrichOptions,
+): Promise<ChatRoom[]> {
+    const filled =
+        options?.enrichProducts === false ? rooms : await fillChatRoomsProductCards(rooms);
+
     try {
-        return await enrichChatRoomsPeerNameAsync(rooms);
+        return await enrichChatRoomsPeerNameAsync(filled);
     } catch {
-        return rooms.map((room) => enrichChatRoomPeerName(room));
+        return filled.map((room) => enrichChatRoomPeerName(room));
     }
 }
 
@@ -469,61 +525,10 @@ function mapCreateRoom(
 }
 
 function mapMessage(raw: unknown, memberId: string): ChatMessage | null {
-    if (!isRecord(raw)) {
-        return null;
-    }
-
-    const messageId = readUuid(raw.messageId);
-    const chatRoomId = readUuid(raw.chatRoomId);
-
-    if (!messageId || !chatRoomId) {
-        return null;
-    }
-
-    const systemCode = mapSystemCode(raw.systemCode);
-    const senderId = readUuid(raw.senderId);
-    const mediaKeys = readChatMediaStringList(raw.mediaKeys);
-    const mediaUrls = readChatMediaStringList(raw.mediaUrls);
-    const mediaCount = Math.max(mediaKeys.length, mediaUrls.length);
-
-    let sender: ChatMessage["sender"] = "peer";
-
-    if (systemCode) {
-        sender = "system";
-    } else if (senderId && senderId === memberId) {
-        sender = "me";
-    }
-
-    return {
-        id: messageId,
-        roomId: chatRoomId,
-        sender,
-        content: readString(raw.content) ?? "",
-        createdAt: readDateTime(raw.createdAt) ?? new Date().toISOString(),
-        attachments: Array.from({ length: mediaCount }, (_, index) => {
-            const key = mediaKeys[index] ?? "";
-            const remoteUrl = mediaUrls[index] ?? "";
-            const source = remoteUrl !== "" ? remoteUrl : key;
-            const kindSource = key !== "" ? key : remoteUrl;
-            const kind = /\.(mp4|mov)(?:\?|$)/i.test(kindSource)
-                ? ("video" as const)
-                : ("image" as const);
-
-            return {
-                id: `${messageId}-media-${index}`,
-                name: (key || remoteUrl).split("/").pop() || key || remoteUrl,
-                kind,
-                // mediaUrls가 있으면 BE 공개 URL을 쓰고, 없으면 object key로 표시 URL을 만든다.
-                url: source !== "" ? resolveChatMediaUrl(source) : undefined,
-            };
-        }),
-        systemCode,
-        purchaseId: readUuid(raw.purchaseId),
-        purchasePhase: undefined as ChatPurchasePhase | undefined,
-    };
+    return mapChatMessage(raw, memberId);
 }
 
-export async function listChatRooms(): Promise<ListChatRoomsResult> {
+export async function listChatRooms(options?: ChatRoomEnrichOptions): Promise<ListChatRoomsResult> {
     const auth = await readAuthorizedChatMemberId();
 
     if (!auth.ok) {
@@ -566,7 +571,7 @@ export async function listChatRooms(): Promise<ListChatRoomsResult> {
     const mapped = list
         .map((item) => mapSummaryRoom(item, auth.memberId))
         .filter((item): item is ChatRoom => item !== null);
-    const rooms = await enrichChatRoomsDisplay(mapped);
+    const rooms = await enrichChatRoomsDisplay(mapped, options);
 
     return { ok: true, rooms, memberId: auth.memberId };
 }
@@ -750,6 +755,8 @@ export async function createChatRoom(input: {
     }
 
     if (!result.response.ok) {
+        const code = readErrorCode(result.body);
+        const alreadyLeft = result.response.status === 409 || code === CHAT_ROOM_ALREADY_LEFT_CODE;
         const message = readErrorMessage(
             result.body,
             `채팅방을 만들지 못했어요. (${result.response.status})`,
@@ -761,9 +768,11 @@ export async function createChatRoom(input: {
         return {
             ok: false,
             status: result.response.status,
-            message: productLookupFailed
-                ? "채팅 서버가 상품 정보를 확인하지 못했어요. backend-chat을 SPRING_PROFILES_ACTIVE=local, PRODUCT_BASE_URL=http://localhost:8080 으로 다시 실행해 주세요."
-                : message,
+            message: alreadyLeft
+                ? "이미 나간 채팅방이에요. 같은 상품으로는 다시 만들 수 없어요."
+                : productLookupFailed
+                  ? "채팅 서버가 상품 정보를 확인하지 못했어요. backend-chat을 SPRING_PROFILES_ACTIVE=local, PRODUCT_BASE_URL=http://localhost:8080 으로 다시 실행해 주세요."
+                  : message,
             fallbackMock: false,
         };
     }
@@ -906,9 +915,11 @@ export async function listChatMessages(chatRoomId: string): Promise<ListChatMess
     }
 
     const list = Array.isArray(result.body) ? result.body : [];
-    const messages = list
-        .map((item) => mapMessage(item, auth.memberId))
-        .filter((item): item is ChatMessage => item !== null);
+    const messages = await fillChatPurchasePhases(
+        list
+            .map((item) => mapMessage(item, auth.memberId))
+            .filter((item): item is ChatMessage => item !== null),
+    );
 
     return { ok: true, messages, memberId: auth.memberId };
 }
@@ -940,6 +951,14 @@ export async function sendChatMessageApi(input: {
         return { ok: false, message: "메시지 내용을 입력해 주세요.", fallbackMock: false };
     }
 
+    if (content.length > CHAT_MESSAGE_MAX_LENGTH) {
+        return {
+            ok: false,
+            message: `메시지는 최대 ${CHAT_MESSAGE_MAX_LENGTH}자까지 보낼 수 있어요.`,
+            fallbackMock: false,
+        };
+    }
+
     const result = await chatFetch(`${CHAT_API_PATH}/${roomId}/messages`, {
         method: "POST",
         body: {
@@ -953,13 +972,18 @@ export async function sendChatMessageApi(input: {
     }
 
     if (!result.response.ok) {
+        const code = readErrorCode(result.body);
+        const sendLocked = result.response.status === 429 || code === MESSAGE_SEND_LOCKED_CODE;
+
         return {
             ok: false,
             status: result.response.status,
-            message: readErrorMessage(
-                result.body,
-                `메시지 전송에 실패했어요. (${result.response.status})`,
-            ),
+            message: sendLocked
+                ? "메시지 전송이 잠시 제한됐어요. 10초 뒤 다시 시도해 주세요."
+                : readErrorMessage(
+                      result.body,
+                      `메시지 전송에 실패했어요. (${result.response.status})`,
+                  ),
             fallbackMock: false,
         };
     }
@@ -968,6 +992,90 @@ export async function sendChatMessageApi(input: {
 
     if (!message) {
         return { ok: false, message: "메시지 응답 형식이 올바르지 않아요.", fallbackMock: false };
+    }
+
+    return { ok: true, message, memberId: auth.memberId };
+}
+
+// POST /api/v1/chats/{chatRoomId}/system-messages. 같은 방·purchaseId·코드면 기존 메시지를 반환한다.
+export async function createChatSystemMessageApi(input: {
+    chatRoomId: string;
+    systemCode: ChatPurchaseSystemCode;
+    purchaseId: string;
+    content?: string;
+}): Promise<CreateChatSystemMessageResult> {
+    const auth = await readAuthorizedChatMemberId();
+
+    if (!auth.ok) {
+        return auth;
+    }
+
+    const roomId = input.chatRoomId.trim();
+    const purchaseId = input.purchaseId.trim();
+    const systemCode = input.systemCode;
+    const content = input.content?.trim() ?? "";
+
+    if (!isChatRoomUuid(roomId)) {
+        return {
+            ok: false,
+            message: "채팅방 ID가 올바르지 않아요. 상품에서 채팅방을 다시 만들어 주세요.",
+            fallbackMock: true,
+        };
+    }
+
+    if (!readUuid(purchaseId)) {
+        return { ok: false, message: "구매 거래 ID가 올바르지 않아요.", fallbackMock: false };
+    }
+
+    if (!isChatPurchaseSystemCode(systemCode)) {
+        return {
+            ok: false,
+            message: "채팅 시스템 메시지 코드가 올바르지 않아요.",
+            fallbackMock: false,
+        };
+    }
+
+    if (content.length > 2000) {
+        return {
+            ok: false,
+            message: "시스템 메시지 내용은 2000자까지 입력할 수 있어요.",
+            fallbackMock: false,
+        };
+    }
+
+    const result = await chatFetch(`${CHAT_API_PATH}/${roomId}/system-messages`, {
+        method: "POST",
+        body: {
+            systemCode,
+            purchaseId,
+            ...(content === "" ? {} : { content }),
+        },
+    });
+
+    if ("error" in result) {
+        return { ok: false, message: result.error, fallbackMock: result.fallbackMock };
+    }
+
+    if (!result.response.ok) {
+        return {
+            ok: false,
+            status: result.response.status,
+            message: readErrorMessage(
+                result.body,
+                `채팅 시스템 메시지를 남기지 못했어요. (${result.response.status})`,
+            ),
+            fallbackMock: false,
+        };
+    }
+
+    const message = mapMessage(result.body, auth.memberId);
+
+    if (!message) {
+        return {
+            ok: false,
+            message: "시스템 메시지 응답 형식이 올바르지 않아요.",
+            fallbackMock: false,
+        };
     }
 
     return { ok: true, message, memberId: auth.memberId };

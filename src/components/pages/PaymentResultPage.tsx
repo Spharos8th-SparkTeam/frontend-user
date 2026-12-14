@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/atoms/Button";
 import { Text } from "@/components/atoms/Text";
 import { LoginRequiredDialog } from "@/components/organisms/LoginRequiredDialog";
+import { OrderRefundDialog } from "@/components/organisms/OrderRefundDialog";
 import { PaymentCheckoutTemplate } from "@/components/templates/PaymentCheckoutTemplate";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
@@ -13,6 +14,8 @@ import {
     cancelPayment,
     createPayment,
     getPaymentDetail,
+    getRefundDetail,
+    refundPayment,
     type PaymentDetail,
 } from "@/features/payment/api/PaymentApi";
 import {
@@ -25,6 +28,21 @@ import {
     replacePaymentIdempotencyKeyIfCurrent,
     savePaymentAttemptUuid,
 } from "@/features/payment/model/PaymentCreate";
+import {
+    canRequestPaymentRefund,
+    canRetryReadyRefund,
+    clearRefundIdempotencyKey,
+    ensureRefundIdempotencyKey,
+    isOpenRefundStatus,
+    isPaymentRefundRequestEnabled,
+    isRefundReasonLocked,
+    markRefundAttemptSubmitted,
+    readRefundAttempt,
+    replaceRefundIdempotencyKeyIfFailed,
+    resolveRefundRequestReason,
+    type RefundDetail,
+    type RefundLookupState,
+} from "@/features/payment/model/PaymentRefund";
 import { formatUsd } from "@/features/product/model/Product";
 
 type PaymentResultPageProps = {
@@ -45,6 +63,13 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
     const [notice, setNotice] = useState("");
     const [loginOpen, setLoginOpen] = useState(false);
     const [acting, setActing] = useState(false);
+    const [refund, setRefund] = useState<RefundDetail | null>(null);
+    const [refundError, setRefundError] = useState("");
+    const [refundOpen, setRefundOpen] = useState(false);
+    const [refundReloadKey, setRefundReloadKey] = useState(0);
+    const [refundLookup, setRefundLookup] = useState<RefundLookupState>("pending");
+    const refundStatusRef = useRef("");
+    const paymentRefreshRefundUuidRef = useRef("");
 
     const title = kind === "success" ? "결제 결과 확인" : "결제 취소·중단";
     const description =
@@ -161,7 +186,7 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                 window.clearTimeout(timer);
             }
         };
-    }, [clearDisplayMember, kind, member, paymentUuid]);
+    }, [clearDisplayMember, kind, member, paymentUuid, refundReloadKey]);
 
     async function handleResumeCheckout() {
         if (!detail?.tradeUuid || acting) {
@@ -279,6 +304,202 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
         setActing(false);
     }
 
+    useEffect(() => {
+        let cancelled = false;
+        let attempts = 0;
+        let timer: number | undefined;
+        async function loadRefund() {
+            if (
+                kind !== "success" ||
+                !member ||
+                !detail ||
+                (detail.status !== "SUCCEEDED" && detail.status !== "REFUNDED")
+            ) {
+                setRefund(null);
+                refundStatusRef.current = "";
+                setRefundLookup("pending");
+                setRefundError("");
+                return;
+            }
+
+            setRefundLookup("pending");
+            const result = await getRefundDetail(detail.paymentUuid);
+
+            if (cancelled) {
+                return;
+            }
+
+            attempts += 1;
+
+            if (!result.ok) {
+                if (
+                    result.message === AUTH_SESSION_EXPIRED_MESSAGE ||
+                    result.message.includes("로그인")
+                ) {
+                    clearDisplayMember();
+                    setLoginOpen(true);
+                    setRefund(null);
+                    setRefundLookup("error");
+                    setRefundError(result.message);
+                    return;
+                }
+
+                if (result.notFound) {
+                    setRefund(null);
+                    refundStatusRef.current = "";
+                    setRefundLookup("not_found");
+                    setRefundError("");
+                    return;
+                }
+
+                if (isOpenRefundStatus(refundStatusRef.current) && attempts < PAYMENT_POLL_MAX) {
+                    timer = window.setTimeout(() => {
+                        void loadRefund();
+                    }, PAYMENT_POLL_INTERVAL_MS);
+                    return;
+                }
+
+                setRefundLookup("error");
+                setRefundError(result.message);
+                return;
+            }
+
+            refundStatusRef.current = result.detail.refundStatus;
+            setRefund(result.detail);
+            setRefundLookup("found");
+            setRefundError("");
+
+            if (result.detail.refundStatus === "FAILED") {
+                replaceRefundIdempotencyKeyIfFailed(
+                    detail.paymentUuid,
+                    result.detail.refundStatus,
+                    result.detail.refundUuid,
+                );
+            }
+
+            if (result.detail.refundStatus === "SUCCEEDED") {
+                clearRefundIdempotencyKey(detail.paymentUuid);
+
+                if (paymentRefreshRefundUuidRef.current !== result.detail.refundUuid) {
+                    const payment = await getPaymentDetail(detail.paymentUuid);
+
+                    if (!cancelled && payment.ok) {
+                        paymentRefreshRefundUuidRef.current = result.detail.refundUuid;
+                        setDetail(payment.detail);
+                    }
+                }
+            }
+
+            if (isOpenRefundStatus(result.detail.refundStatus) && attempts < PAYMENT_POLL_MAX) {
+                timer = window.setTimeout(() => {
+                    void loadRefund();
+                }, PAYMENT_POLL_INTERVAL_MS);
+            }
+        }
+
+        void loadRefund();
+
+        return () => {
+            cancelled = true;
+
+            if (timer !== undefined) {
+                window.clearTimeout(timer);
+            }
+        };
+    }, [clearDisplayMember, detail, kind, member, refundReloadKey]);
+
+    async function handleRefund(reason: string) {
+        if (!detail || acting) {
+            return;
+        }
+
+        const refundEnabled = isPaymentRefundRequestEnabled();
+        const canSubmitNew = canRequestPaymentRefund({
+            tab: "buy",
+            paymentUuid: detail.paymentUuid,
+            paymentStatusCode: detail.status,
+            refundLookup,
+            refundStatus: refund?.refundStatus,
+        });
+        const canSubmitReady = canRetryReadyRefund({
+            paymentUuid: detail.paymentUuid,
+            refundLookup,
+            refundStatus: refund?.refundStatus,
+        });
+
+        if (!refundEnabled || (!canSubmitNew && !canSubmitReady)) {
+            setRefundError("환불 요청을 진행할 수 없어요. 환불 상태를 다시 확인해 주세요.");
+            setRefundOpen(false);
+            return;
+        }
+
+        setActing(true);
+        setRefundError("");
+        setError("");
+        setNotice("");
+
+        const requestReason = resolveRefundRequestReason({
+            paymentUuid: detail.paymentUuid,
+            refundStatus: refund?.refundStatus,
+            submittedReason: reason,
+        });
+        const attempt = markRefundAttemptSubmitted(detail.paymentUuid, requestReason);
+        const idempotencyKey = ensureRefundIdempotencyKey(
+            detail.paymentUuid,
+            attempt.reason ?? requestReason,
+        );
+        const result = await refundPayment({
+            paymentUuid: detail.paymentUuid,
+            reason: attempt.reason ?? requestReason,
+            idempotencyKey,
+        });
+
+        if (!result.ok) {
+            if (
+                result.message === AUTH_SESSION_EXPIRED_MESSAGE ||
+                result.message.includes("로그인")
+            ) {
+                clearDisplayMember();
+                setLoginOpen(true);
+            }
+
+            setRefundError(result.message);
+            setActing(false);
+            return;
+        }
+
+        if (result.refund.refundStatus === "FAILED") {
+            replaceRefundIdempotencyKeyIfFailed(
+                detail.paymentUuid,
+                result.refund.refundStatus,
+                result.refund.refundUuid,
+            );
+            setRefundError("환불이 실패했어요. 사유를 확인한 뒤 다시 요청할 수 있어요.");
+            setRefundReloadKey((key) => key + 1);
+            setActing(false);
+            return;
+        }
+
+        if (result.refund.refundStatus === "SUCCEEDED") {
+            clearRefundIdempotencyKey(detail.paymentUuid);
+            const payment = await getPaymentDetail(detail.paymentUuid);
+
+            if (payment.ok) {
+                paymentRefreshRefundUuidRef.current = result.refund.refundUuid;
+                setDetail(payment.detail);
+            }
+        }
+
+        setRefundOpen(false);
+        setNotice(
+            result.refund.refundStatus === "PROCESSING"
+                ? "환불 요청을 접수했어요. 처리가 끝나면 상태가 바뀝니다."
+                : "환불을 요청했어요.",
+        );
+        setRefundReloadKey((key) => key + 1);
+        setActing(false);
+    }
+
     const sessionOpen = Boolean(detail && isOpenPaymentStatus(detail.status));
     // Success PROCESSING은 웹훅 대기일 수 있어 이어하기 버튼을 두지 않는다.
     const canResumeCheckout = kind !== "success" && sessionOpen;
@@ -287,6 +508,38 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
         (detail.status === "FAILED" ||
             detail.status === "CANCELED" ||
             detail.status === "CANCELLED"),
+    );
+    const refundRequestEnabled = isPaymentRefundRequestEnabled();
+    const refundEligible = Boolean(
+        kind === "success" &&
+        detail &&
+        canRequestPaymentRefund({
+            tab: "buy",
+            paymentUuid: detail.paymentUuid,
+            paymentStatusCode: detail.status,
+            refundLookup,
+            refundStatus: refund?.refundStatus,
+        }),
+    );
+    const readyRetryEligible = Boolean(
+        kind === "success" &&
+        detail &&
+        canRetryReadyRefund({
+            paymentUuid: detail.paymentUuid,
+            refundLookup,
+            refundStatus: refund?.refundStatus,
+        }),
+    );
+    const showRefund = refundRequestEnabled && refundEligible;
+    const showReadyRetry = refundRequestEnabled && readyRetryEligible;
+    const showRefundHold = !refundRequestEnabled && (refundEligible || readyRetryEligible);
+    const refundInitialReason =
+        refund?.refundStatus === "READY" || refund?.refundStatus === "FAILED"
+            ? (detail ? readRefundAttempt(detail.paymentUuid)?.reason : undefined) || refund.reason
+            : ((detail ? readRefundAttempt(detail.paymentUuid)?.reason : undefined) ?? "");
+    const refundReasonLocked = Boolean(
+        detail &&
+        (readyRetryEligible || isRefundReasonLocked(detail.paymentUuid, refund?.refundStatus)),
     );
 
     return (
@@ -314,6 +567,10 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
 
                     {!loading && error ? (
                         <p className="mt-4 text-sm text-[#8454E8]">{error}</p>
+                    ) : null}
+
+                    {!loading && refundError ? (
+                        <p className="mt-4 text-sm text-[#8454E8]">{refundError}</p>
                     ) : null}
 
                     {!loading && detail ? (
@@ -344,9 +601,71 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                                     <dd>{detail.approvedAt}</dd>
                                 </div>
                             ) : null}
+                            {refund ? (
+                                <>
+                                    <div className="flex justify-between gap-4">
+                                        <dt className="text-clay-muted">환불 상태</dt>
+                                        <dd>{refund.refundStatusLabel}</dd>
+                                    </div>
+                                    <div className="flex justify-between gap-4">
+                                        <dt className="text-clay-muted">환불 금액</dt>
+                                        <dd>
+                                            {formatUsd(refund.refundAmount)} {refund.currencyCode}
+                                        </dd>
+                                    </div>
+                                    {refund.reason ? (
+                                        <div className="flex justify-between gap-4">
+                                            <dt className="text-clay-muted">환불 사유</dt>
+                                            <dd className="text-right">{refund.reason}</dd>
+                                        </div>
+                                    ) : null}
+                                    {refund.requestedAt ? (
+                                        <div className="flex justify-between gap-4">
+                                            <dt className="text-clay-muted">환불 요청 시각</dt>
+                                            <dd>{refund.requestedAt}</dd>
+                                        </div>
+                                    ) : null}
+                                    {refund.refundedAt ? (
+                                        <div className="flex justify-between gap-4">
+                                            <dt className="text-clay-muted">환불 완료 시각</dt>
+                                            <dd>{refund.refundedAt}</dd>
+                                        </div>
+                                    ) : null}
+                                </>
+                            ) : null}
                             {kind === "success" && detail.status === "PROCESSING" ? (
                                 <p className="mt-2 text-xs text-clay-muted">
                                     결제가 처리 중이에요. 잠시 후 주문 상세에서도 확인할 수 있어요.
+                                </p>
+                            ) : null}
+                            {showRefund ? (
+                                <p className="mt-2 text-xs text-clay-muted">
+                                    결제 완료 건은 전액 환불을 요청할 수 있어요. 구매 서비스의 거래
+                                    상태 검증은 후속입니다.
+                                </p>
+                            ) : null}
+                            {showReadyRetry ? (
+                                <p className="mt-2 text-xs text-clay-muted">
+                                    이전 환불 요청이 준비 상태로 남아 있어요. 같은 키와 사유로 다시
+                                    시도할 수 있어요.
+                                </p>
+                            ) : null}
+                            {showRefundHold ? (
+                                <p className="mt-2 text-xs text-clay-muted">
+                                    구매·배송 상태 검증이 맞춰지기 전까지 환불 요청은 운영에서 막아
+                                    두었어요.
+                                </p>
+                            ) : null}
+                            {kind === "success" &&
+                            (detail.status === "SUCCEEDED" || detail.status === "REFUNDED") &&
+                            refundLookup === "pending" ? (
+                                <p className="mt-2 text-xs text-clay-muted">
+                                    환불 상태를 확인하는 중이에요.
+                                </p>
+                            ) : null}
+                            {refund && isOpenRefundStatus(refund.refundStatus) ? (
+                                <p className="mt-2 text-xs text-clay-muted">
+                                    환불이 진행 중이에요. 완료되면 결제 상태가 환불 완료로 바뀝니다.
                                 </p>
                             ) : null}
                             {kind === "cancel" && sessionOpen ? (
@@ -390,6 +709,19 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                                 다시 결제하기
                             </Button>
                         ) : null}
+                        {showRefund || showReadyRetry ? (
+                            <Button
+                                disabled={acting}
+                                onClick={() => {
+                                    setRefundError("");
+                                    setNotice("");
+                                    setRefundOpen(true);
+                                }}
+                            >
+                                {showReadyRetry ? "환불 다시 시도" : "결제 환불"}
+                            </Button>
+                        ) : null}
+                        {showRefundHold ? <Button disabled>결제 환불</Button> : null}
                         <Button variant="secondary" onClick={() => router.push("/orders?tab=buy")}>
                             구매 내역
                         </Button>
@@ -402,6 +734,25 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                     </div>
                 </section>
             </PaymentCheckoutTemplate>
+
+            {refundOpen && detail && (showRefund || showReadyRetry) ? (
+                <OrderRefundDialog
+                    productTitle={detail.productName || "이 결제"}
+                    initialReason={refundInitialReason}
+                    reasonLocked={refundReasonLocked}
+                    submitting={acting}
+                    submitDisabled={!showRefund && !showReadyRetry}
+                    errorMessage={refundError}
+                    onCancel={() => {
+                        if (!acting) {
+                            setRefundOpen(false);
+                        }
+                    }}
+                    onConfirm={(reason) => {
+                        void handleRefund(reason);
+                    }}
+                />
+            ) : null}
 
             {loginOpen ? (
                 <LoginRequiredDialog

@@ -1,6 +1,11 @@
 import { useId, useRef } from "react";
 import { Button } from "@/components/atoms/Button";
-import { CHAT_MEDIA_ACCEPT, CHAT_MEDIA_MAX, type ChatAttachment } from "@/features/chat/model/Chat";
+import {
+    CHAT_MEDIA_ACCEPT,
+    CHAT_MEDIA_MAX,
+    CHAT_MESSAGE_MAX_LENGTH,
+    type ChatAttachment,
+} from "@/features/chat/model/Chat";
 
 type ChatComposerProps = {
     value: string;
@@ -32,9 +37,7 @@ export function ChatComposer({
 
     return (
         <div className="border-t border-clay-line bg-white px-4 py-3">
-            {freezeMessage ? (
-                <p className="mb-2 text-xs text-[#8454E8]">{freezeMessage}</p>
-            ) : null}
+            {freezeMessage ? <p className="mb-2 text-xs text-[#8454E8]">{freezeMessage}</p> : null}
             {attachments.length > 0 && !attachDisabled ? (
                 <ul className="mb-2 flex flex-wrap gap-2">
                     {attachments.map((file) => (
@@ -87,10 +90,13 @@ export function ChatComposer({
                     ref={inputRef}
                     value={value}
                     rows={1}
+                    maxLength={CHAT_MESSAGE_MAX_LENGTH}
                     disabled={disabled}
                     placeholder="메시지를 입력해 주세요"
                     className="max-h-28 min-h-10 flex-1 resize-none rounded-2xl border border-clay-line bg-white/90 shadow-clay-sm px-4 py-2.5 text-sm text-[#29264B] outline-none placeholder:text-[#9A96B0] focus:border-[#DCCBFF]"
-                    onChange={(event) => onChange(event.target.value)}
+                    onChange={(event) =>
+                        onChange(event.target.value.slice(0, CHAT_MESSAGE_MAX_LENGTH))
+                    }
                     onKeyDown={(event) => {
                         // 한글 IME 조합 중 Enter는 글자 확정용이다. 여기서 보내면 확정 글자가 한 번 더 전송된다.
                         if (
@@ -119,7 +125,7 @@ export function ChatComposer({
             <p className="mt-2 text-[11px] text-[#6B678A]">
                 {attachDisabled
                     ? "첨부 업로드를 사용할 수 없어요. 텍스트만 보낼 수 있어요."
-                    : `사진·동영상은 최대 ${CHAT_MEDIA_MAX}개 · png, jpg, jpeg, mp4, mov`}
+                    : `메시지는 최대 ${CHAT_MESSAGE_MAX_LENGTH}자 · 사진·동영상은 최대 ${CHAT_MEDIA_MAX}개 · png, jpg, jpeg, mp4, mov`}
             </p>
         </div>
     );

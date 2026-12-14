@@ -49,7 +49,7 @@ export type PaymentCheckout = {
     customsCode: string;
     amount: PaymentCheckoutAmount;
     roomId?: string;
-    // 실거래 UUID는 주문에 저장된 배송지를 그대로 보여 주고, 로컬에서 바꾸지 않는다.
+    // 실거래 UUID. 주문에 저장된 구매자 배송지만 쓰고, 주소록 선택은 결제에 반영하지 않는다.
     lockShippingToOrder?: boolean;
     orderShippingRecipientName?: string;
     orderShippingAddress?: string;

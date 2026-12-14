@@ -17,11 +17,14 @@ import { deleteProduct } from "@/features/product/api/DeleteProductApi";
 import { getVisibleLikeCount } from "@/features/product/api/GetHomeProductList";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 import { createChatRoom } from "@/features/chat/api/ChatApi";
+import { requestChatPurchase } from "@/features/chat/api/ChatPurchaseFlow";
 import {
     openOrCreateProductChatRoom,
     sendPurchaseRequestMessage,
 } from "@/features/chat/api/GetChatList";
-import { getChatHref, type ChatRoom } from "@/features/chat/model/Chat";
+import { CHAT_PURCHASE_SYSTEM_CODE, getChatHref, type ChatRoom } from "@/features/chat/model/Chat";
+import { isPlaceholderChatPeerName } from "@/features/chat/model/ChatPeerNameLabel";
+import { writePendingChatSystemMessage } from "@/features/chat/model/PendingChatSystemMessage";
 import { isChatRoomUuid } from "@/features/chat/model/ChatRoomId";
 import { toggleProductWish, useWishedIds } from "@/features/product/model/WishList";
 import { SALE_STATUS, formatUsd, type SaleStatus } from "@/features/product/model/Product";
@@ -70,6 +73,7 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
     const [deleting, setDeleting] = useState(false);
     const [deleteError, setDeleteError] = useState("");
     const [reserveChatOpen, setReserveChatOpen] = useState(false);
+    const [purchaseSubmitting, setPurchaseSubmitting] = useState(false);
     const [actionMessage, setActionMessage] = useState("");
     const { product, seller } = detail;
     const wished = wishedIds.has(product.id);
@@ -237,6 +241,7 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                             </Button>
                             {sold ? null : (
                                 <Button
+                                    disabled={purchaseSubmitting}
                                     onClick={() =>
                                         requireMember(() => {
                                             // 예약중이면 구매신청 대신 먼저 메시지 안내 모달을 연다.
@@ -245,41 +250,97 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                                                 return;
                                             }
 
+                                            if (purchaseSubmitting) {
+                                                return;
+                                            }
+
+                                            // 채팅방 생성 전에 제출 상태를 걸어 연속 클릭을 막는다.
+                                            setPurchaseSubmitting(true);
+
                                             void (async () => {
-                                                const room = await openProductChat();
+                                                try {
+                                                    const room = await openProductChat();
 
-                                                if (!room) {
-                                                    return;
-                                                }
+                                                    if (!room) {
+                                                        return;
+                                                    }
 
-                                                // 실채팅 방은 구매 API 연동 전이라 목업 신청·완료 안내를 하지 않는다.
-                                                if (isChatRoomUuid(room.id)) {
+                                                    if (isChatRoomUuid(room.id)) {
+                                                        const buyerNickname = member?.name.trim() ?? "";
+                                                        const sellerNickname = (
+                                                            isPlaceholderChatPeerName(
+                                                                sellerDisplayName,
+                                                                seller.id,
+                                                            )
+                                                                ? "판매자"
+                                                                : sellerDisplayName.trim() || "판매자"
+                                                        ).slice(0, 30);
+
+                                                        const requested = await requestChatPurchase({
+                                                            productId: product.id,
+                                                            chatRoomId: room.id,
+                                                            buyerNickname,
+                                                            sellerNickname,
+                                                            productTitle: product.title,
+                                                        });
+
+                                                        if (!requested.ok) {
+                                                            setActionMessage(requested.message);
+                                                            return;
+                                                        }
+
+                                                        if (requested.systemMessageFailed) {
+                                                            writePendingChatSystemMessage(room.id, {
+                                                                purchaseId: requested.purchaseId,
+                                                                systemCode:
+                                                                    CHAT_PURCHASE_SYSTEM_CODE.PURCHASE_REQUEST,
+                                                                productTitle: product.title,
+                                                            });
+                                                        }
+
+                                                        setActionMessage(
+                                                            requested.systemMessageFailed
+                                                                ? requested.notice
+                                                                : requested.notice ||
+                                                                      "구매신청을 채팅으로 전달했습니다.",
+                                                        );
+                                                        router.push(getChatHref(room.id));
+                                                        return;
+                                                    }
+
+                                                    sendPurchaseRequestMessage(room.id, {
+                                                        productId: product.id,
+                                                        productTitle: product.title,
+                                                        productImageUrl: product.imageUrl,
+                                                        productPrice: product.price,
+                                                    });
+
                                                     setActionMessage(
-                                                        "채팅에서 판매자와 상의해 주세요.",
+                                                        "구매신청을 채팅으로 전달했습니다.",
                                                     );
                                                     router.push(getChatHref(room.id));
-                                                    return;
+                                                } catch {
+                                                    setActionMessage(
+                                                        "구매 신청에 실패했어요. 다시 시도해 주세요.",
+                                                    );
+                                                } finally {
+                                                    setPurchaseSubmitting(false);
                                                 }
-
-                                                sendPurchaseRequestMessage(room.id, {
-                                                    productId: product.id,
-                                                    productTitle: product.title,
-                                                    productImageUrl: product.imageUrl,
-                                                    productPrice: product.price,
-                                                });
-
-                                                setActionMessage(
-                                                    "구매신청을 채팅으로 전달했습니다.",
-                                                );
-                                                router.push(getChatHref(room.id));
                                             })();
                                         })
                                     }
                                 >
-                                    구매신청하기
+                                    {purchaseSubmitting ? "구매 신청 중…" : "구매신청하기"}
                                 </Button>
                             )}
                         </div>
+                        {sold ? null : (
+                            <p className="mt-3 text-xs leading-5 text-[#6B678A]">
+                                구매신청은 채팅으로 전달됩니다. 실채팅에서는 구매 신청 후 판매
+                                승인·거절 카드가 이어집니다. 목업 채팅방에서는 승인·결제
+                                프로토타입을 이어서 확인할 수 있어요.
+                            </p>
+                        )}
                         {actionMessage ? (
                             <p className="mt-3 text-sm text-[#29264B]">{actionMessage}</p>
                         ) : null}
