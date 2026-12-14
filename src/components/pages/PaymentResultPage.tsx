@@ -10,6 +10,7 @@ import { OrderRefundDialog } from "@/components/organisms/OrderRefundDialog";
 import { PaymentCheckoutTemplate } from "@/components/templates/PaymentCheckoutTemplate";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
+import { bindOrderPayment } from "@/features/order/api/TradeActionApi";
 import {
     cancelPayment,
     createPayment,
@@ -24,6 +25,7 @@ import {
     clearPaymentIdempotencyKeyIfCurrent,
     isOpenPaymentStatus,
     isTerminalPaymentStatus,
+    readPaymentAttempt,
     readPaymentIdempotencyKey,
     replacePaymentIdempotencyKeyIfCurrent,
     savePaymentAttemptUuid,
@@ -245,6 +247,29 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                 }
 
                 setError(created.message);
+                setActing(false);
+                return;
+            }
+
+            const previousPaymentUuid = readPaymentAttempt(detail.tradeUuid)?.paymentUuid;
+            const bound = await bindOrderPayment({
+                tradeId: detail.tradeUuid,
+                paymentUuid: created.payment.paymentUuid,
+                previousPaymentUuid:
+                    previousPaymentUuid && previousPaymentUuid !== created.payment.paymentUuid
+                        ? previousPaymentUuid
+                        : undefined,
+            });
+
+            if (!bound.ok) {
+                await cancelPayment(created.payment.paymentUuid);
+
+                if (bound.expired || bound.message.includes("로그인")) {
+                    clearDisplayMember();
+                    setLoginOpen(true);
+                }
+
+                setError(bound.message);
                 setActing(false);
                 return;
             }

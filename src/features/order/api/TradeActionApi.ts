@@ -10,11 +10,13 @@ import {
     fetchTradeShipment,
     registerTradeShipment,
     rejectTrade,
+    bindTradePayment,
     requestTrade,
     saveTradeBuyerAddress,
     type CancelReason,
     type ShipmentDetail,
     type TradeActionResult,
+    type TradePaymentBindResult,
 } from "@/features/order/api/TradeApi";
 import { listShippingAddresses } from "@/features/address/api/ShippingAddressApi";
 import type { ShippingAddress } from "@/features/address/model/ShippingAddress";
@@ -24,6 +26,9 @@ const SHIPMENT_NOT_FOUND_MESSAGE = "배송 정보를 찾을 수 없습니다";
 
 export type TradeActionApiResult =
     { ok: true; result: TradeActionResult } | { ok: false; message: string; expired: boolean };
+
+export type TradePaymentBindApiResult =
+    { ok: true; result: TradePaymentBindResult } | { ok: false; message: string; expired: boolean };
 
 export type CancelReasonListResult =
     { ok: true; reasons: CancelReason[] } | { ok: false; message: string; expired: boolean };
@@ -316,6 +321,31 @@ export async function saveOrderBuyerShippingAddress(input: {
             error instanceof Error && error.message.trim() !== ""
                 ? error.message.trim()
                 : "구매자 배송지를 거래에 저장하지 못했습니다.";
+
+        return {
+            ok: false,
+            message,
+            expired: message === AUTH_SESSION_EXPIRED_MESSAGE,
+        };
+    }
+}
+
+// 결제 생성 뒤 Checkout 이동 전에 거래에 paymentUuid를 연결한다. 재결제는 이전 UUID를 함께 보낸다.
+export async function bindOrderPayment(input: {
+    tradeId: string;
+    paymentUuid: string;
+    previousPaymentUuid?: string;
+}): Promise<TradePaymentBindApiResult> {
+    try {
+        return {
+            ok: true,
+            result: await bindTradePayment(input),
+        };
+    } catch (error) {
+        const message =
+            error instanceof Error && error.message.trim() !== ""
+                ? error.message.trim()
+                : "결제 요청을 거래에 연결하지 못했습니다.";
 
         return {
             ok: false,

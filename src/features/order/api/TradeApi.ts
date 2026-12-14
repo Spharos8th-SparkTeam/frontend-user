@@ -663,6 +663,68 @@ export async function saveTradeBuyerAddress(
     return parseTradeAction(body, "구매자 배송지가 저장되었습니다");
 }
 
+export type TradePaymentBindResult = TradeActionResult & {
+    applied: boolean;
+};
+
+function parseTradePaymentBind(value: unknown): TradePaymentBindResult {
+    const result = parseTradeAction(value, "결제 요청이 거래에 연결되었습니다");
+    const applied = isRecord(value) ? value.applied === true : false;
+
+    if (!applied) {
+        throw new Error(result.message || "결제 요청을 거래에 연결하지 못했습니다.");
+    }
+
+    return {
+        ...result,
+        applied,
+    };
+}
+
+function isTradeRouteMissing(error: unknown): boolean {
+    return error instanceof Error && /응답 404\./.test(error.message);
+}
+
+// POST /api/v1/internal/orders/{tradeId}/payment-bound. Checkout URL 반환 전에 paymentUuid를 거래에 연결한다.
+// Gateway develop 비즈니스 라우팅은 /api/v1/orders/**만 열어 두어, 404이면 서비스 접두 경로로 재시도한다.
+export async function bindTradePayment(input: {
+    tradeId: string;
+    paymentUuid: string;
+    previousPaymentUuid?: string;
+}): Promise<TradePaymentBindResult> {
+    const tradeId = requireTradeUuid(input.tradeId);
+    const paymentUuid = requireTradeUuid(input.paymentUuid);
+    const previousPaymentUuid = input.previousPaymentUuid?.trim();
+    const body = {
+        paymentUuid,
+        ...(previousPaymentUuid && previousPaymentUuid !== paymentUuid
+            ? { previousPaymentUuid: requireTradeUuid(previousPaymentUuid) }
+            : {}),
+    };
+    const canonicalPath = `/api/v1/internal/orders/${tradeId}/payment-bound`;
+    const gatewayPrefixPath = `/backend-purchase-delivery/api/v1/internal/orders/${tradeId}/payment-bound`;
+
+    try {
+        return parseTradePaymentBind(
+            await requestTradeApi(canonicalPath, {
+                method: "POST",
+                body,
+            }),
+        );
+    } catch (error) {
+        if (!isTradeRouteMissing(error)) {
+            throw error;
+        }
+    }
+
+    return parseTradePaymentBind(
+        await requestTradeApi(gatewayPrefixPath, {
+            method: "POST",
+            body,
+        }),
+    );
+}
+
 // POST /api/v1/orders/{tradeId}/accept. 판매자만. body: addressId.
 export async function acceptTrade(tradeId: string, addressId: string): Promise<TradeActionResult> {
     const body = await requestTradeApi(`/api/v1/orders/${requireTradeUuid(tradeId)}/accept`, {
