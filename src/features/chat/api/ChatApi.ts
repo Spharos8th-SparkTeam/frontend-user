@@ -9,12 +9,9 @@ import {
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import {
     CHAT_ROLE,
-    CHAT_SYSTEM_CODE,
     type ChatMessage,
-    type ChatPurchasePhase,
     type ChatRole,
     type ChatRoom,
-    type ChatSystemCode,
 } from "@/features/chat/model/Chat";
 import { pickMergedProductPrice } from "@/features/chat/model/ChatProductCard";
 import {
@@ -25,7 +22,7 @@ import {
     isPlaceholderChatPeerName,
 } from "@/features/chat/model/ChatPeerName";
 import { isChatRoomUuid } from "@/features/chat/model/ChatRoomId";
-import { resolveChatMediaUrl } from "@/features/chat/api/ResolveChatMediaUrl";
+import { mapChatMessage } from "@/features/chat/model/ChatMessageMap";
 
 const CHAT_API_TIMEOUT_MS = 60_000;
 const CHAT_API_PATH = "/api/v1/chats";
@@ -126,17 +123,6 @@ function readChatApiUrl(): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null;
-}
-
-function readChatMediaStringList(value: unknown): string[] {
-    if (!Array.isArray(value)) {
-        return [];
-    }
-
-    return value
-        .filter((item): item is string => typeof item === "string")
-        .map((item) => item.trim())
-        .filter(Boolean);
 }
 
 function readString(value: unknown): string | undefined {
@@ -307,20 +293,6 @@ async function chatFetch(
     return { response, body };
 }
 
-function mapSystemCode(value: unknown): ChatSystemCode | undefined {
-    const text = readString(value);
-
-    if (!text) {
-        return undefined;
-    }
-
-    if ((Object.values(CHAT_SYSTEM_CODE) as string[]).includes(text)) {
-        return text as ChatSystemCode;
-    }
-
-    return undefined;
-}
-
 // backend-chat productThumbnailKey(S3 object key) → 상품 카드와 동일한 공개 URL.
 function resolveChatProductImageUrl(thumbnailKey: string): string {
     const value = thumbnailKey.trim();
@@ -469,58 +441,7 @@ function mapCreateRoom(
 }
 
 function mapMessage(raw: unknown, memberId: string): ChatMessage | null {
-    if (!isRecord(raw)) {
-        return null;
-    }
-
-    const messageId = readUuid(raw.messageId);
-    const chatRoomId = readUuid(raw.chatRoomId);
-
-    if (!messageId || !chatRoomId) {
-        return null;
-    }
-
-    const systemCode = mapSystemCode(raw.systemCode);
-    const senderId = readUuid(raw.senderId);
-    const mediaKeys = readChatMediaStringList(raw.mediaKeys);
-    const mediaUrls = readChatMediaStringList(raw.mediaUrls);
-    const mediaCount = Math.max(mediaKeys.length, mediaUrls.length);
-
-    let sender: ChatMessage["sender"] = "peer";
-
-    if (systemCode) {
-        sender = "system";
-    } else if (senderId && senderId === memberId) {
-        sender = "me";
-    }
-
-    return {
-        id: messageId,
-        roomId: chatRoomId,
-        sender,
-        content: readString(raw.content) ?? "",
-        createdAt: readDateTime(raw.createdAt) ?? new Date().toISOString(),
-        attachments: Array.from({ length: mediaCount }, (_, index) => {
-            const key = mediaKeys[index] ?? "";
-            const remoteUrl = mediaUrls[index] ?? "";
-            const source = remoteUrl !== "" ? remoteUrl : key;
-            const kindSource = key !== "" ? key : remoteUrl;
-            const kind = /\.(mp4|mov)(?:\?|$)/i.test(kindSource)
-                ? ("video" as const)
-                : ("image" as const);
-
-            return {
-                id: `${messageId}-media-${index}`,
-                name: (key || remoteUrl).split("/").pop() || key || remoteUrl,
-                kind,
-                // mediaUrls가 있으면 BE 공개 URL을 쓰고, 없으면 object key로 표시 URL을 만든다.
-                url: source !== "" ? resolveChatMediaUrl(source) : undefined,
-            };
-        }),
-        systemCode,
-        purchaseId: readUuid(raw.purchaseId),
-        purchasePhase: undefined as ChatPurchasePhase | undefined,
-    };
+    return mapChatMessage(raw, memberId);
 }
 
 export async function listChatRooms(): Promise<ListChatRoomsResult> {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { listChatRooms } from "@/features/chat/api/ChatApi";
+import { listChatRoomsClient } from "@/features/chat/api/ChatClientApi";
 import chatMessagesJson from "@/features/chat/mocks/chatMessages.json";
 import chatRoomsJson from "@/features/chat/mocks/chatRooms.json";
 import {
@@ -169,7 +169,9 @@ function readMessageOverrides(): Record<string, ChatMessage[]> {
         const raw = window.localStorage.getItem(messageOverrideKey());
         const parsed = raw ? (JSON.parse(raw) as unknown) : {};
 
-        return parsed && typeof parsed === "object" ? (parsed as Record<string, ChatMessage[]>) : {};
+        return parsed && typeof parsed === "object"
+            ? (parsed as Record<string, ChatMessage[]>)
+            : {};
     } catch {
         return {};
     }
@@ -256,7 +258,9 @@ export function getChatRoomList(activeRoomId?: string): ChatRoom[] {
         })
         .map(withLatestMessage)
         .map(applySimulatedTradeRole)
-        .sort((leftRoom, rightRoom) => rightRoom.lastMessageAt.localeCompare(leftRoom.lastMessageAt));
+        .sort((leftRoom, rightRoom) =>
+            rightRoom.lastMessageAt.localeCompare(leftRoom.lastMessageAt),
+        );
 }
 
 export function getChatRoomById(roomId: string): ChatRoom | null {
@@ -311,7 +315,7 @@ export function useUnreadChatCount(): number {
     useEffect(() => {
         let cancelled = false;
 
-        void listChatRooms().then((result) => {
+        void listChatRoomsClient().then((result) => {
             if (cancelled) {
                 return;
             }
@@ -632,9 +636,7 @@ function parseProductIdFromPurchaseId(purchaseId: string): string | null {
     return match?.[1] ?? null;
 }
 
-function parsePurchaseRequestContent(
-    content: string,
-): { title: string; price: number } | null {
+function parsePurchaseRequestContent(content: string): { title: string; price: number } | null {
     // Intl currency 출력($1,200.00)의 천 단위 구분자를 허용한다.
     const match = /^(.+) · \$([0-9,]+(?:\.[0-9]+)?)\s+구매를 신청합니다/.exec(content.trim());
 
@@ -681,11 +683,7 @@ function resolvePurchaseProductSnapshot(
         request.purchaseProductId?.trim() || parseProductIdFromPurchaseId(purchaseId) || "";
 
     // 구매 ID로 상품을 못 찾으면, 신청 본문 제목이 방 상품과 같을 때만 방 정보로 보완한다.
-    if (
-        productId === "" &&
-        fromContent &&
-        fromContent.title === room.productTitle.trim()
-    ) {
+    if (productId === "" && fromContent && fromContent.title === room.productTitle.trim()) {
         productId = room.productId;
     }
 
@@ -716,10 +714,7 @@ function resolvePurchaseProductSnapshot(
             ? request.purchaseProductPrice
             : (fromContent?.price ?? mock?.price ?? fromRoom?.price);
     const productImageUrl =
-        request.purchaseProductImageUrl?.trim() ||
-        mock?.imageUrl ||
-        fromRoom?.imageUrl ||
-        "";
+        request.purchaseProductImageUrl?.trim() || mock?.imageUrl || fromRoom?.imageUrl || "";
 
     if (productTitle === "" || typeof productPrice !== "number" || Number.isNaN(productPrice)) {
         return null;
@@ -944,10 +939,7 @@ export function getChatPurchasePaymentPhase(
 }
 
 // 결제 완료 후: 구매자 방의 ACCEPTED 결제 요청만 PAID로 바꾸고 배송 준비 메시지를 남긴다.
-export function completePurchasePayment(
-    roomId: string,
-    purchaseId: string,
-): ChatMessage[] | null {
+export function completePurchasePayment(roomId: string, purchaseId: string): ChatMessage[] | null {
     const trimmedRoomId = roomId.trim();
     const trimmedPurchaseId = purchaseId.trim();
 

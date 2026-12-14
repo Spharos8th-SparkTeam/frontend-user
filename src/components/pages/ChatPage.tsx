@@ -13,15 +13,15 @@ import {
 import { ChatTemplate } from "@/components/templates/ChatTemplate";
 import { usePageLocale } from "@/components/templates/MainTemplate";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
+import { leaveChatRoomApi, translateChatMessageApi } from "@/features/chat/api/ChatApi";
 import {
-    getChatRoom,
-    leaveChatRoomApi,
-    listChatMessages,
-    listChatRooms,
-    markChatRoomReadApi,
-    sendChatMessageApi,
-    translateChatMessageApi,
-} from "@/features/chat/api/ChatApi";
+    getChatRoomClient,
+    listChatMessagesClient,
+    listChatRoomsClient,
+    markChatRoomReadClient,
+    sendChatMessageClient,
+} from "@/features/chat/api/ChatClientApi";
+import { mapChatMessage } from "@/features/chat/model/ChatMessageMap";
 import { pickMergedProductPrice } from "@/features/chat/model/ChatProductCard";
 import {
     getChatMessages,
@@ -131,6 +131,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
     }
     const sendTimesRef = useRef<number[]>([]);
     const freezeTimerRef = useRef<number | null>(null);
+    const loadedChatIdentityRef = useRef("");
 
     useEffect(() => {
         const draftPreviewUrls = draftPreviewUrlsRef.current;
@@ -159,7 +160,41 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             return;
         }
 
-        setApiRefreshKey((value) => value + 1);
+        const incoming = mapChatMessage(record, memberId);
+
+        if (!incoming || incoming.roomId !== subscribeRoomId) {
+            return;
+        }
+
+        setApiMessages((current) =>
+            current.some((message) => message.id === incoming.id)
+                ? current
+                : [...current, incoming],
+        );
+        setApiRooms((current) =>
+            current.map((room) =>
+                room.id === subscribeRoomId
+                    ? {
+                          ...room,
+                          lastMessage: incoming.content.trim() || room.lastMessage,
+                          lastMessageAt: incoming.createdAt,
+                          unreadCount: 0,
+                      }
+                    : room,
+            ),
+        );
+        setApiActiveRoom((current) =>
+            current && current.id === subscribeRoomId
+                ? {
+                      ...current,
+                      lastMessage: incoming.content.trim() || current.lastMessage,
+                      lastMessageAt: incoming.createdAt,
+                      unreadCount: 0,
+                  }
+                : current,
+        );
+
+        void markChatRoomReadClient(subscribeRoomId);
     });
     // 끊김 동안 쌓인 메시지는 푸시만으로는 복구되지 않으므로, 재연결 뒤 REST로 다시 읽는다.
     const sawSocketDisconnectRef = useRef(false);
@@ -198,23 +233,32 @@ function ChatPageSession({ roomId }: ChatPageProps) {
         let cancelled = false;
 
         void (async () => {
-            setChatListReady(false);
+            const loadIdentity = `${member?.memberId ?? ""}:${roomId ?? ""}`;
+            const silent = loadedChatIdentityRef.current === loadIdentity;
 
-            let listed: Awaited<ReturnType<typeof listChatRooms>>;
+            if (!silent) {
+                setChatListReady(false);
+            }
+
+            let listed: Awaited<ReturnType<typeof listChatRoomsClient>>;
 
             try {
-                listed = await listChatRooms();
+                listed = await listChatRoomsClient();
             } catch {
                 if (cancelled) {
                     return;
                 }
 
-                setUseApi(false);
-                setAllowMockFallback(true);
-                setApiRooms([]);
-                setApiActiveRoom(null);
-                setApiMessages([]);
-                setNotice("채팅 목록을 불러오지 못했어요.");
+                if (!silent) {
+                    setUseApi(false);
+                    setAllowMockFallback(true);
+                    setApiRooms([]);
+                    setApiActiveRoom(null);
+                    setApiMessages([]);
+                    setNotice("채팅 목록을 불러오지 못했어요.");
+                }
+
+                loadedChatIdentityRef.current = loadIdentity;
                 setChatListReady(true);
                 return;
             }
@@ -224,16 +268,19 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             }
 
             if (!listed.ok) {
-                setUseApi(false);
-                setAllowMockFallback(listed.fallbackMock);
-                setApiRooms([]);
-                setApiActiveRoom(null);
-                setApiMessages([]);
+                if (!silent) {
+                    setUseApi(false);
+                    setAllowMockFallback(listed.fallbackMock);
+                    setApiRooms([]);
+                    setApiActiveRoom(null);
+                    setApiMessages([]);
 
-                if (!listed.fallbackMock) {
-                    setNotice(listed.message);
+                    if (!listed.fallbackMock) {
+                        setNotice(listed.message);
+                    }
                 }
 
+                loadedChatIdentityRef.current = loadIdentity;
                 setChatListReady(true);
                 return;
             }
@@ -243,6 +290,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                 setUseApi(false);
                 setAllowMockFallback(true);
                 setNotice("채팅방을 열 수 없어요. 상품 상세에서 다시 시도해 주세요.");
+                loadedChatIdentityRef.current = loadIdentity;
                 setChatListReady(true);
                 return;
             }
@@ -252,7 +300,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             let rooms = listed.rooms;
 
             if (roomId) {
-                const detail = await getChatRoom(roomId);
+                const detail = await getChatRoomClient(roomId);
 
                 if (cancelled) {
                     return;
@@ -294,7 +342,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                     setNotice(detail.message);
                 }
 
-                const messageList = await listChatMessages(roomId);
+                const messageList = await listChatMessagesClient(roomId);
 
                 if (cancelled) {
                     return;
@@ -304,7 +352,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                     setApiMessages(messageList.messages);
 
                     // 조회에 성공한 뒤에만 읽음 처리해, 못 본 메시지의 미확인이 사라지지 않게 한다.
-                    const read = await markChatRoomReadApi(roomId);
+                    const read = await markChatRoomReadClient(roomId);
 
                     if (!cancelled && read.ok) {
                         const markRead = (room: ChatRoom): ChatRoom =>
@@ -322,6 +370,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             }
 
             if (!cancelled) {
+                loadedChatIdentityRef.current = loadIdentity;
                 setApiRooms(rooms);
                 setChatListReady(true);
             }
@@ -563,7 +612,7 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                 mediaKeys.push(uploaded.objectKey);
             }
 
-            const sent = await sendChatMessageApi({
+            const sent = await sendChatMessageClient({
                 chatRoomId: roomId,
                 content: sentDraft,
                 mediaKeys,
@@ -576,8 +625,31 @@ function ChatPageSession({ roomId }: ChatPageProps) {
             }
 
             // 실채팅은 REST 저장만 한다. 서버가 구독자에게 푸시하므로 STOMP SEND는 쓰지 않는다.
-            setApiMessages((current) => [...current, sent.message]);
-            setApiRefreshKey((value) => value + 1);
+            setApiMessages((current) =>
+                current.some((message) => message.id === sent.message.id)
+                    ? current
+                    : [...current, sent.message],
+            );
+            setApiRooms((current) =>
+                current.map((room) =>
+                    room.id === roomId
+                        ? {
+                              ...room,
+                              lastMessage: sent.message.content.trim() || room.lastMessage,
+                              lastMessageAt: sent.message.createdAt,
+                          }
+                        : room,
+                ),
+            );
+            setApiActiveRoom((current) =>
+                current && current.id === roomId
+                    ? {
+                          ...current,
+                          lastMessage: sent.message.content.trim() || current.lastMessage,
+                          lastMessageAt: sent.message.createdAt,
+                      }
+                    : current,
+            );
             // 대기 중 새로 입력한 초안은 지우지 않는다.
             setDraft((current) => (current.trim() === sentDraft ? "" : current));
             // 실채팅 메시지는 서버 URL을 쓰므로 초안 미리보기는 여기서 해제한다.
