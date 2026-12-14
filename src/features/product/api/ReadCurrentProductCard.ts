@@ -1,6 +1,6 @@
 "use server";
 
-import { findProductCardsByIds } from "@/features/product/api/GetProductApi";
+import { findProductCardById } from "@/features/product/api/GetProductApi";
 
 export type CurrentProductCard = {
     title: string;
@@ -8,7 +8,7 @@ export type CurrentProductCard = {
     price: number;
 };
 
-// 주문·결제 표시용. 제목·썸네일은 현재 상품 목록 값을 읽고, 금액은 호출 측이 스냅샷을 유지한다.
+// 주문·결제 표시용. 제목·썸네일은 ID 조회로 읽고, 금액은 호출 측이 스냅샷을 유지한다.
 export async function readCurrentProductCard(
     productId: string,
 ): Promise<CurrentProductCard | null> {
@@ -18,8 +18,7 @@ export async function readCurrentProductCard(
         return null;
     }
 
-    const found = await findProductCardsByIds([trimmed]);
-    const product = found.get(trimmed);
+    const product = await findProductCardById(trimmed);
 
     if (!product) {
         return null;

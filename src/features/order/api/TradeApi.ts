@@ -631,6 +631,20 @@ export async function requestTrade(input: {
     return parseTradeAction(body, "구매를 신청했습니다");
 }
 
+const BUYER_ADDRESS_SAVE_UNAVAILABLE_MESSAGE =
+    "구매/배송 서비스에 구매자 배송지 저장 API가 없어 거래에 주소를 저장하지 못했어요.";
+
+// 구매자 배송지를 거래 스냅샷에 저장한다. 구매 서비스 develop에는 해당 쓰기 API가 없다.
+export async function saveTradeBuyerAddress(
+    tradeId: string,
+    addressId: string,
+): Promise<TradeActionResult> {
+    requireTradeUuid(tradeId);
+    requireTradeUuid(addressId);
+
+    throw new Error(BUYER_ADDRESS_SAVE_UNAVAILABLE_MESSAGE);
+}
+
 // POST /api/v1/orders/{tradeId}/accept. 판매자만. body: addressId.
 export async function acceptTrade(tradeId: string, addressId: string): Promise<TradeActionResult> {
     const body = await requestTradeApi(`/api/v1/orders/${requireTradeUuid(tradeId)}/accept`, {

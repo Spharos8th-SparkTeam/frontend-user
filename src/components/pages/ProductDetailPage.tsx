@@ -287,7 +287,6 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
 
                                                         if (!requested.ok) {
                                                             setActionMessage(requested.message);
-                                                            router.push(getChatHref(room.id));
                                                             return;
                                                         }
 

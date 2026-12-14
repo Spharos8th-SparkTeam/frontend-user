@@ -367,8 +367,13 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                                 return room;
                             }
 
+                            // 목록 myRole 기본값은 BUYER라, 상세에서 확정한 판매자 역할을 유지한다.
                             return {
                                 ...room,
+                                myRole: previous.myRole,
+                                sellerId: previous.sellerId,
+                                peerName: previous.peerName,
+                                peerHandle: previous.peerHandle,
                                 productTitle: previous.productTitle,
                                 productImageUrl: previous.productImageUrl,
                                 productPrice: previous.productPrice,
@@ -380,14 +385,14 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                     const listedActive = listed.rooms.find((item) => item.id === roomId);
 
                     if (listedActive) {
+                        // 활성 방은 상세 역할을 유지하고, 마지막 메시지·시각·미확인만 목록에서 갱신한다.
                         setApiActiveRoom((current) =>
                             current
                                 ? {
-                                      ...listedActive,
-                                      productTitle: current.productTitle,
-                                      productImageUrl: current.productImageUrl,
-                                      productPrice: current.productPrice,
-                                      productStatus: current.productStatus,
+                                      ...current,
+                                      lastMessage: listedActive.lastMessage,
+                                      lastMessageAt: listedActive.lastMessageAt,
+                                      unreadCount: listedActive.unreadCount,
                                   }
                                 : listedActive,
                         );

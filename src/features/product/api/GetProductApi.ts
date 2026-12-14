@@ -587,7 +587,76 @@ export async function getTopProductCategories(): Promise<ProductCategoryLink[]> 
     });
 }
 
-// 채팅 카드용. 상세 GET은 조회수를 올리므로 목록에서 UUID만 찾는다.
+function readDetailCardImageUrl(value: Record<string, unknown>): string {
+    const medias = Array.isArray(value.medias) ? value.medias : [];
+    const images = medias
+        .filter((item): item is Record<string, unknown> => isRecord(item))
+        .sort((left, right) => {
+            const leftOrder = typeof left.sortOrder === "number" ? left.sortOrder : 0;
+            const rightOrder = typeof right.sortOrder === "number" ? right.sortOrder : 0;
+
+            return leftOrder - rightOrder;
+        });
+
+    for (const media of images) {
+        const fileType =
+            typeof media.fileType === "string" ? media.fileType.trim().toUpperCase() : "";
+
+        if (fileType === "VIDEO") {
+            continue;
+        }
+
+        const mediaUrl = typeof media.mediaUrl === "string" ? media.mediaUrl.trim() : "";
+
+        if (mediaUrl !== "") {
+            return resolveProductImageUrl(mediaUrl);
+        }
+
+        const fileName = typeof media.fileName === "string" ? media.fileName.trim() : "";
+
+        if (fileName !== "") {
+            return resolveProductImageUrl(fileName);
+        }
+    }
+
+    return readProductCardImageUrl(value);
+}
+
+function toHomeProductFromDetail(value: unknown): HomeProduct | undefined {
+    if (!isRecord(value)) {
+        return undefined;
+    }
+
+    const saleStatus = readProductSaleStatus(value.status);
+    const price = readNumber(value.price);
+    const likes = readNumber(value.wishCount) ?? 0;
+    const category =
+        typeof value.topCategoryName === "string" && value.topCategoryName.trim() !== ""
+            ? value.topCategoryName.trim()
+            : typeof value.categoryName === "string"
+              ? value.categoryName.trim()
+              : "";
+
+    if (typeof value.productUuid !== "string" || typeof value.title !== "string" || !saleStatus) {
+        return undefined;
+    }
+
+    if (price === undefined) {
+        return undefined;
+    }
+
+    return {
+        id: value.productUuid,
+        title: value.title,
+        imageUrl: readDetailCardImageUrl(value),
+        category: category || "기타",
+        price,
+        saleStatus,
+        likes,
+    };
+}
+
+// 채팅 카드용. 상세 GET은 조회수를 올리므로 캐시와 목록 첫 페이지만 본다.
 export async function findProductCardsByIds(
     productIds: string[],
 ): Promise<Map<string, HomeProduct>> {
@@ -614,26 +683,17 @@ export async function findProductCardsByIds(
         return found;
     }
 
-    const buildPath = (page: number) =>
-        `/api/v1/products/categories/all?${buildProductListQuery({
-            page,
-            sort: "latest",
-            status: "all",
-        })}`;
-
     try {
-        const first = readRawProductCardPage(await getProductApi(buildPath(1)));
-        collectMatchingProductCards(found, needed, first.content);
-
-        const totalPages = Math.min(
-            Math.max(first.totalPages, 1),
-            PRODUCT_LIST_FETCH_PAGE_LIMIT,
+        const first = readRawProductCardPage(
+            await getProductApi(
+                `/api/v1/products/categories/all?${buildProductListQuery({
+                    page: 1,
+                    sort: "latest",
+                    status: "all",
+                })}`,
+            ),
         );
-
-        for (let page = 2; page <= totalPages && found.size < needed.size; page += 1) {
-            const next = readRawProductCardPage(await getProductApi(buildPath(page)));
-            collectMatchingProductCards(found, needed, next.content);
-        }
+        collectMatchingProductCards(found, needed, first.content);
     } catch {
         return found;
     }
@@ -643,6 +703,36 @@ export async function findProductCardsByIds(
     }
 
     return found;
+}
+
+// 주문·결제 카드용. 목록에 없으면 ID로 상세를 한 번만 읽고, 없으면 거래 스냅샷을 쓴다.
+export async function findProductCardById(productId: string): Promise<HomeProduct | undefined> {
+    const trimmed = productId.trim();
+
+    if (!isProductUuidCandidate(trimmed)) {
+        return undefined;
+    }
+
+    const listed = await findProductCardsByIds([trimmed]);
+    const cachedOrListed = listed.get(trimmed);
+
+    if (cachedOrListed) {
+        return cachedOrListed;
+    }
+
+    try {
+        const body = await fetchProductDetailBody(trimmed);
+        const product = body === undefined ? undefined : toHomeProductFromDetail(body);
+
+        if (!product) {
+            return undefined;
+        }
+
+        writeCachedProductCard(product);
+        return product;
+    } catch {
+        return undefined;
+    }
 }
 
 export async function getAllProductPage(query: ProductListQuery): Promise<ProductCardPage> {

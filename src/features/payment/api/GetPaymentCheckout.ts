@@ -309,8 +309,8 @@ export async function getPaymentCheckout(
     const storedOrderAddress = readStoredOrderShippingAddress(raw.orderShippingAddress);
     const amount = calcPaymentAmount(raw.product.price, raw.membershipApplied, raw.shippingFee);
 
-    // 실거래는 구매자 배송지 저장 API가 없다. 주문에 저장된 주소만 쓰고 주소록 선택은 결제에 쓰지 않는다.
-    if (raw.fromTrade) {
+    // 이미 거래에 구매자 배송지가 있으면 주소록 없이 그 주소로 결제한다.
+    if (raw.fromTrade && storedOrderAddress !== "") {
         return {
             purchaseUuid: raw.purchaseUuid,
             roomId: raw.roomId,
@@ -341,7 +341,8 @@ export async function getPaymentCheckout(
         defaultAddressId: pickDefaultAddressId(addresses),
         customsCode: raw.customsCode,
         amount,
-        lockShippingToOrder: false,
+        // 실거래는 결제 전에 구매자 배송지를 거래에 저장한 뒤, 저장된 주소로 결제한다.
+        lockShippingToOrder: raw.fromTrade,
         orderShippingRecipientName: raw.orderShippingRecipientName,
         orderShippingAddress: storedOrderAddress,
     };

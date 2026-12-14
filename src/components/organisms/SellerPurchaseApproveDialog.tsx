@@ -97,6 +97,7 @@ export function SellerPurchaseApproveDialog({
 
     // 멤버십 API 연동 전: 일반 수수료(10%)로 실수령을 보여 준다.
     const payout = useMemo(() => calcSellerPayout(displayPrice, false), [displayPrice]);
+    const liveApprove = isChatRoomUuid(purchaseId?.trim() ?? "");
     const selectedAccount = accounts.find((account) => account.id === accountId);
     const incompleteAccountFields = getIncompleteBankAccountFields(selectedAccount);
     const hasCompleteAccount =
@@ -293,7 +294,9 @@ export function SellerPurchaseApproveDialog({
                     판매 승인
                 </h2>
                 <p className="mt-1 text-sm leading-6 text-clay-muted">
-                    정산 계좌와 발송지를 확인하면 구매자에게 결제 금액이 적힌 요청이 전송됩니다.
+                    {liveApprove
+                        ? "발송지를 확인하면 구매자에게 결제 금액이 적힌 요청이 전송됩니다. 정산은 기본 인증 계좌로 진행됩니다."
+                        : "정산 계좌와 발송지를 확인하면 구매자에게 결제 금액이 적힌 요청이 전송됩니다."}
                 </p>
                 <p className="mt-3 text-sm font-medium text-clay-navy">{displayTitle}</p>
 
@@ -330,18 +333,33 @@ export function SellerPurchaseApproveDialog({
                         ) : null}
 
                         <FormField id="seller-approve-account" label="정산 계좌">
-                            <Select
-                                id="seller-approve-account"
-                                variant="field"
-                                ariaLabel="정산 계좌 선택"
-                                value={accountId}
-                                options={accountOptions}
-                                onChange={setAccountId}
-                            />
+                            {liveApprove ? (
+                                <p
+                                    id="seller-approve-account"
+                                    className="rounded-2xl border border-clay-line bg-white/80 px-4 py-3 text-sm text-clay-navy"
+                                >
+                                    {selectedAccount
+                                        ? formatBankAccountLabel(selectedAccount)
+                                        : "등록된 인증 계좌가 없어요"}
+                                </p>
+                            ) : (
+                                <Select
+                                    id="seller-approve-account"
+                                    variant="field"
+                                    ariaLabel="정산 계좌 선택"
+                                    value={accountId}
+                                    options={accountOptions}
+                                    onChange={setAccountId}
+                                />
+                            )}
                         </FormField>
                         {accounts.length === 0 ? (
                             <p className="text-xs text-clay-muted">
                                 등록된 계좌가 없어요. 계좌 관리에서 추가해 주세요.
+                            </p>
+                        ) : liveApprove ? (
+                            <p className="text-xs text-clay-muted">
+                                승인 API는 정산 계좌를 받지 않아, 기본 인증 계좌만 보여 줍니다.
                             </p>
                         ) : null}
                         {accountId && incompleteAccountFields.length > 0 ? (
