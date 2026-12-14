@@ -49,6 +49,8 @@ type ButtonProps = {
     disabled?: boolean;
     pressed?: boolean;
     ariaLabel?: string;
+    ariaExpanded?: boolean;
+    ariaControls?: string;
     onClick?: () => void;
 };
 
@@ -62,6 +64,8 @@ export function Button({
     disabled = false,
     pressed,
     ariaLabel,
+    ariaExpanded,
+    ariaControls,
     onClick,
 }: ButtonProps) {
     const classNames = `inline-flex max-w-full items-center justify-center gap-1 rounded-full font-semibold whitespace-nowrap ${SIZE_CLASS[size]} ${VARIANT_CLASS[variant]} ${className}`;
@@ -81,6 +85,8 @@ export function Button({
             disabled={disabled}
             aria-pressed={pressed}
             aria-label={ariaLabel}
+            aria-expanded={ariaExpanded}
+            aria-controls={ariaControls}
             onClick={onClick}
         >
             {children}
