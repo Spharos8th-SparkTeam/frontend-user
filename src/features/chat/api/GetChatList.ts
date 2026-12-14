@@ -8,12 +8,14 @@ import {
     CHAT_PURCHASE_PHASE,
     CHAT_ROLE,
     CHAT_SYSTEM_CODE,
+    applyChatPurchasePhase,
     type ChatAttachment,
     type ChatMessage,
     type ChatPurchasePhase,
     type ChatRole,
     type ChatRoom,
 } from "@/features/chat/model/Chat";
+import { isPaymentTradeUuid } from "@/features/payment/model/PaymentCreate";
 import { PRODUCT_MOCK_LIST } from "@/features/product/mocks/ProductMock";
 
 const CHAT_ROOM_LIST = chatRoomsJson as ChatRoom[];
@@ -910,8 +912,8 @@ export function findChatPurchaseCheckoutContext(
 export function canOpenChatPurchaseCheckout(purchaseId: string): boolean {
     const trimmed = purchaseId.trim();
 
-    // 실거래 UUID는 결제 화면이 구매/배송 상세로 연다.
-    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed)) {
+    // 실거래 UUID는 결제 화면이 GET 거래 상세로 상품을 읽는다. 목업 스냅샷을 요구하지 않는다.
+    if (isPaymentTradeUuid(trimmed)) {
         return true;
     }
 
@@ -941,7 +943,19 @@ export function getChatPurchasePaymentPhase(
         return null;
     }
 
-    const paymentRequest = getChatTradeOverlayMessages(trimmedRoomId).find(
+    const tradeMessages = applyChatPurchasePhase(getChatTradeOverlayMessages(trimmedRoomId));
+    const paid = tradeMessages.find(
+        (message) =>
+            message.purchaseId === trimmedPurchaseId &&
+            (message.systemCode === CHAT_SYSTEM_CODE.PAYMENT_COMPLETED ||
+                message.purchasePhase === CHAT_PURCHASE_PHASE.PAID),
+    );
+
+    if (paid) {
+        return CHAT_PURCHASE_PHASE.PAID;
+    }
+
+    const paymentRequest = tradeMessages.find(
         (message) =>
             message.purchaseId === trimmedPurchaseId &&
             message.systemCode === CHAT_SYSTEM_CODE.PAYMENT_REQUEST,

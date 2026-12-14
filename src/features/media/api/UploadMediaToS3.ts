@@ -33,7 +33,7 @@ export async function uploadMediaToS3(input: MediaS3UploadInput): Promise<MediaS
     } catch {
         return {
             ok: false,
-            message: "S3 업로드에 실패했어요. 네트워크 또는 버킷 CORS 설정을 확인해 주세요.",
+            message: "파일 업로드에 실패했어요. 네트워크를 확인한 뒤 다시 시도해 주세요.",
         };
     }
 
@@ -43,8 +43,8 @@ export async function uploadMediaToS3(input: MediaS3UploadInput): Promise<MediaS
             status: response.status,
             message:
                 response.status === 403
-                    ? "S3 업로드가 거절됐어요. URL 만료·파일 크기·Content-Type을 확인해 주세요."
-                    : `S3 업로드에 실패했어요. (${response.status})`,
+                    ? "파일 업로드가 거절됐어요. 다시 선택해 주세요."
+                    : "파일 업로드에 실패했어요. 잠시 후 다시 시도해 주세요.",
         };
     }
 

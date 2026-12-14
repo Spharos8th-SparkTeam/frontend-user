@@ -50,7 +50,6 @@ export function HomePage({ popularProducts, newProducts, loadError }: HomePagePr
             />
             <CategoryShowcase
                 title={translate(locale, "categoryNav")}
-                description={translate(locale, "footerTagline")}
                 categories={CATEGORY_LIST.map((category) => ({
                     href: `/c/${category.slug}`,
                     label: translateCategoryLabel(locale, category.slug),
@@ -58,7 +57,6 @@ export function HomePage({ popularProducts, newProducts, loadError }: HomePagePr
             />
             <ProductSection
                 title={translate(locale, "popularTitle")}
-                description={translate(locale, "popularLede")}
                 href={`/c/${CATEGORY_ALL_SLUG}?sort=${CATEGORY_SORT.LIKES}`}
                 actionLabel={translate(locale, "viewAll")}
                 emptyLabel={translate(locale, "emptyProducts")}
@@ -67,7 +65,6 @@ export function HomePage({ popularProducts, newProducts, loadError }: HomePagePr
             />
             <ProductSection
                 title={translate(locale, "newTitle")}
-                description={translate(locale, "newLede")}
                 href={`/c/${CATEGORY_ALL_SLUG}?sort=${CATEGORY_SORT.NEW}`}
                 actionLabel={translate(locale, "viewAll")}
                 emptyLabel={translate(locale, "emptyProducts")}

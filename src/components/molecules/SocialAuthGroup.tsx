@@ -1,6 +1,6 @@
 import { Button } from "@/components/atoms/Button";
 
-export type SocialProvider = "line" | "google" | "x" | "apple";
+export type SocialProvider = "google";
 
 export type SocialAuthOption = {
     id: SocialProvider;

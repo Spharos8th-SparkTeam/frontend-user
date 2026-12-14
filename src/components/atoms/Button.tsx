@@ -64,7 +64,7 @@ export function Button({
     ariaLabel,
     onClick,
 }: ButtonProps) {
-    const classNames = `inline-flex max-w-full items-center justify-center gap-1 rounded-full font-semibold whitespace-normal ${SIZE_CLASS[size]} ${VARIANT_CLASS[variant]} ${className}`;
+    const classNames = `inline-flex max-w-full items-center justify-center gap-1 rounded-full font-semibold whitespace-nowrap ${SIZE_CLASS[size]} ${VARIANT_CLASS[variant]} ${className}`;
 
     if (href) {
         return (

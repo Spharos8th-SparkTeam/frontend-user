@@ -9,7 +9,7 @@ export type ProductSectionItem = Omit<ProductCardProps, "onToggleWish"> & {
 
 type ProductSectionProps = {
     title: string;
-    description: string;
+    description?: string;
     href: string;
     actionLabel: string;
     emptyLabel: string;

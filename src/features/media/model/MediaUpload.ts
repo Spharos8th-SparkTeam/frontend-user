@@ -11,7 +11,9 @@ export const PRODUCT_MEDIA_TEMP_API_PATH = "/api/v1/products/media/temp";
 export function readMediaTempDeletePath(mediaUuid?: string): string {
     const trimmed = mediaUuid?.trim() ?? "";
 
-    return trimmed === "" ? MEDIA_TEMP_SAVE_PATH : `${MEDIA_TEMP_SAVE_PATH}/${encodeURIComponent(trimmed)}`;
+    return trimmed === ""
+        ? MEDIA_TEMP_SAVE_PATH
+        : `${MEDIA_TEMP_SAVE_PATH}/${encodeURIComponent(trimmed)}`;
 }
 
 export function readProductMediaTempDeleteApiPath(mediaUuid?: string): string {
@@ -48,8 +50,7 @@ export const MEDIA_UPLOAD_PURPOSE = {
     PROFILE: "profile",
 } as const;
 
-export type MediaUploadPurpose =
-    (typeof MEDIA_UPLOAD_PURPOSE)[keyof typeof MEDIA_UPLOAD_PURPOSE];
+export type MediaUploadPurpose = (typeof MEDIA_UPLOAD_PURPOSE)[keyof typeof MEDIA_UPLOAD_PURPOSE];
 
 export type MediaUploadUrlRequest = {
     contentType: string;
@@ -128,9 +129,7 @@ export function validateMediaUuid(value: string | undefined): string | undefined
     }
 
     if (
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-            trimmed,
-        )
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(trimmed)
     ) {
         return undefined;
     }
@@ -171,7 +170,7 @@ export function validateProductMediaTempSaveRequest(
     }
 
     if (fileName === "" || fileName.length > 255) {
-        return { ok: false, message: "fileName(S3 object key)이 올바르지 않아요." };
+        return { ok: false, message: "파일 이름이 올바르지 않아요." };
     }
 
     const extension = fileName.includes(".")

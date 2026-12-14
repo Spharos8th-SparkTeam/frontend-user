@@ -3,7 +3,7 @@ import { Text } from "@/components/atoms/Text";
 
 export type SignUpIntroProps = {
     title: string;
-    description: string;
+    description?: string;
 };
 
 export function SignUpIntro({ title, description }: SignUpIntroProps) {
@@ -12,9 +12,11 @@ export function SignUpIntro({ title, description }: SignUpIntroProps) {
             <div className="mt-4">
                 <Heading level="h2">{title}</Heading>
             </div>
-            <Text variant="catalog" className="mt-2 font-normal normal-case tracking-normal">
-                {description}
-            </Text>
+            {description ? (
+                <Text variant="catalog" className="mt-2 font-normal normal-case tracking-normal">
+                    {description}
+                </Text>
+            ) : null}
         </header>
     );
 }

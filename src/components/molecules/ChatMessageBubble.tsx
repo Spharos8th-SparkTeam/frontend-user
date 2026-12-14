@@ -42,14 +42,14 @@ export function ChatMessageBubble({
                                         <img
                                             src={file.url}
                                             alt={file.name}
-                                            className="max-h-64 max-w-full rounded-xl object-cover"
+                                            className="aspect-square w-48 max-w-full rounded-xl object-cover"
                                         />
                                     ) : file.kind === "video" && file.url ? (
                                         <video
                                             src={file.url}
                                             controls
                                             playsInline
-                                            className="max-h-64 max-w-full rounded-xl bg-black/40"
+                                            className="aspect-square w-48 max-w-full rounded-xl bg-black/40 object-cover"
                                         />
                                     ) : (
                                         <span

@@ -5,19 +5,13 @@ export const MEMBER_PASSWORD_CHANGE_READY = true;
 export const MEMBER_ACCOUNT_ACTIONS_READY = true;
 
 // 비밀번호 변경·탈퇴·이메일 인증 서버 액션이 공유하는 실패 사유
-export type MemberAccountActionFailureReason =
-    | "expired"
-    | "member_mismatch"
-    | "requires_reauth";
+export type MemberAccountActionFailureReason = "expired" | "member_mismatch" | "requires_reauth";
 
-export const MEMBER_ACCOUNT_ACTIONS_MOCK_NOTICE =
-    "목업 화면입니다. 회원 서비스에 비밀번호 저장·탈퇴·이메일 인증이 연동되면 이용할 수 있어요.";
+export const MEMBER_ACCOUNT_ACTIONS_MOCK_NOTICE = "지금은 이 기능을 이용할 수 없어요.";
 
-export const MEMBER_PASSWORD_CHANGE_UNAVAILABLE_MESSAGE =
-    "회원 서비스 연동 전입니다. 비밀번호 변경은 아직 이용할 수 없어요.";
+export const MEMBER_PASSWORD_CHANGE_UNAVAILABLE_MESSAGE = "지금은 비밀번호를 변경할 수 없어요.";
 
-export const MEMBER_ACCOUNT_ACTIONS_UNAVAILABLE_MESSAGE =
-    "회원 서비스 연동 전입니다. 회원 탈퇴는 아직 이용할 수 없어요.";
+export const MEMBER_ACCOUNT_ACTIONS_UNAVAILABLE_MESSAGE = "지금은 회원 탈퇴를 진행할 수 없어요.";
 
 export const MEMBER_EMAIL_VERIFICATION_UNAVAILABLE_MESSAGE =
-    "이메일 인증은 회원 서비스에서 용도별 발송·확인을 지원한 뒤 이용할 수 있어요.";
+    "지금은 이메일 인증을 이용할 수 없어요.";

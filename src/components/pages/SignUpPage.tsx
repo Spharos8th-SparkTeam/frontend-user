@@ -9,6 +9,7 @@ import { loginWithEmail } from "@/features/auth/api/LoginApi";
 import { beginGoogleSignup } from "@/features/auth/api/GoogleAuthActions";
 import {
     confirmSignupCode,
+    getSignupTermContent,
     sendSignupCode,
     signupWithEmail,
     type SignupTerm,
@@ -19,10 +20,7 @@ const PASSWORD_HINT = "10~20자, 숫자·대문자·소문자·특수기호(! ~ 
 const CODE_HINT = "인증번호는 6자리입니다.";
 const CODE_TTL_MS = 10 * 60 * 1000;
 const SOCIAL_NAME: Record<SocialProvider, string> = {
-    line: "LINE",
     google: "Google",
-    x: "X",
-    apple: "Apple",
 };
 
 type SignUpPageProps = {
@@ -73,6 +71,7 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
     const searchParams = useSearchParams();
     const { loginWithProfile } = useMemberSession();
     const pending = useRef(false);
+    const previewRequestRef = useRef(0);
     const [step, setStep] = useState<SignUpStep>(1);
     const [email, setEmail] = useState("");
     const [emailHint, setEmailHint] = useState<string>();
@@ -93,6 +92,9 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
     const [socialId, setSocialId] = useState<SocialProvider>();
     const [socialError, setSocialError] = useState(false);
     const [previewId, setPreviewId] = useState<string>();
+    const [previewLoading, setPreviewLoading] = useState(false);
+    const [previewContent, setPreviewContent] = useState("");
+    const [previewError, setPreviewError] = useState("");
 
     useEffect(() => {
         if (sentAt === undefined) {
@@ -119,6 +121,50 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
     function changeAgreement(termsId: string, checked: boolean) {
         setAgreed((current) => ({ ...current, [termsId]: checked }));
         setNotice(undefined);
+    }
+
+    async function openTermPreview(termsId: string) {
+        const requestId = previewRequestRef.current + 1;
+        previewRequestRef.current = requestId;
+        setPreviewId(termsId);
+        setPreviewContent("");
+        setPreviewError("");
+        setPreviewLoading(true);
+
+        try {
+            const result = await getSignupTermContent(termsId);
+
+            if (previewRequestRef.current !== requestId) {
+                return;
+            }
+
+            if (result.ok) {
+                setPreviewContent(result.content);
+                return;
+            }
+
+            setPreviewError(result.message);
+        } catch (error) {
+            if (previewRequestRef.current !== requestId) {
+                return;
+            }
+
+            setPreviewError(
+                error instanceof Error ? error.message : "약관 본문을 불러오지 못했습니다.",
+            );
+        } finally {
+            if (previewRequestRef.current === requestId) {
+                setPreviewLoading(false);
+            }
+        }
+    }
+
+    function closeTermPreview() {
+        previewRequestRef.current += 1;
+        setPreviewId(undefined);
+        setPreviewLoading(false);
+        setPreviewContent("");
+        setPreviewError("");
     }
 
     function changeAllAgreements(checked: boolean) {
@@ -364,12 +410,11 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
         id: term.termsId,
         label: agreementLabel(term),
         checked: agreed[term.termsId] === true,
-        viewLabel: "보기 >",
+        viewLabel: "자세히 보기",
         onChange: (checked) => changeAgreement(term.termsId, checked),
-        onView: () => setPreviewId(term.termsId),
-        content: term.content,
-        contentMessage: term.contentMessage,
-        contentUrl: term.contentUrl,
+        onView: () => {
+            void openTermPreview(term.termsId);
+        },
     }));
     const requiredAgreements = agreements.filter((agreement) => {
         const term = terms.find((item) => item.termsId === agreement.id);
@@ -378,7 +423,6 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
     });
     const allAgreed = terms.length > 0 && terms.every((term) => agreed[term.termsId] === true);
     const preview = agreements.find((agreement) => agreement.id === previewId);
-    const previewTerm = terms.find((term) => term.termsId === previewId);
     const socialName = socialId ? SOCIAL_NAME[socialId] : "";
     const shownNotice = notice ?? (step === 4 ? termsMessage : undefined);
 
@@ -472,14 +516,9 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
                 loginHref: "/login",
                 loginLabel: "로그인",
                 socialTitle: "또는 소셜 계정으로 가입하기",
-                socialOptions: [
-                    { id: "line", label: "LINE으로 계속하기" },
-                    { id: "google", label: "Google로 계속하기" },
-                    { id: "x", label: "X로 계속하기" },
-                    { id: "apple", label: "Apple로 계속하기" },
-                ],
+                socialOptions: [{ id: "google", label: "Google로 계속하기" }],
                 onSelectSocial: (id) => {
-                    setPreviewId(undefined);
+                    closeTermPreview();
                     setSocialError(false);
                     setSocialId(id);
                 },
@@ -497,23 +536,22 @@ export function SignUpPage({ terms, termsMessage }: SignUpPageProps) {
             socialTerms={{
                 open: Boolean(socialId) || Boolean(preview),
                 title: preview ? preview.label : "소셜 회원가입 약관 동의",
-                description: previewTerm
-                    ? previewTerm.content ||
-                      `${previewTerm.contentMessage ?? "약관 본문이 없습니다."}${previewTerm.contentUrl ? ` ${previewTerm.contentUrl}` : ""}`
+                description: preview
+                    ? previewLoading
+                        ? "약관 본문을 불러오는 중이에요."
+                        : previewError || previewContent || "약관 본문이 없습니다."
                     : socialError
-                      ? (notice ??
-                          termsMessage ??
-                          "필수 약관에 동의해 주세요.")
+                      ? (notice ?? termsMessage ?? "필수 약관에 동의해 주세요.")
                       : `${socialName} 계정으로 가입하려면 필수 약관에 동의해 주세요. 동의하기 전에는 계정이 만들어지지 않습니다.`,
                 agreements: preview ? [preview] : requiredAgreements,
                 submitLabel: preview ? "확인" : "동의하고 가입하기",
                 onSubmit: preview
-                    ? () => setPreviewId(undefined)
+                    ? closeTermPreview
                     : () => {
                           void submitSocial();
                       },
                 onClose: () => {
-                    setPreviewId(undefined);
+                    closeTermPreview();
                     setSocialId(undefined);
                     setSocialError(false);
                 },

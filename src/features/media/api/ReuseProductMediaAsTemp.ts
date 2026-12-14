@@ -75,11 +75,7 @@ function isDefiniteTempReject(status: number | undefined): boolean {
 
 function isTransientTempFailure(status: number | undefined): boolean {
     return (
-        status === undefined ||
-        status === 408 ||
-        status === 502 ||
-        status === 503 ||
-        status === 504
+        status === undefined || status === 408 || status === 502 || status === 503 || status === 504
     );
 }
 
@@ -415,9 +411,7 @@ export async function reuseProductMediasAsTemp(input: {
         };
     }
 
-    const allowedByFileName = new Map(
-        grant.medias.map((item) => [item.fileName, item] as const),
-    );
+    const allowedByFileName = new Map(grant.medias.map((item) => [item.fileName, item] as const));
     const ownedSources: {
         fileName: string;
         fileSize: number;
@@ -426,11 +420,7 @@ export async function reuseProductMediasAsTemp(input: {
 
     // S3 복사 전에 배치 전체를 검증한다.
     for (const source of input.sources) {
-        const resolved = resolveSourceAgainstProductMedias(
-            memberId,
-            source,
-            allowedByFileName,
-        );
+        const resolved = resolveSourceAgainstProductMedias(memberId, source, allowedByFileName);
 
         if (!resolved.ok) {
             return resolved;
@@ -483,7 +473,7 @@ export async function reuseProductMediaAsTemp(input: {
     const data = result.items[0];
 
     if (!data) {
-        return { ok: false, message: "미디어를 TEMP로 준비하지 못했어요." };
+        return { ok: false, message: "기존 사진을 준비하지 못했어요." };
     }
 
     return { ok: true, data };

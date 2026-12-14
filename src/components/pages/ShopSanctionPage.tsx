@@ -9,7 +9,7 @@ export function ShopSanctionPage() {
     const items = useMemo(() => getShopSanctionList(), []);
 
     return (
-        <ShopSanctionTemplate description="내 상점에 적용된 제한 내역을 확인할 수 있어요.">
+        <ShopSanctionTemplate>
             <SanctionList items={items} emptyLabel="제재 내역이 없어요." />
         </ShopSanctionTemplate>
     );

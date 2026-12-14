@@ -13,10 +13,12 @@ import {
     CHAT_SYSTEM_CODE,
     CHAT_WARNING_CODE,
     isChatPurchaseSystemCode,
+    isChatTradeSystemCode,
     isChatWarningSystemCode,
     toChatPurchasePhaseFromTradePhase,
     type ChatMessage,
     type ChatPurchasePhase,
+    type ChatPurchaseSystemCode,
     type ChatRole,
     type ChatRoom,
     type ChatSystemCode,
@@ -24,6 +26,10 @@ import {
 } from "@/features/chat/model/Chat";
 import { fetchTradeDetail } from "@/features/order/api/TradeApi";
 import { ORDER_TAB } from "@/features/order/model/Order";
+import {
+    fillChatRoomProductCard,
+    fillChatRoomsProductCards,
+} from "@/features/chat/api/FillChatProductCard";
 import { pickMergedProductPrice } from "@/features/chat/model/ChatProductCard";
 import {
     buildFallbackChatPeerName,
@@ -66,6 +72,9 @@ export type TranslateChatMessageResult =
           translatedContent: string;
       }
     | ChatApiFailure;
+
+export type CreateChatSystemMessageResult =
+    { ok: true; message: ChatMessage; memberId: string } | ChatApiFailure;
 
 // backend-chat ErrorCode — Google Translation 호출 결과
 const TRANSLATION_LOCKED_CODE = 9001;
@@ -231,7 +240,7 @@ async function readAuthorizedChatMemberId(): Promise<
     if (!isChatApiConfigured()) {
         return {
             ok: false,
-            message: "CHAT_API_URL이 없어 목업을 사용합니다.",
+            message: "채팅 목록을 불러오지 못했어요.",
             fallbackMock: true,
         };
     }
@@ -253,7 +262,7 @@ async function readAuthorizedChatMemberId(): Promise<
     if (authorizedMemberId) {
         return {
             ok: false,
-            message: "Gateway 채팅은 이메일 로그인이 필요해요. 목업 목록을 보여 줄게요.",
+            message: "이메일로 로그인하면 채팅을 이용할 수 있어요.",
             fallbackMock: true,
         };
     }
@@ -282,7 +291,7 @@ async function chatFetch(
 
     if (!authorization) {
         return {
-            error: "로그인이 필요해요. Gateway 채팅 API는 Access Token이 필요합니다.",
+            error: "로그인이 필요해요.",
             fallbackMock: false,
         };
     }
@@ -301,7 +310,7 @@ async function chatFetch(
         });
     } catch {
         return {
-            error: "채팅 서비스에 연결하지 못했어요. CHAT_API_URL을 확인해 주세요.",
+            error: "채팅 서비스에 연결하지 못했어요.",
             fallbackMock: true,
         };
     }
@@ -359,7 +368,7 @@ async function fillChatPurchasePhases(messages: ChatMessage[]): Promise<ChatMess
             messages
                 .filter(
                     (message) =>
-                        isChatPurchaseSystemCode(message.systemCode) &&
+                        isChatTradeSystemCode(message.systemCode) &&
                         Boolean(message.purchaseId?.trim()),
                 )
                 .map((message) => message.purchaseId!.trim()),
@@ -390,7 +399,7 @@ async function fillChatPurchasePhases(messages: ChatMessage[]): Promise<ChatMess
     return messages.map((message) => {
         const purchaseId = message.purchaseId?.trim();
 
-        if (!purchaseId || !isChatPurchaseSystemCode(message.systemCode)) {
+        if (!purchaseId || !isChatTradeSystemCode(message.systemCode)) {
             return message;
         }
 
@@ -452,20 +461,36 @@ function readProductSnapshot(raw: Record<string, unknown>): {
     };
 }
 
-async function enrichChatRoomDisplay(room: ChatRoom): Promise<ChatRoom> {
-    // 상품 상세 GET은 조회수를 올리므로, 카드는 채팅 스냅샷만 쓴다.
+export type ChatRoomEnrichOptions = {
+    // 메시지 수신 갱신은 상품 목록을 다시 훑지 않는다.
+    enrichProducts?: boolean;
+};
+
+async function enrichChatRoomDisplay(
+    room: ChatRoom,
+    options?: ChatRoomEnrichOptions,
+): Promise<ChatRoom> {
+    // 채팅 방 스냅샷은 생성 시점 값이라, 표시 카드는 현재 상품 목록으로 덮는다.
+    const filled = options?.enrichProducts === false ? room : await fillChatRoomProductCard(room);
+
     try {
-        return await enrichChatRoomPeerNameAsync(room);
+        return await enrichChatRoomPeerNameAsync(filled);
     } catch {
-        return enrichChatRoomPeerName(room);
+        return enrichChatRoomPeerName(filled);
     }
 }
 
-async function enrichChatRoomsDisplay(rooms: ChatRoom[]): Promise<ChatRoom[]> {
+async function enrichChatRoomsDisplay(
+    rooms: ChatRoom[],
+    options?: ChatRoomEnrichOptions,
+): Promise<ChatRoom[]> {
+    const filled =
+        options?.enrichProducts === false ? rooms : await fillChatRoomsProductCards(rooms);
+
     try {
-        return await enrichChatRoomsPeerNameAsync(rooms);
+        return await enrichChatRoomsPeerNameAsync(filled);
     } catch {
-        return rooms.map((room) => enrichChatRoomPeerName(room));
+        return filled.map((room) => enrichChatRoomPeerName(room));
     }
 }
 
@@ -610,7 +635,7 @@ function mapMessage(raw: unknown, memberId: string): ChatMessage | null {
     };
 }
 
-export async function listChatRooms(): Promise<ListChatRoomsResult> {
+export async function listChatRooms(options?: ChatRoomEnrichOptions): Promise<ListChatRoomsResult> {
     const auth = await readAuthorizedChatMemberId();
 
     if (!auth.ok) {
@@ -653,7 +678,7 @@ export async function listChatRooms(): Promise<ListChatRoomsResult> {
     const mapped = list
         .map((item) => mapSummaryRoom(item, auth.memberId))
         .filter((item): item is ChatRoom => item !== null);
-    const rooms = await enrichChatRoomsDisplay(mapped);
+    const rooms = await enrichChatRoomsDisplay(mapped, options);
 
     return { ok: true, rooms, memberId: auth.memberId };
 }
@@ -1074,6 +1099,90 @@ export async function sendChatMessageApi(input: {
 
     if (!message) {
         return { ok: false, message: "메시지 응답 형식이 올바르지 않아요.", fallbackMock: false };
+    }
+
+    return { ok: true, message, memberId: auth.memberId };
+}
+
+// POST /api/v1/chats/{chatRoomId}/system-messages. 같은 방·purchaseId·코드면 기존 메시지를 반환한다.
+export async function createChatSystemMessageApi(input: {
+    chatRoomId: string;
+    systemCode: ChatPurchaseSystemCode;
+    purchaseId: string;
+    content?: string;
+}): Promise<CreateChatSystemMessageResult> {
+    const auth = await readAuthorizedChatMemberId();
+
+    if (!auth.ok) {
+        return auth;
+    }
+
+    const roomId = input.chatRoomId.trim();
+    const purchaseId = input.purchaseId.trim();
+    const systemCode = input.systemCode;
+    const content = input.content?.trim() ?? "";
+
+    if (!isChatRoomUuid(roomId)) {
+        return {
+            ok: false,
+            message: "채팅방 ID가 올바르지 않아요. 상품에서 채팅방을 다시 만들어 주세요.",
+            fallbackMock: true,
+        };
+    }
+
+    if (!readUuid(purchaseId)) {
+        return { ok: false, message: "구매 거래 ID가 올바르지 않아요.", fallbackMock: false };
+    }
+
+    if (!isChatPurchaseSystemCode(systemCode)) {
+        return {
+            ok: false,
+            message: "채팅 시스템 메시지 코드가 올바르지 않아요.",
+            fallbackMock: false,
+        };
+    }
+
+    if (content.length > 2000) {
+        return {
+            ok: false,
+            message: "시스템 메시지 내용은 2000자까지 입력할 수 있어요.",
+            fallbackMock: false,
+        };
+    }
+
+    const result = await chatFetch(`${CHAT_API_PATH}/${roomId}/system-messages`, {
+        method: "POST",
+        body: {
+            systemCode,
+            purchaseId,
+            ...(content === "" ? {} : { content }),
+        },
+    });
+
+    if ("error" in result) {
+        return { ok: false, message: result.error, fallbackMock: result.fallbackMock };
+    }
+
+    if (!result.response.ok) {
+        return {
+            ok: false,
+            status: result.response.status,
+            message: readErrorMessage(
+                result.body,
+                `채팅 시스템 메시지를 남기지 못했어요. (${result.response.status})`,
+            ),
+            fallbackMock: false,
+        };
+    }
+
+    const message = mapMessage(result.body, auth.memberId);
+
+    if (!message) {
+        return {
+            ok: false,
+            message: "시스템 메시지 응답 형식이 올바르지 않아요.",
+            fallbackMock: false,
+        };
     }
 
     return { ok: true, message, memberId: auth.memberId };

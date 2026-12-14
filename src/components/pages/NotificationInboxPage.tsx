@@ -17,7 +17,7 @@ export function NotificationInboxPage() {
 
     return (
         <NotificationInboxTemplate
-            description={`받은 알림을 모아 봐요. 최신 ${NOTIFICATION_INBOX_LIMIT}개만 남아요.`}
+            description={`최신 ${NOTIFICATION_INBOX_LIMIT}개만 남아요.`}
             actions={
                 <>
                     <Button
