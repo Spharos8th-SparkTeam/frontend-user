@@ -37,7 +37,7 @@ export function SearchForm({
     return (
         <form
             role="search"
-            className="relative"
+            className="relative w-full min-w-0"
             onSubmit={(event) => {
                 event.preventDefault();
                 onSubmit(value);

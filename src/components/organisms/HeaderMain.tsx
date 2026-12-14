@@ -61,7 +61,6 @@ export function HeaderMain({
     searchValue,
     searchPlaceholder,
     desktopSearchId,
-    mobileSearchId,
     onSearchChange,
     onSearchSubmit,
     suggestions,
@@ -89,11 +88,12 @@ export function HeaderMain({
 
     return (
         <div>
-            <div className="flex min-h-16 items-center gap-2 py-2">
+            <div className="flex min-h-16 flex-wrap items-center gap-2 py-2">
                 <div className="shrink-0">
                     <Logo />
                 </div>
-                <div className="hidden min-w-0 max-w-xl flex-1 xl:block">
+                {/* 좁은 화면에서는 아래로 내려 전체 너비를 쓰고, 넓은 화면에서는 남은 칸에 맞춰 줄어든다. */}
+                <div className="order-last min-w-0 basis-full sm:order-none sm:min-w-48 sm:max-w-xl sm:flex-1 sm:basis-0">
                     <SearchForm id={desktopSearchId} {...searchFormProps} />
                 </div>
                 <div className="ml-auto flex shrink-0 items-center gap-1">
@@ -148,9 +148,6 @@ export function HeaderMain({
                         onChange={onLanguageChange}
                     />
                 </div>
-            </div>
-            <div className="pb-2 md:hidden">
-                <SearchForm id={mobileSearchId} {...searchFormProps} />
             </div>
         </div>
     );
