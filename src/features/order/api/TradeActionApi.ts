@@ -185,10 +185,9 @@ function hasStoredBuyerAddress(address: string | undefined): boolean {
 }
 
 export type BuyerShippingSaveResult =
-    | { ok: true }
-    | { ok: false; message: string; expired: boolean };
+    { ok: true } | { ok: false; message: string; expired: boolean };
 
-// 결제 전: 거래에 구매자 배송지가 있으면 그대로 쓰고, 없으면 주소록 값을 거래에 저장한 뒤 다시 확인한다.
+// 결제 전: 거래에 구매자 배송지가 있으면 그대로 쓰고, 없으면 선택한 주소록 값을 buyer-address로 저장한 뒤 다시 확인한다.
 export async function saveOrderBuyerShippingAddress(input: {
     tradeId: string;
     addressId: string;
