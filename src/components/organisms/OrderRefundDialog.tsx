@@ -11,6 +11,7 @@ type OrderRefundDialogProps = {
     initialReason?: string;
     reasonLocked?: boolean;
     submitting?: boolean;
+    submitDisabled?: boolean;
     errorMessage?: string;
     onCancel: () => void;
     onConfirm: (reason: string) => void;
@@ -30,6 +31,7 @@ export function OrderRefundDialog({
     initialReason = "",
     reasonLocked = false,
     submitting = false,
+    submitDisabled = false,
     errorMessage = "",
     onCancel,
     onConfirm,
@@ -116,7 +118,7 @@ export function OrderRefundDialog({
     function confirm() {
         const trimmed = reason.trim();
 
-        if (submitting || trimmed === "") {
+        if (submitting || submitDisabled || trimmed === "") {
             return;
         }
 
@@ -136,8 +138,8 @@ export function OrderRefundDialog({
                     결제 환불
                 </h2>
                 <p className="mt-2 text-sm leading-6 text-[#6B678A]">
-                    {productTitle} 결제를 전액 환불할까요? 구매 서비스의 거래 상태 검증은 아직
-                    반영되지 않아, 결제 완료이면 요청할 수 있어요.
+                    {productTitle} 결제를 전액 환불할까요? 구매·배송 상태 검증이 맞춰진 뒤에만
+                    요청을 받아요.
                 </p>
                 {errorMessage ? (
                     <p className="mt-4 text-sm text-[#8454E8]">{errorMessage}</p>
@@ -174,7 +176,7 @@ export function OrderRefundDialog({
                         variant="accent"
                         className="flex-1"
                         onClick={confirm}
-                        disabled={submitting || reason.trim() === ""}
+                        disabled={submitting || submitDisabled || reason.trim() === ""}
                     >
                         {submitting ? "환불 요청 중" : "환불 요청"}
                     </Button>

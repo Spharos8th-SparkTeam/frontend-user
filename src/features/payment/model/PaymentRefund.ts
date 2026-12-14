@@ -7,6 +7,8 @@ export const REFUND_STATUS = {
 
 export type RefundStatus = (typeof REFUND_STATUS)[keyof typeof REFUND_STATUS];
 
+export type RefundLookupState = "pending" | "not_found" | "found" | "error";
+
 export const REFUND_REASON_MAX_LENGTH = 500;
 
 const REFUND_STATUS_LABEL: Record<string, string> = {
@@ -33,6 +35,8 @@ export type RefundDetail = {
 export type RefundAttempt = {
     idempotencyKey: string;
     reason?: string;
+    failedRefundUuid?: string;
+    submitted?: boolean;
 };
 
 export function toRefundStatusLabel(status: string): string {
@@ -48,10 +52,16 @@ export function isBlockingRefundStatus(status: string): boolean {
     return status !== "" && status !== REFUND_STATUS.FAILED;
 }
 
+// 구매 상태 검증·거래 동기화 전까지 환불 요청을 연다. 기본값은 꺼 둔다.
+export function isPaymentRefundRequestEnabled(): boolean {
+    return process.env.NEXT_PUBLIC_PAYMENT_REFUND_ENABLED === "true";
+}
+
 export function canRequestPaymentRefund(input: {
     tab: string;
     paymentUuid?: string;
     paymentStatusCode?: string;
+    refundLookup: RefundLookupState;
     refundStatus?: string;
 }): boolean {
     if (input.tab !== "buy" || !input.paymentUuid?.trim()) {
@@ -63,11 +73,30 @@ export function canRequestPaymentRefund(input: {
         return false;
     }
 
-    if (!input.refundStatus) {
+    // 조회 전·조회 오류는 환불 이력 없음과 구분한다. 404 또는 재시도 가능한 FAILED만 연다.
+    if (input.refundLookup === "not_found") {
         return true;
     }
 
-    return input.refundStatus === REFUND_STATUS.FAILED;
+    return input.refundLookup === "found" && input.refundStatus === REFUND_STATUS.FAILED;
+}
+
+export function canRetryReadyRefund(input: {
+    paymentUuid?: string;
+    refundLookup: RefundLookupState;
+    refundStatus?: string;
+}): boolean {
+    if (!input.paymentUuid?.trim() || input.refundLookup !== "found") {
+        return false;
+    }
+
+    if (input.refundStatus !== REFUND_STATUS.READY) {
+        return false;
+    }
+
+    const attempt = readRefundAttempt(input.paymentUuid);
+
+    return Boolean(attempt?.idempotencyKey && attempt.reason);
 }
 
 function idempotencyStorageKey(paymentUuid: string): string {
@@ -94,6 +123,8 @@ function parseStoredAttempt(raw: string): RefundAttempt | null {
             const parsed = JSON.parse(trimmed) as {
                 idempotencyKey?: unknown;
                 reason?: unknown;
+                failedRefundUuid?: unknown;
+                submitted?: unknown;
             };
             const idempotencyKey =
                 typeof parsed.idempotencyKey === "string" ? parsed.idempotencyKey.trim() : "";
@@ -103,10 +134,14 @@ function parseStoredAttempt(raw: string): RefundAttempt | null {
             }
 
             const reason = typeof parsed.reason === "string" ? parsed.reason.trim() : "";
+            const failedRefundUuid =
+                typeof parsed.failedRefundUuid === "string" ? parsed.failedRefundUuid.trim() : "";
 
             return {
                 idempotencyKey,
                 reason: reason === "" ? undefined : reason,
+                failedRefundUuid: failedRefundUuid === "" ? undefined : failedRefundUuid,
+                submitted: parsed.submitted === true,
             };
         } catch {
             return null;
@@ -141,6 +176,8 @@ export function saveRefundAttempt(paymentUuid: string, attempt: RefundAttempt): 
             JSON.stringify({
                 idempotencyKey: attempt.idempotencyKey.trim(),
                 reason: attempt.reason?.trim() || undefined,
+                failedRefundUuid: attempt.failedRefundUuid?.trim() || undefined,
+                submitted: attempt.submitted === true,
             }),
         );
     } catch {
@@ -154,9 +191,9 @@ export function ensureRefundIdempotencyKey(paymentUuid: string, reason?: string)
 
     if (existing) {
         // 같은 키에 사유를 덮어쓰면 백엔드가 IDEMPOTENCY_KEY_CONFLICT를 낸다.
-        if (!existing.reason && reason) {
+        if (!existing.submitted && !existing.reason && reason) {
             saveRefundAttempt(paymentUuid, {
-                idempotencyKey: existing.idempotencyKey,
+                ...existing,
                 reason,
             });
         }
@@ -169,45 +206,93 @@ export function ensureRefundIdempotencyKey(paymentUuid: string, reason?: string)
     return idempotencyKey;
 }
 
-// FAILED가 아니면 이전 시도의 사유를 유지한다. 새 사유는 FAILED 재요청에만 쓴다.
+export function markRefundAttemptSubmitted(paymentUuid: string, reason: string): RefundAttempt {
+    const existing = readRefundAttempt(paymentUuid);
+    const idempotencyKey = existing?.idempotencyKey ?? createIdempotencyKey();
+    const frozenReason = existing?.submitted && existing.reason ? existing.reason : reason.trim();
+    const attempt: RefundAttempt = {
+        idempotencyKey,
+        reason: frozenReason === "" ? undefined : frozenReason,
+        failedRefundUuid: existing?.failedRefundUuid,
+        submitted: true,
+    };
+
+    saveRefundAttempt(paymentUuid, attempt);
+    return attempt;
+}
+
+// 전송된 시도는 저장된 사유를 유지한다. FAILED 재요청은 전송 전에만 새 사유를 받는다.
 export function resolveRefundRequestReason(input: {
     paymentUuid: string;
     refundStatus?: string;
     submittedReason: string;
 }): string {
+    const stored = readRefundAttempt(input.paymentUuid);
     const submitted = input.submittedReason.trim();
+
+    if (stored?.submitted && stored.reason) {
+        return stored.reason;
+    }
+
+    if (input.refundStatus === REFUND_STATUS.READY && stored?.reason) {
+        return stored.reason;
+    }
 
     if (input.refundStatus === REFUND_STATUS.FAILED) {
         return submitted;
     }
 
-    return readRefundAttempt(input.paymentUuid)?.reason ?? submitted;
+    return stored?.reason ?? submitted;
 }
 
 export function isRefundReasonLocked(paymentUuid: string, refundStatus?: string): boolean {
+    const stored = readRefundAttempt(paymentUuid);
+
+    if (stored?.submitted) {
+        return true;
+    }
+
+    if (refundStatus === REFUND_STATUS.READY) {
+        return Boolean(stored?.reason);
+    }
+
     if (refundStatus === REFUND_STATUS.FAILED) {
         return false;
     }
 
-    return Boolean(readRefundAttempt(paymentUuid)?.reason);
+    return Boolean(stored?.reason);
 }
 
 export function replaceRefundIdempotencyKey(paymentUuid: string, reason?: string): string {
     const idempotencyKey = createIdempotencyKey();
-    saveRefundAttempt(paymentUuid, { idempotencyKey, reason });
+    saveRefundAttempt(paymentUuid, { idempotencyKey, reason, submitted: false });
     return idempotencyKey;
 }
 
-// 실패한 환불만 새 키로 재시도한다. READY 24시간 경과 같은 불확실 상태에서는 키를 바꾸지 않는다.
+// 실패한 refundUuid마다 키를 한 번만 바꾼다. READY 복구는 최초 키를 유지한다.
 export function replaceRefundIdempotencyKeyIfFailed(
     paymentUuid: string,
     refundStatus: string,
+    refundUuid: string,
 ): string | undefined {
     if (refundStatus !== REFUND_STATUS.FAILED) {
         return undefined;
     }
 
-    return replaceRefundIdempotencyKey(paymentUuid);
+    const trimmedRefundUuid = refundUuid.trim();
+    const existing = readRefundAttempt(paymentUuid);
+
+    if (existing?.failedRefundUuid === trimmedRefundUuid && existing.idempotencyKey) {
+        return existing.idempotencyKey;
+    }
+
+    const idempotencyKey = createIdempotencyKey();
+    saveRefundAttempt(paymentUuid, {
+        idempotencyKey,
+        failedRefundUuid: trimmedRefundUuid,
+        submitted: false,
+    });
+    return idempotencyKey;
 }
 
 export function clearRefundIdempotencyKey(paymentUuid: string): void {
