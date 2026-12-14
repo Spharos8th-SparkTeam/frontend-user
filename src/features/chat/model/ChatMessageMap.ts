@@ -1,8 +1,11 @@
 import {
     CHAT_SYSTEM_CODE,
+    CHAT_WARNING_CODE,
+    isChatWarningSystemCode,
     type ChatMessage,
     type ChatPurchasePhase,
     type ChatSystemCode,
+    type ChatWarningCode,
 } from "@/features/chat/model/Chat";
 import { resolveChatMediaUrl } from "@/features/chat/api/ResolveChatMediaUrl";
 
@@ -83,6 +86,28 @@ function mapSystemCode(value: unknown): ChatSystemCode | undefined {
     return undefined;
 }
 
+function mapWarningCode(value: unknown): ChatWarningCode | undefined {
+    const text = readString(value);
+
+    if (!text) {
+        return undefined;
+    }
+
+    if ((Object.values(CHAT_WARNING_CODE) as string[]).includes(text)) {
+        return text as ChatWarningCode;
+    }
+
+    return undefined;
+}
+
+function warningSystemCodeFromWarning(warningCode: ChatWarningCode): ChatSystemCode {
+    if (warningCode === CHAT_WARNING_CODE.PERSONAL_INFO) {
+        return CHAT_SYSTEM_CODE.PERSONAL_INFO_WARNING;
+    }
+
+    return CHAT_SYSTEM_CODE.EXTERNAL_PAYMENT_WARNING;
+}
+
 // REST 전송 응답과 WebSocket 푸시가 같은 메시지 필드를 쓰도록 한곳에서 맞춘다.
 export function mapChatMessage(raw: unknown, memberId: string): ChatMessage | null {
     if (!isRecord(raw)) {
@@ -96,7 +121,10 @@ export function mapChatMessage(raw: unknown, memberId: string): ChatMessage | nu
         return null;
     }
 
-    const systemCode = mapSystemCode(raw.systemCode);
+    const warningCode = mapWarningCode(raw.warningCode);
+    const systemCode =
+        mapSystemCode(raw.systemCode) ??
+        (warningCode ? warningSystemCodeFromWarning(warningCode) : undefined);
     const senderId = readUuid(raw.senderId);
     const mediaKeys = readChatMediaStringList(raw.mediaKeys);
     const mediaUrls = readChatMediaStringList(raw.mediaUrls);
@@ -104,7 +132,7 @@ export function mapChatMessage(raw: unknown, memberId: string): ChatMessage | nu
 
     let sender: ChatMessage["sender"] = "peer";
 
-    if (systemCode) {
+    if (systemCode || warningCode || isChatWarningSystemCode(systemCode)) {
         sender = "system";
     } else if (senderId && senderId === memberId) {
         sender = "me";
@@ -134,6 +162,7 @@ export function mapChatMessage(raw: unknown, memberId: string): ChatMessage | nu
             };
         }),
         systemCode,
+        warningCode,
         purchaseId: readUuid(raw.purchaseId),
         purchasePhase: undefined as ChatPurchasePhase | undefined,
     };

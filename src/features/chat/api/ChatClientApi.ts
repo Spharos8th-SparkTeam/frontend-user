@@ -39,9 +39,16 @@ async function requestChatClient<T>(
     }
 }
 
-export async function listChatRoomsClient(): Promise<ListChatRoomsResult> {
+export async function listChatRoomsClient(options?: {
+    enrichProducts?: boolean;
+}): Promise<ListChatRoomsResult> {
+    const path =
+        options?.enrichProducts === false
+            ? `${CHAT_CLIENT_PATH}?enrichProducts=false`
+            : CHAT_CLIENT_PATH;
+
     return requestChatClient<ListChatRoomsResult>(
-        CHAT_CLIENT_PATH,
+        path,
         { method: "GET" },
         "채팅 목록을 불러오지 못했어요.",
     );

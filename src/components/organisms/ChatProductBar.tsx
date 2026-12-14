@@ -37,8 +37,11 @@ export function ChatProductBar({ room, onPurchaseRequest }: ChatProductBarProps)
     const statusLabel = readKnownSaleStatus(room.productStatus.trim());
     const canPurchase =
         room.myRole === CHAT_ROLE.BUYER &&
-        (statusLabel === SALE_STATUS.ON_SALE || statusLabel === SALE_STATUS.RESERVED) &&
-        Boolean(onPurchaseRequest);
+        Boolean(onPurchaseRequest) &&
+        (statusLabel === SALE_STATUS.ON_SALE ||
+            statusLabel === SALE_STATUS.RESERVED ||
+            // 실채팅 스냅샷에는 판매 상태가 없다. 신청 가능 여부는 구매 API가 판정한다.
+            room.productStatus.trim() === "");
     const productHref = room.productId.trim() ? `/products/${room.productId}` : "/";
     const showImage = Boolean(room.productImageUrl.trim()) && !imageFailed;
 
