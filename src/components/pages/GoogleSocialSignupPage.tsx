@@ -7,7 +7,7 @@ import { Input } from "@/components/atoms/Input";
 import { FormField } from "@/components/molecules/FormField";
 import { withSearchParams } from "@/features/auth/model/MemberPath";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
-import type { SignupTerm } from "@/features/auth/api/SignUpApi";
+import { getSignupTermContent, type SignupTerm } from "@/features/auth/api/SignUpApi";
 import {
     confirmGoogleSocialSignupCode,
     finishGoogleSocialSignup,
@@ -31,22 +31,12 @@ function formatRemain(ms: number): string {
     return `남은 시간 ${minutes}:${seconds}`;
 }
 
-function termBody(term: SignupTerm): string {
-    if (term.content.trim() !== "") {
-        return term.content;
-    }
-
-    const message = term.contentMessage?.trim() ?? "약관 본문이 없습니다.";
-    const url = term.contentUrl.trim();
-
-    return url !== "" ? `${message} ${url}` : message;
-}
-
 export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSignupPageProps) {
     const router = useRouter();
     const searchParams = useSearchParams();
     const { loginWithProfile } = useMemberSession();
     const pending = useRef(false);
+    const previewRequestRef = useRef(0);
     const [loading, setLoading] = useState(true);
     const [notice, setNotice] = useState<string>();
     const [signupRequestId, setSignupRequestId] = useState("");
@@ -56,6 +46,9 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
     const [hasSavedAgreements, setHasSavedAgreements] = useState(false);
     const [agreed, setAgreed] = useState<Record<string, boolean>>({});
     const [previewId, setPreviewId] = useState<string>();
+    const [previewLoading, setPreviewLoading] = useState(false);
+    const [previewContent, setPreviewContent] = useState("");
+    const [previewError, setPreviewError] = useState("");
     const [code, setCode] = useState("");
     const [verificationToken, setVerificationToken] = useState("");
     const [sentAt, setSentAt] = useState<number>();
@@ -121,6 +114,50 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
 
     const requiredTerms = useMemo(() => terms.filter((term) => term.required), [terms]);
     const previewTerm = terms.find((term) => term.termsId === previewId);
+
+    async function openTermPreview(termsId: string) {
+        const requestId = previewRequestRef.current + 1;
+        previewRequestRef.current = requestId;
+        setPreviewId(termsId);
+        setPreviewContent("");
+        setPreviewError("");
+        setPreviewLoading(true);
+
+        try {
+            const result = await getSignupTermContent(termsId);
+
+            if (previewRequestRef.current !== requestId) {
+                return;
+            }
+
+            if (result.ok) {
+                setPreviewContent(result.content);
+                return;
+            }
+
+            setPreviewError(result.message);
+        } catch (error) {
+            if (previewRequestRef.current !== requestId) {
+                return;
+            }
+
+            setPreviewError(
+                error instanceof Error ? error.message : "약관 본문을 불러오지 못했습니다.",
+            );
+        } finally {
+            if (previewRequestRef.current === requestId) {
+                setPreviewLoading(false);
+            }
+        }
+    }
+
+    function closeTermPreview() {
+        previewRequestRef.current += 1;
+        setPreviewId(undefined);
+        setPreviewLoading(false);
+        setPreviewContent("");
+        setPreviewError("");
+    }
 
     async function sendCode() {
         if (pending.current || signupRequestId === "") {
@@ -260,10 +297,12 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
                 <div className="flex flex-col gap-2">
                     <p className="text-2xl font-semibold text-[#2F2A44]">{previewTerm.title}</p>
                     <p className="whitespace-pre-wrap text-sm leading-6 text-[#2F2A44]">
-                        {termBody(previewTerm)}
+                        {previewLoading
+                            ? "약관 본문을 불러오는 중이에요."
+                            : previewError || previewContent || "약관 본문이 없습니다."}
                     </p>
                 </div>
-                <Button type="button" onClick={() => setPreviewId(undefined)}>
+                <Button type="button" onClick={closeTermPreview}>
                     확인
                 </Button>
             </div>
@@ -365,9 +404,11 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
                                 <button
                                     type="button"
                                     className="shrink-0 text-xs text-[#6B678A] underline"
-                                    onClick={() => setPreviewId(term.termsId)}
+                                    onClick={() => {
+                                        void openTermPreview(term.termsId);
+                                    }}
                                 >
-                                    보기
+                                    자세히 보기
                                 </button>
                             </div>
                         ))
