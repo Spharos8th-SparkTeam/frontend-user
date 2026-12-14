@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { listChatRooms } from "@/features/chat/api/ChatApi";
+import { listChatRoomsClient } from "@/features/chat/api/ChatClientApi";
 import chatMessagesJson from "@/features/chat/mocks/chatMessages.json";
 import chatRoomsJson from "@/features/chat/mocks/chatRooms.json";
 import {
@@ -317,7 +317,7 @@ export function useUnreadChatCount(): number {
     useEffect(() => {
         let cancelled = false;
 
-        void listChatRooms().then((result) => {
+        void listChatRoomsClient().then((result) => {
             if (cancelled) {
                 return;
             }
