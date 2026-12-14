@@ -3,11 +3,7 @@
 // 회원 서비스는 브라우저 CORS를 열지 않는다. 가입 화면은 이 서버 함수로만 호출한다.
 // feature/6-emailLogIn 기준: 약관 contentUrl, 인증 발송 201/확인 200+verificationToken, 가입 201(토큰 없음).
 
-import {
-    isRecord,
-    readUuidString,
-    requestUserApi,
-} from "@/features/auth/api/UserApiClient";
+import { isRecord, readUuidString, requestUserApi } from "@/features/auth/api/UserApiClient";
 
 // 약관 HTML CDN이 없으면 빨리 실패하고 가입 화면을 연다.
 const TERM_CONTENT_TIMEOUT_MS = 3_000;
@@ -47,7 +43,44 @@ export async function getSignupTerms(): Promise<SignupTerm[]> {
         throw new Error("약관 응답 형식이 다릅니다.");
     }
 
-    return Promise.all(body.map(async (item) => withTermContent(toSignupTerm(item))));
+    // 목록만 바로 보여 주고, 본문 HTML은 자세히 보기에서 따로 읽는다.
+    return body.map((item) => toSignupTerm(item));
+}
+
+export type SignupTermContentResult =
+    { ok: true; content: string } | { ok: false; message: string };
+
+export async function getSignupTermContent(termsId: string): Promise<SignupTermContentResult> {
+    const trimmedId = termsId.trim();
+
+    if (trimmedId === "") {
+        return { ok: false, message: "약관을 찾지 못했습니다." };
+    }
+
+    try {
+        const terms = await getSignupTerms();
+        const term = terms.find((item) => item.termsId === trimmedId);
+
+        if (!term) {
+            return { ok: false, message: "약관을 찾지 못했습니다." };
+        }
+
+        const loaded = await withTermContent(term);
+
+        if (loaded.content.trim() !== "") {
+            return { ok: true, content: loaded.content };
+        }
+
+        return {
+            ok: false,
+            message: loaded.contentMessage ?? "약관 본문을 불러오지 못했습니다.",
+        };
+    } catch (error) {
+        return {
+            ok: false,
+            message: error instanceof Error ? error.message : "약관 본문을 불러오지 못했습니다.",
+        };
+    }
 }
 
 export async function sendSignupCode(email: string): Promise<SignupActionResult> {

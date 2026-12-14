@@ -429,18 +429,6 @@ export function SignUpForm({
                                         onChange={agreement.onChange}
                                         onView={agreement.onView}
                                     />
-                                    {agreement.content ? (
-                                        <div className="max-h-28 overflow-y-auto whitespace-pre-wrap rounded-2xl border border-clay-line bg-white/70 px-4 py-3 text-sm leading-6 text-[#6B678A]">
-                                            {agreement.content}
-                                        </div>
-                                    ) : agreement.contentMessage ? (
-                                        <p className="text-xs leading-5 text-[#8454E8]">
-                                            {agreement.contentMessage}
-                                            {agreement.contentUrl
-                                                ? ` ${agreement.contentUrl}`
-                                                : ""}
-                                        </p>
-                                    ) : null}
                                 </div>
                             ))}
                         </div>
