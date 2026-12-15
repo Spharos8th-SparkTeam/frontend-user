@@ -154,6 +154,32 @@ export function matchesOrderFilter(order: Order, filter: OrderFilter): boolean {
     return SALE_COMPLETED.has(order.status);
 }
 
+// 결제 원장 보강이 일시 실패해도 이미 확인한 승인 상태를 유지한다.
+export function keepConfirmedSucceededPayment(previous: Order | null, next: Order): Order {
+    if (!previous || previous.id !== next.id) {
+        return next;
+    }
+
+    if (previous.paymentStatusCode !== "SUCCEEDED") {
+        return next;
+    }
+
+    if (next.paymentStatusCode) {
+        return next;
+    }
+
+    return {
+        ...next,
+        paymentUuid: next.paymentUuid ?? previous.paymentUuid,
+        paymentMethod: next.paymentMethod ?? previous.paymentMethod,
+        paymentStatus: previous.paymentStatus ?? next.paymentStatus,
+        paymentStatusCode: previous.paymentStatusCode,
+        paymentAmount: next.paymentAmount ?? previous.paymentAmount,
+        paymentCurrencyCode: next.paymentCurrencyCode ?? previous.paymentCurrencyCode,
+        paidAt: next.paidAt ?? previous.paidAt,
+    };
+}
+
 export function canConfirmPurchase(order: Order): boolean {
     if (order.tab !== ORDER_TAB.BUY) {
         return false;

@@ -30,6 +30,7 @@ import {
     canRegisterShipment,
     canWriteReview,
     isPaidTradePhase,
+    keepConfirmedSucceededPayment,
     type Order,
     type OrderFilter,
     type OrderTab,
@@ -94,8 +95,15 @@ export function OrderDetailPage({
     const refundStatusRef = useRef("");
     const paymentRefreshRefundUuidRef = useRef("");
     const tradeSyncAttemptsRef = useRef(0);
+    const orderRef = useRef<Order | null>(null);
     const [tradeSyncPending, setTradeSyncPending] = useState(false);
     const [tradeSyncTimedOut, setTradeSyncTimedOut] = useState(false);
+
+    function rememberOrder(next: Order | null) {
+        orderRef.current = next;
+        setOrder(next);
+    }
+
     const readPaymentUuidHint = useCallback(() => {
         return paymentUuid?.trim() || readPaymentAttempt(orderId)?.paymentUuid?.trim() || "";
     }, [orderId, paymentUuid]);
@@ -180,7 +188,7 @@ export function OrderDetailPage({
 
         async function loadDetail(silent = false) {
             if (!member) {
-                setOrder(null);
+                rememberOrder(null);
                 setRefund(null);
                 setTradeSyncPending(false);
                 setTradeSyncTimedOut(false);
@@ -209,7 +217,7 @@ export function OrderDetailPage({
                         return;
                     }
 
-                    setOrder(null);
+                    rememberOrder(null);
                     setRefund(null);
                     setTradeSyncPending(false);
                     setTradeSyncTimedOut(false);
@@ -217,8 +225,9 @@ export function OrderDetailPage({
                     return;
                 }
 
-                setOrder(detail);
-                applyTradeSync(detail, silent);
+                const merged = keepConfirmedSucceededPayment(orderRef.current, detail);
+                rememberOrder(merged);
+                applyTradeSync(merged, silent);
 
                 const shipmentResult = await getOrderShipment(orderId);
 
@@ -235,8 +244,8 @@ export function OrderDetailPage({
                 }
 
                 if (shipmentResult.shipment) {
-                    setOrder({
-                        ...detail,
+                    rememberOrder({
+                        ...merged,
                         trackingNumber: shipmentResult.shipment.trackingNumber,
                     });
                 }
@@ -258,7 +267,7 @@ export function OrderDetailPage({
                     return;
                 }
 
-                setOrder(null);
+                rememberOrder(null);
                 setRefund(null);
                 setTradeSyncPending(false);
                 setTradeSyncTimedOut(false);
@@ -362,7 +371,9 @@ export function OrderDetailPage({
 
                         if (!cancelled && nextOrder) {
                             paymentRefreshRefundUuidRef.current = result.detail.refundUuid;
-                            setOrder(nextOrder);
+                            rememberOrder(
+                                keepConfirmedSucceededPayment(orderRef.current, nextOrder),
+                            );
                         }
                     } catch {
                         // 환불 완료 표시는 유지하고, 결제 원장 재조회 실패는 다음 진입에서 다시 맞춘다.
@@ -535,7 +546,7 @@ export function OrderDetailPage({
 
                 if (nextOrder) {
                     paymentRefreshRefundUuidRef.current = result.refund.refundUuid;
-                    setOrder(nextOrder);
+                    rememberOrder(keepConfirmedSucceededPayment(orderRef.current, nextOrder));
                 }
             } catch {
                 // 환불 완료 뒤 결제 원장 재조회가 실패해도 환불 상태는 다시 읽는다.
@@ -652,10 +663,7 @@ export function OrderDetailPage({
                                 결제는 완료됐어요. 거래 상태가 결제 완료로 바뀌는지 확인하고 있어요.
                             </p>
                         ) : null}
-                        {tradeSyncTimedOut &&
-                        order.phase === "AWAITING_PAYMENT" &&
-                        (order.paymentStatusCode === "SUCCEEDED" ||
-                            Boolean(readPaymentUuidHint())) ? (
+                        {tradeSyncTimedOut && order.phase === "AWAITING_PAYMENT" ? (
                             <p className="text-sm leading-6 text-[#6B678A]">
                                 결제는 승인됐지만 거래 상태가 아직 결제 대기예요. 잠시 후 주문
                                 상세를 다시 열어 확인해 주세요.
@@ -862,14 +870,12 @@ export function OrderDetailPage({
                             return;
                         }
 
-                        setOrder((current) =>
-                            current
-                                ? {
-                                      ...current,
-                                      trackingNumber: shipment.trackingNumber,
-                                  }
-                                : current,
-                        );
+                        if (orderRef.current) {
+                            rememberOrder({
+                                ...orderRef.current,
+                                trackingNumber: shipment.trackingNumber,
+                            });
+                        }
                     }}
                 />
             ) : null}

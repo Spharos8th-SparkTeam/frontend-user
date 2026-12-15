@@ -119,16 +119,9 @@ async function withCurrentProductCard(order: Order): Promise<Order> {
     };
 }
 
-export async function getOrderById(
-    orderId: string,
-    tab: OrderTab,
-    paymentUuidHint?: string,
-): Promise<Order | null> {
+async function readTradeOrder(orderId: string, tab: OrderTab): Promise<Order | null> {
     try {
-        const order = await fetchTradeDetail(orderId, tab);
-        const withPayment = await withPaymentDetail(order, paymentUuidHint);
-
-        return await withCurrentProductCard(withPayment);
+        return await fetchTradeDetail(orderId, tab);
     } catch (error) {
         if (error instanceof Error && /404|찾을 수 없|NOT_FOUND/i.test(error.message)) {
             return null;
@@ -136,4 +129,24 @@ export async function getOrderById(
 
         throw error;
     }
+}
+
+export async function getTradeOrderById(orderId: string, tab: OrderTab): Promise<Order | null> {
+    return await readTradeOrder(orderId, tab);
+}
+
+export async function getOrderById(
+    orderId: string,
+    tab: OrderTab,
+    paymentUuidHint?: string,
+): Promise<Order | null> {
+    const order = await readTradeOrder(orderId, tab);
+
+    if (!order) {
+        return null;
+    }
+
+    const withPayment = await withPaymentDetail(order, paymentUuidHint);
+
+    return await withCurrentProductCard(withPayment);
 }
