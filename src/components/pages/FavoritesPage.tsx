@@ -189,7 +189,7 @@ export function FavoritesPage() {
     return (
         <FavoritesTemplate>
             {countLabel ? <p className="text-sm text-clay-navy">{countLabel}</p> : null}
-            {loadError ? <p className="text-sm text-[#8454E8]">{loadError}</p> : null}
+            {loadError ? <p className="text-sm text-[#8c4a32]">{loadError}</p> : null}
             {visibleFailedIds.length > 0 ? (
                 <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-clay-line bg-white px-4 py-3">
                     <p className="text-sm text-clay-purple">
@@ -213,7 +213,7 @@ export function FavoritesPage() {
                 </div>
             ) : null}
             {loading && products.length === 0 ? (
-                <p className="rounded-2xl border border-dashed border-clay-line bg-white px-5 py-10 text-center text-sm text-[#6B678A]">
+                <p className="rounded-2xl border border-dashed border-clay-line bg-white px-5 py-10 text-center text-sm text-[#6f6a63]">
                     찜한 상품을 불러오는 중이에요.
                 </p>
             ) : null}
@@ -281,7 +281,7 @@ export function FavoritesPage() {
             wishIdList.length > 0 &&
             products.length === 0 &&
             visibleFailedIds.length === 0 ? (
-                <p className="rounded-2xl border border-dashed border-clay-line bg-white px-5 py-10 text-center text-sm text-[#6B678A]">
+                <p className="rounded-2xl border border-dashed border-clay-line bg-white px-5 py-10 text-center text-sm text-[#6f6a63]">
                     찜한 상품 정보를 찾지 못했어요.
                 </p>
             ) : null}

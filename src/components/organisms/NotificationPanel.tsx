@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import Link from "next/link";
+import Link from "@/components/atoms/AppLink";
 import { Button } from "@/components/atoms/Button";
 import { NotificationList } from "@/components/organisms/NotificationList";
 import {
@@ -27,7 +27,7 @@ export function NotificationPanel({ items, onClose }: NotificationPanelProps) {
             role="dialog"
             aria-modal="false"
             aria-labelledby={titleId}
-            className="absolute right-0 top-full z-40 mt-2 w-[min(100vw-2rem,22rem)] rounded-clay border border-clay-line bg-[#FFF8F2] p-3 shadow-clay"
+            className="absolute right-0 top-full z-40 mt-2 w-[min(100vw-2rem,22rem)] rounded-clay border border-clay-line bg-[#f4f1eb] p-3 shadow-clay"
         >
             <div className="mb-3 flex items-center justify-between gap-2">
                 <p id={titleId} className="ml-2 text-sm font-semibold text-clay-navy">
@@ -70,7 +70,7 @@ export function NotificationPanel({ items, onClose }: NotificationPanelProps) {
             <div className="mt-3 border-t border-clay-line pt-3 text-center">
                 <Link
                     href={NOTIFICATION_INBOX_HREF}
-                    className="text-sm font-semibold text-[#8454E8] hover:underline"
+                    className="text-sm font-semibold text-[#8c4a32] hover:underline"
                     onClick={onClose}
                 >
                     알림함 보기

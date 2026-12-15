@@ -1,20 +1,29 @@
 "use client";
 
 import { useState } from "react";
+import { User } from "lucide-react";
 
 const SIZE_CLASS = {
     sm: "h-8 w-8 text-sm",
+    md: "size-9 text-sm",
     lg: "h-16 w-16 text-xl",
 } as const;
 
 type AvatarProps = {
-    initial: string;
+    initial?: string;
     size?: keyof typeof SIZE_CLASS;
     imageUrl?: string;
     fallbackImageUrl?: string;
+    label?: string;
 };
 
-export function Avatar({ initial, size = "sm", imageUrl, fallbackImageUrl }: AvatarProps) {
+export function Avatar({
+    initial = "",
+    size = "sm",
+    imageUrl,
+    fallbackImageUrl,
+    label,
+}: AvatarProps) {
     const letter = initial.slice(0, 1);
     // 실패한 URL만 기억해 다른 사진으로 바꾸면 다시 로딩을 시도한다.
     const [failedImageUrl, setFailedImageUrl] = useState<string | undefined>();
@@ -30,8 +39,8 @@ export function Avatar({ initial, size = "sm", imageUrl, fallbackImageUrl }: Ava
     return (
         <span
             role="img"
-            aria-label={`사용자 ${letter}`}
-            className={`grid shrink-0 place-items-center overflow-hidden rounded-full bg-[#29264B] font-medium text-white ${SIZE_CLASS[size]}`}
+            aria-label={label ?? (letter ? `사용자 ${letter}` : "프로필")}
+            className={`grid shrink-0 place-items-center overflow-hidden rounded-full bg-[#1c1917] font-medium text-white ${SIZE_CLASS[size]}`}
         >
             {displayUrl ? (
                 // 로컬 세션 이미지는 data URL일 수 있어 next/image 대신 img를 쓴다.
@@ -49,8 +58,10 @@ export function Avatar({ initial, size = "sm", imageUrl, fallbackImageUrl }: Ava
                         setFailedFallbackImageUrl(fallbackImageUrl);
                     }}
                 />
-            ) : (
+            ) : letter ? (
                 letter
+            ) : (
+                <User className="size-[22px]" aria-hidden />
             )}
         </span>
     );

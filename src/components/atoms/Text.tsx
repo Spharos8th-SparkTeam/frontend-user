@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
 const VARIANT_CLASS = {
-    eyebrow: "text-[11px] font-semibold tracking-[0.2em] text-clay-purple",
-    price: "text-base font-bold tabular-nums tracking-tight text-clay-navy",
+    eyebrow: "text-[11px] font-medium tracking-[0.14em] text-muted-foreground",
+    price: "text-base font-semibold tabular-nums tracking-tight text-price",
     caption: "font-medium text-[14px] tracking-wide text-clay-muted",
     catalog: "text-[12px] tracking-wide text-clay-muted",
 } as const;

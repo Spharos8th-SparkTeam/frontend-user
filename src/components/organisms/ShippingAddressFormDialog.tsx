@@ -175,7 +175,7 @@ export function ShippingAddressFormDialog({
     }
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#29264B]/40 px-4 py-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1c1917]/40 px-4 py-6">
             <form
                 ref={dialogRef}
                 role="dialog"
@@ -188,14 +188,14 @@ export function ShippingAddressFormDialog({
                 }}
             >
                 <div className="flex items-start justify-between gap-3">
-                    <h2 id={titleId} className="text-lg font-semibold text-[#29264B]">
+                    <h2 id={titleId} className="text-lg font-semibold text-[#1c1917]">
                         {mode === "create" ? "새 배송지" : "배송지 수정"}
                     </h2>
                     <Button variant="ghost" ariaLabel="닫기" onClick={onClose}>
                         닫기
                     </Button>
                 </div>
-                <p className="mt-2 text-sm leading-6 text-[#6B678A]">
+                <p className="mt-2 text-sm leading-6 text-[#6f6a63]">
                     기본 배송지는 항상 1개입니다. 기본 배송지는 다른 주소를 기본으로 바꾼 뒤에만
                     삭제할 수 있어요. 상세 주소(Apt/Suite)는 선택입니다.
                 </p>
@@ -282,7 +282,7 @@ export function ShippingAddressFormDialog({
                         기본 배송지로 설정
                     </Checkbox>
                 </div>
-                {error ? <p className="mt-4 text-sm text-[#8454E8]">{error}</p> : null}
+                {error ? <p className="mt-4 text-sm text-[#8c4a32]">{error}</p> : null}
                 <div className="mt-6 flex gap-2">
                     <Button
                         variant="secondary"

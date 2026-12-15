@@ -10,7 +10,7 @@ type SortTabsProps = {
 export function SortTabs({ value, options, onChange, ariaLabel = "정렬" }: SortTabsProps) {
     return (
         <div
-            className="flex flex-wrap items-center gap-1 rounded-full bg-white/70 p-1 shadow-clay-sm"
+            className="flex flex-wrap items-center gap-1"
             role="radiogroup"
             aria-label={ariaLabel}
         >
@@ -26,8 +26,8 @@ export function SortTabs({ value, options, onChange, ariaLabel = "정렬" }: Sor
                         onClick={() => onChange(option.value)}
                         className={
                             selected
-                                ? "rounded-full bg-[#8454E8] px-3 py-1.5 text-sm font-semibold text-white"
-                                : "rounded-full px-3 py-1.5 text-sm text-clay-muted hover:text-clay-navy"
+                                ? "rounded-lg bg-foreground px-3 py-1.5 text-sm font-medium text-background"
+                                : "rounded-lg px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
                         }
                     >
                         {option.label}

@@ -12,6 +12,7 @@ import {
 import { usePathname, useRouter } from "next/navigation";
 import { Footer } from "@/components/organisms/Footer";
 import { Header } from "@/components/organisms/Header";
+import { ProductBanner } from "@/components/organisms/ProductBanner";
 import { LoginRequiredDialog } from "@/components/organisms/LoginRequiredDialog";
 import type { HeaderAccountActions } from "@/components/organisms/HeaderMain";
 import { CategoryNav } from "@/components/organisms/CategoryNav";
@@ -19,7 +20,7 @@ import { isMemberOnlyPath, shouldAutoRedirectMemberPath } from "@/features/auth/
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 import { useUnreadChatCount } from "@/features/chat/api/GetChatList";
 import { searchProductSuggestionList } from "@/features/product/api/GetHomeProductList";
-import type { ProductCategoryLink } from "@/features/product/api/GetProductApi";
+import type { HomeProduct, ProductCategoryLink } from "@/features/product/api/GetProductApi";
 import { CATEGORY_ALL_SLUG, formatUsd } from "@/features/product/model/Product";
 import { useMemberOwnProfile } from "@/features/mypage/model/MemberOwnProfile";
 import {
@@ -40,6 +41,7 @@ type MainTemplateProps = {
     children: ReactNode;
     categories: ProductCategoryLink[];
     categoryMessage?: string;
+    featuredProducts?: HomeProduct[];
 };
 
 function MemberAccessGate({ children }: { children: ReactNode }) {
@@ -137,8 +139,14 @@ function CurrentCategoryLinks({
     );
 }
 
-export function MainTemplate({ children, categories, categoryMessage }: MainTemplateProps) {
+export function MainTemplate({
+    children,
+    categories,
+    categoryMessage,
+    featuredProducts = [],
+}: MainTemplateProps) {
     const router = useRouter();
+    const pathname = usePathname();
     const { member, logout } = useMemberSession();
     const ownProfile = useMemberOwnProfile(member?.memberId);
     const unreadChatCount = useUnreadChatCount();
@@ -180,16 +188,22 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
     const accountActions: HeaderAccountActions = member
         ? {
               account: "member",
-              sellHref: "/sell",
-              sellLabel: translate(locale, "sell"),
               notificationLabel: translate(locale, "notification"),
               chatLabel: translate(locale, "chat"),
               chatCount: unreadChatCount,
               chatHref: "/chat",
-              userName: ownProfile?.nickname || member.name,
               userImageUrl: ownProfile?.imageUrl,
               userFallbackImageUrl: member.imageUrl,
-              onUserMenuClick: () => router.push("/mypage"),
+              menuItems: [
+                  {
+                      href: "/mypage?hub=trade",
+                      label: translate(locale, "myPageTradeHub"),
+                  },
+                  {
+                      href: "/mypage?hub=info",
+                      label: translate(locale, "myPageInfo"),
+                  },
+              ],
               logoutLabel: translate(locale, "logout"),
               onLogout: async () => {
                   const result = await logout();
@@ -217,6 +231,7 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
             <div className="flex min-h-full flex-col text-clay-navy">
                 <Header
                     searchLabel={translate(locale, "search")}
+                    searchActionLabel={translate(locale, "searchAction")}
                     searchValue={query}
                     searchPlaceholder={translate(locale, "searchPlaceholder")}
                     desktopSearchId="home-search-desktop"
@@ -229,6 +244,8 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
                     suggestions={suggestions}
                     suggestionsOpen={suggestionsOpen}
                     suggestionEmptyLabel={translate(locale, "empty")}
+                    recommendLabel={translate(locale, "searchRecommend")}
+                    closeLabel={translate(locale, "close")}
                     onSelectSuggestion={selectSuggestion}
                     accountActions={accountActions}
                     languageId="home-language"
@@ -242,7 +259,9 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
                     categoryNav={
                         <>
                             {categoryMessage ? (
-                                <p className="pt-3 text-sm text-[#6B678A]">{categoryMessage}</p>
+                                <p className="pb-2 text-sm text-muted-foreground">
+                                    {categoryMessage}
+                                </p>
                             ) : null}
                             <Suspense
                                 fallback={
@@ -261,8 +280,17 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
                             </Suspense>
                         </>
                     }
+                    banner={
+                        pathname === "/" ? (
+                            <ProductBanner
+                                label={translate(locale, "popularTitle")}
+                                products={featuredProducts}
+                                locale={locale}
+                            />
+                        ) : null
+                    }
                 />
-                <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-16 px-4 pb-20 sm:px-6">
+                <main className="mx-auto flex min-h-[70vh] w-full min-w-0 max-w-6xl flex-1 flex-col gap-10 px-4 pb-20 sm:gap-12 sm:px-6">
                     <Suspense fallback={children}>
                         <MemberAccessGate>{children}</MemberAccessGate>
                     </Suspense>
@@ -308,6 +336,8 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
                     hours={translate(locale, "footerHours")}
                     email="help@spark.market"
                     companyLines={[translate(locale, "footerCompanyLine3")]}
+                    sellHref="/sell"
+                    sellLabel={translate(locale, "sell")}
                 />
             </div>
         </PageLocaleContext.Provider>

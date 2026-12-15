@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { ProductCategoryShell } from "@/components/templates/ProductCategoryShell";
+import { StandaloneFrame } from "@/components/templates/StandaloneFrame";
 
 export default function GuestLayout({ children }: { children: ReactNode }) {
-    return <ProductCategoryShell>{children}</ProductCategoryShell>;
+    return <StandaloneFrame>{children}</StandaloneFrame>;
 }

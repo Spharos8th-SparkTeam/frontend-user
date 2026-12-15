@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
 const LEVEL_CLASS = {
-    h1: "text-4xl font-extrabold tracking-[-0.04em] text-clay-navy sm:text-5xl",
-    h2: "text-[1.7rem] font-bold tracking-[-0.03em] text-clay-navy",
+    h1: "text-3xl font-semibold tracking-tight text-foreground sm:text-4xl",
+    h2: "text-lg font-semibold tracking-tight text-foreground sm:text-xl",
 } as const;
 
 type HeadingProps = {

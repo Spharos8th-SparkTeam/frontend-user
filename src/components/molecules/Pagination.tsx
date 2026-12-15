@@ -21,7 +21,7 @@ export function Pagination({
                 type="button"
                 disabled={page <= 1}
                 onClick={() => onPageChange(page - 1)}
-                className="px-2 text-sm text-[#29264B] disabled:text-[#29264B]"
+                className="px-2 text-sm text-[#1c1917] disabled:text-[#1c1917]"
             >
                 {previousLabel}
             </button>
@@ -36,8 +36,8 @@ export function Pagination({
                         onClick={() => onPageChange(pageNumber)}
                         className={
                             current
-                                ? "flex h-8 w-8 items-center justify-center rounded-full bg-[#8454E8] text-sm text-white"
-                                : "flex h-8 w-8 items-center justify-center text-sm text-[#6B678A]"
+                                ? "flex h-8 w-8 items-center justify-center rounded-full bg-[#8c4a32] text-sm text-white"
+                                : "flex h-8 w-8 items-center justify-center text-sm text-[#6f6a63]"
                         }
                     >
                         {pageNumber}
@@ -48,7 +48,7 @@ export function Pagination({
                 type="button"
                 disabled={page >= pageCount}
                 onClick={() => onPageChange(page + 1)}
-                className="px-2 text-sm text-[#29264B] disabled:text-[#29264B]"
+                className="px-2 text-sm text-[#1c1917] disabled:text-[#1c1917]"
             >
                 {nextLabel}
             </button>

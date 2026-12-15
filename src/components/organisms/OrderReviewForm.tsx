@@ -34,8 +34,8 @@ export function OrderReviewForm({ onSubmit }: OrderReviewFormProps) {
 
     return (
         <section className="rounded-2xl border border-clay-line bg-white/90 shadow-clay-sm p-5 sm:p-6">
-            <h2 className="text-base font-semibold text-[#29264B]">리뷰 남기기</h2>
-            <p className="mt-4 text-sm text-[#6B678A]">별점</p>
+            <h2 className="text-base font-semibold text-[#1c1917]">리뷰 남기기</h2>
+            <p className="mt-4 text-sm text-[#6f6a63]">별점</p>
             <div
                 className="mt-2 flex flex-wrap items-center gap-2"
                 role="radiogroup"
@@ -52,17 +52,17 @@ export function OrderReviewForm({ onSubmit }: OrderReviewFormProps) {
                             aria-checked={value === rating}
                             onClick={() => setRating(value)}
                             className={
-                                selected ? "text-2xl text-[#8454E8]" : "text-2xl text-[#F0E4DA]"
+                                selected ? "text-2xl text-[#8c4a32]" : "text-2xl text-[#F0E4DA]"
                             }
                         >
                             ★
                         </button>
                     );
                 })}
-                <span className="ml-2 text-sm font-semibold text-[#29264B]">{rating}</span>
+                <span className="ml-2 text-sm font-semibold text-[#1c1917]">{rating}</span>
             </div>
             <div className="mt-5">
-                <p className="text-sm text-[#6B678A]">후기글 (선택)</p>
+                <p className="text-sm text-[#6f6a63]">후기글 (선택)</p>
                 <div className="mt-2">
                     <Textarea
                         id="order-review-content"
@@ -74,12 +74,12 @@ export function OrderReviewForm({ onSubmit }: OrderReviewFormProps) {
                 </div>
             </div>
             <div className="mt-5">
-                <p className="text-sm text-[#6B678A]">사진 및 동영상 (선택)</p>
-                <p className="mt-2 text-sm text-[#6B678A]">
+                <p className="text-sm text-[#6f6a63]">사진 및 동영상 (선택)</p>
+                <p className="mt-2 text-sm text-[#6f6a63]">
                     사진과 동영상은 합쳐 최대 {MAX_MEDIA_COUNT}개까지 첨부할 수 있어요. 현재{" "}
                     {mediaCount}/{MAX_MEDIA_COUNT}
                 </p>
-                <label className="mt-3 inline-flex cursor-pointer rounded-full border border-clay-line bg-white/70 px-4 py-2 text-sm text-[#29264B]">
+                <label className="mt-3 inline-flex cursor-pointer rounded-full border border-clay-line bg-white/70 px-4 py-2 text-sm text-[#1c1917]">
                     사진 첨부하기
                     <input
                         type="file"

@@ -1,11 +1,12 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { PageSkeleton } from "@/components/organisms/PageSkeleton";
 import { HomePage } from "@/components/pages/HomePage";
 import { getMainNewProducts, getMainPopularProducts } from "@/features/product/api/GetProductApi";
 
 export default function Page() {
     return (
-        <Suspense fallback={<p className="text-sm text-[#6B678A]">상품을 불러오는 중</p>}>
+        <Suspense fallback={<PageSkeleton label="상품을 불러오는 중" />}>
             <HomeRoute />
         </Suspense>
     );

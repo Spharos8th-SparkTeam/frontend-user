@@ -15,7 +15,7 @@ export function WithdrawTemplate({ description, children }: WithdrawTemplateProp
                 <InlineLink href="/mypage">마이페이지</InlineLink>
                 <Text variant="eyebrow">WITHDRAW</Text>
                 <Heading level="h2">회원 탈퇴</Heading>
-                <p className="max-w-2xl text-sm leading-6 text-[#6B678A]">{description}</p>
+                <p className="max-w-2xl text-sm leading-6 text-[#6f6a63]">{description}</p>
             </header>
             {children}
         </section>

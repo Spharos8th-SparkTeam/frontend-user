@@ -37,8 +37,13 @@ function StatusIcon({ status }: { status: SaleBadgeStatus }) {
 
 export function Badge(props: BadgeProps) {
     if (props.kind === "count") {
+        const digits = String(props.count).length;
+        const size = digits <= 1 ? "size-[18px]" : "size-[22px]";
+
         return (
-            <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-clay-purple px-1.5 text-[10px] font-semibold leading-4 text-white shadow-clay-sm">
+            <span
+                className={`inline-grid place-items-center rounded-full bg-[#1a1a1a] p-0 text-xs font-medium leading-none text-white ${size}`}
+            >
                 {props.count}
             </span>
         );
@@ -46,7 +51,7 @@ export function Badge(props: BadgeProps) {
 
     return (
         <span
-            className={`inline-flex max-w-full min-w-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-normal shadow-clay-sm ${STATUS_CLASS[props.status]}`}
+            className={`inline-flex max-w-full min-w-0 items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium whitespace-normal ${STATUS_CLASS[props.status]}`}
         >
             <StatusIcon status={props.status} />
             <span>{props.label}</span>

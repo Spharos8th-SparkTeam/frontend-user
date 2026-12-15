@@ -1,3 +1,4 @@
+import { Bell, MessageCircle } from "lucide-react";
 import { Badge } from "@/components/atoms/Badge";
 import { Button } from "@/components/atoms/Button";
 import { Icon, type IconName } from "@/components/atoms/Icon";
@@ -18,6 +19,14 @@ export function IconButtonWithBadge({
     onClick,
 }: IconButtonWithBadgeProps) {
     const accessibleName = count > 0 ? `${label} ${count}` : label;
+    const glyph =
+        icon === "bell" ? (
+            <Bell className="size-[22px]" aria-hidden />
+        ) : icon === "chat" ? (
+            <MessageCircle className="size-[22px]" aria-hidden />
+        ) : (
+            <Icon name={icon} className="!size-[22px]" />
+        );
 
     return (
         <Button
@@ -26,9 +35,9 @@ export function IconButtonWithBadge({
             size="icon"
             ariaLabel={accessibleName}
             onClick={onClick}
-            className="relative"
+            className="relative size-10 rounded-lg [&_svg]:!size-[22px]"
         >
-            <Icon name={icon} />
+            {glyph}
             {count > 0 ? (
                 <span className="absolute -right-1 -top-1">
                     <Badge kind="count" count={count} />

@@ -16,14 +16,14 @@ export function LoginRequiredDialog({
     onConfirm,
 }: LoginRequiredDialogProps) {
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#29264B]/40 px-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1c1917]/40 px-4">
             <div
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="login-required-message"
                 className="w-full max-w-sm clay-panel rounded-clay p-5 sm:p-6"
             >
-                <p id="login-required-message" className="text-sm text-[#29264B]">
+                <p id="login-required-message" className="text-sm text-[#1c1917]">
                     {message}
                 </p>
                 <div className="mt-6 flex gap-2">

@@ -18,10 +18,10 @@ export function FormField({ id, label, required = false, hint, children }: FormF
                     {label}
                 </Label>
             ) : (
-                <p className="text-sm font-semibold text-[#29264B]">
+                <p className="text-sm font-semibold text-[#1c1917]">
                     {label}
                     {required ? (
-                        <span className="ml-1 text-[#8454E8]" aria-hidden="true">
+                        <span className="ml-1 text-[#8c4a32]" aria-hidden="true">
                             *
                         </span>
                     ) : null}

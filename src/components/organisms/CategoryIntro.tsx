@@ -9,9 +9,7 @@ export type CategoryIntroProps = {
 export function CategoryIntro({ title, description }: CategoryIntroProps) {
     return (
         <header>
-            <div className="mt-4">
-                <Heading level="h2">{title}</Heading>
-            </div>
+            <Heading level="h2">{title}</Heading>
             {description ? (
                 <Text variant="catalog" className="mt-2 font-normal normal-case tracking-normal">
                     {description}

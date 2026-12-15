@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import Link from "@/components/atoms/AppLink";
 import { useRouter } from "next/navigation";
 import { Image } from "@/components/atoms/Image";
 import { PriceStatus } from "@/components/molecules/PriceStatus";
@@ -56,11 +56,11 @@ export function ProductCard({
     }
 
     return (
-        <article className="relative flex h-full flex-col rounded-clay bg-white p-2.5 shadow-card transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-clay clay-motion">
+        <article className="relative flex h-full min-w-0 flex-col">
             <Link href={href} className="flex h-full flex-col gap-3">
                 <Image src={imageSrc} alt={imageAlt} />
                 <ProductMeta category={category} country={country} />
-                <p className="line-clamp-2 text-sm font-semibold leading-5 text-clay-navy">{title}</p>
+                <p className="line-clamp-2 text-sm font-medium leading-5 text-foreground">{title}</p>
                 <div className="mt-auto pt-1">
                     <PriceStatus price={price} status={status} statusLabel={statusLabel} />
                 </div>

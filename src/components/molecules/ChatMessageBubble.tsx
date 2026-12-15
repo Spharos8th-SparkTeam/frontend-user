@@ -28,8 +28,8 @@ export function ChatMessageBubble({
                 <div
                     className={`rounded-2xl px-4 py-3 text-sm leading-6 ${
                         mine
-                            ? "bg-[#29264B] text-white"
-                            : "border border-clay-line bg-white/90 text-[#29264B]"
+                            ? "bg-[#1c1917] text-white"
+                            : "border border-clay-line bg-white/90 text-[#1c1917]"
                     }`}
                 >
                     {hasBody ? <p className="whitespace-pre-wrap">{body}</p> : null}
@@ -53,7 +53,7 @@ export function ChatMessageBubble({
                                         />
                                     ) : (
                                         <span
-                                            className={`text-xs ${mine ? "text-white/80" : "text-[#6B678A]"}`}
+                                            className={`text-xs ${mine ? "text-white/80" : "text-[#6f6a63]"}`}
                                         >
                                             {file.kind === "video" ? "동영상" : "사진"} ·{" "}
                                             {file.name}
@@ -67,11 +67,11 @@ export function ChatMessageBubble({
                 <div
                     className={`mt-1 flex items-center gap-2 ${mine ? "justify-end" : "justify-start"}`}
                 >
-                    <span className="text-[11px] text-[#6B678A]">{message.createdAt}</span>
+                    <span className="text-[11px] text-[#6f6a63]">{message.createdAt}</span>
                     {canTranslate ? (
                         <Button
                             variant="ghost"
-                            className="h-auto px-1.5 py-0.5 text-[11px] text-[#6B678A]"
+                            className="h-auto px-1.5 py-0.5 text-[11px] text-[#6f6a63]"
                             disabled={translating}
                             onClick={onToggleTranslate}
                         >

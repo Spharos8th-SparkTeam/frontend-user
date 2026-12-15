@@ -25,7 +25,10 @@ type MessageKey =
     | "roleBuyer"
     | "roleSeller"
     | "search"
+    | "searchAction"
     | "searchPlaceholder"
+    | "searchRecommend"
+    | "close"
     | "empty"
     | "sell"
     | "login"
@@ -78,6 +81,8 @@ type MessageKey =
     | "myPageStatBuy"
     | "myPageStatSell"
     | "myPageTrade"
+    | "myPageInfo"
+    | "myPageTradeHub"
     | "myPageSettings"
     | "myPageMyShop"
     | "myPageMyShopDesc"
@@ -117,7 +122,10 @@ const MESSAGE_MAP: Record<LocaleId, Record<MessageKey, string>> = {
         roleBuyer: "구매자",
         roleSeller: "판매자",
         search: "상품 검색",
+        searchAction: "검색",
         searchPlaceholder: "상품명을 검색해보세요",
+        searchRecommend: "추천 검색어",
+        close: "닫기",
         empty: "찾는 매물이 없어요.",
         sell: "판매하기",
         login: "로그인",
@@ -171,6 +179,8 @@ const MESSAGE_MAP: Record<LocaleId, Record<MessageKey, string>> = {
         myPageStatBuy: "구매",
         myPageStatSell: "판매",
         myPageTrade: "거래",
+        myPageInfo: "내 정보",
+        myPageTradeHub: "내 거래 정보",
         myPageSettings: "설정",
         myPageMyShop: "내 상점",
         myPageMyShopDesc: "판매중·완료 상품과 리뷰",
@@ -209,7 +219,10 @@ const MESSAGE_MAP: Record<LocaleId, Record<MessageKey, string>> = {
         roleBuyer: "Buyer",
         roleSeller: "Seller",
         search: "Search products",
+        searchAction: "Search",
         searchPlaceholder: "Search by product name",
+        searchRecommend: "Suggested searches",
+        close: "Close",
         empty: "No matching listings found.",
         sell: "Sell",
         login: "Log in",
@@ -262,6 +275,8 @@ const MESSAGE_MAP: Record<LocaleId, Record<MessageKey, string>> = {
         myPageStatBuy: "Bought",
         myPageStatSell: "Sold",
         myPageTrade: "Trading",
+        myPageInfo: "My info",
+        myPageTradeHub: "My trades",
         myPageSettings: "Settings",
         myPageMyShop: "My shop",
         myPageMyShopDesc: "Listings on sale, sold items, and reviews",
@@ -300,7 +315,10 @@ const MESSAGE_MAP: Record<LocaleId, Record<MessageKey, string>> = {
         roleBuyer: "买家",
         roleSeller: "卖家",
         search: "搜索商品",
+        searchAction: "搜索",
         searchPlaceholder: "请输入商品名称搜索",
+        searchRecommend: "推荐搜索",
+        close: "关闭",
         empty: "没有找到相关商品。",
         sell: "出售",
         login: "登录",
@@ -353,6 +371,8 @@ const MESSAGE_MAP: Record<LocaleId, Record<MessageKey, string>> = {
         myPageStatBuy: "购买",
         myPageStatSell: "出售",
         myPageTrade: "交易",
+        myPageInfo: "我的信息",
+        myPageTradeHub: "我的交易",
         myPageSettings: "设置",
         myPageMyShop: "我的店铺",
         myPageMyShopDesc: "在售、已售商品与评价",
@@ -391,7 +411,10 @@ const MESSAGE_MAP: Record<LocaleId, Record<MessageKey, string>> = {
         roleBuyer: "購入者",
         roleSeller: "出品者",
         search: "商品検索",
+        searchAction: "検索",
         searchPlaceholder: "商品名で検索してください",
+        searchRecommend: "おすすめ検索",
+        close: "閉じる",
         empty: "該当する出品がありません。",
         sell: "出品する",
         login: "ログイン",
@@ -444,6 +467,8 @@ const MESSAGE_MAP: Record<LocaleId, Record<MessageKey, string>> = {
         myPageStatBuy: "購入",
         myPageStatSell: "出品",
         myPageTrade: "取引",
+        myPageInfo: "マイ情報",
+        myPageTradeHub: "取引情報",
         myPageSettings: "設定",
         myPageMyShop: "マイショップ",
         myPageMyShopDesc: "販売中・完了商品とレビュー",

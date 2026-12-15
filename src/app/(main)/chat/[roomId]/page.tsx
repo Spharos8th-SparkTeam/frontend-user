@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { PageSkeleton } from "@/components/organisms/PageSkeleton";
 import { ChatPage } from "@/components/pages/ChatPage";
 
 type ChatRoomRouteProps = {
@@ -20,7 +21,7 @@ export async function generateMetadata({ params }: ChatRoomRouteProps): Promise<
 
 export default function Page({ params }: ChatRoomRouteProps) {
     return (
-        <Suspense fallback={<p className="text-sm text-[#6B678A]">채팅방을 불러오는 중</p>}>
+        <Suspense fallback={<PageSkeleton label="채팅방을 불러오는 중" />}>
             <ChatRoomRoute params={params} />
         </Suspense>
     );

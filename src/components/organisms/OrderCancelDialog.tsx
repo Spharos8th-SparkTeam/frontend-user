@@ -175,7 +175,7 @@ export function OrderCancelDialog({
     ];
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#29264B]/40 px-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1c1917]/40 px-4">
             <div
                 ref={dialogRef}
                 role="dialog"
@@ -186,16 +186,16 @@ export function OrderCancelDialog({
                 <h2 id={titleId} className="text-base font-semibold text-clay-navy">
                     거래 취소
                 </h2>
-                <p className="mt-2 text-sm leading-6 text-[#6B678A]">
+                <p className="mt-2 text-sm leading-6 text-[#6f6a63]">
                     {productTitle} 거래를 취소할까요? 결제 완료 이전은 바로 취소되고, 결제 이후는
                     관리자 확인 후 처리됩니다.
                 </p>
                 {loading ? (
-                    <p className="mt-4 text-sm text-[#6B678A]">취소 사유를 불러오는 중이에요.</p>
+                    <p className="mt-4 text-sm text-[#6f6a63]">취소 사유를 불러오는 중이에요.</p>
                 ) : null}
-                {loadError ? <p className="mt-4 text-sm text-[#8454E8]">{loadError}</p> : null}
+                {loadError ? <p className="mt-4 text-sm text-[#8c4a32]">{loadError}</p> : null}
                 {errorMessage ? (
-                    <p className="mt-4 text-sm text-[#8454E8]">{errorMessage}</p>
+                    <p className="mt-4 text-sm text-[#8c4a32]">{errorMessage}</p>
                 ) : null}
                 {!loading && !loadError ? (
                     <div className="mt-4 space-y-4">

@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { PageSkeleton } from "@/components/organisms/PageSkeleton";
 import type { Metadata } from "next";
 import { OrderDetailPage } from "@/components/pages/OrderDetailPage";
 import { parseOrderFilter, parseOrderTab } from "@/features/order/model/Order";
@@ -23,7 +24,7 @@ export async function generateMetadata({ params }: OrderDetailRouteProps): Promi
 
 export default function Page({ params, searchParams }: OrderDetailRouteProps) {
     return (
-        <Suspense>
+        <Suspense fallback={<PageSkeleton label="주문 상세를 불러오는 중" />}>
             <OrderDetailRoute params={params} searchParams={searchParams} />
         </Suspense>
     );

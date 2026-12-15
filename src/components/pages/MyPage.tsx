@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { MyPageTemplate } from "@/components/templates/MyPageTemplate";
 import { usePageLocale } from "@/components/templates/MainTemplate";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
@@ -19,6 +20,7 @@ const GUEST_AVATAR_INITIAL = "S";
 
 export function MyPage() {
     const locale = usePageLocale();
+    const hub = useSearchParams().get("hub");
     const { member, clearDisplayMember } = useMemberSession();
     const ownProfile = useMemberOwnProfile(member?.memberId);
     const wishedIds = useWishedIds();
@@ -123,16 +125,32 @@ export function MyPage() {
                           signupLabel: translate(locale, "signup"),
                       },
             }}
-            groups={[
-                {
-                    title: translate(locale, "myPageTrade"),
-                    items: getTradeMenuList(locale, member !== null, member?.memberId),
-                },
-                {
-                    title: translate(locale, "myPageSettings"),
-                    items: getSettingMenuList(locale),
-                },
-            ]}
+            groups={
+                hub === "trade"
+                    ? [
+                          {
+                              title: translate(locale, "myPageTradeHub"),
+                              items: getTradeMenuList(locale, member !== null, member?.memberId),
+                          },
+                      ]
+                    : hub === "info"
+                      ? [
+                            {
+                                title: translate(locale, "myPageInfo"),
+                                items: getSettingMenuList(locale),
+                            },
+                        ]
+                      : [
+                            {
+                                title: translate(locale, "myPageTrade"),
+                                items: getTradeMenuList(locale, member !== null, member?.memberId),
+                            },
+                            {
+                                title: translate(locale, "myPageSettings"),
+                                items: getSettingMenuList(locale),
+                            },
+                        ]
+            }
         />
     );
 }

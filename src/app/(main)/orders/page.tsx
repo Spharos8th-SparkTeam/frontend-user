@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { PageSkeleton } from "@/components/organisms/PageSkeleton";
 import type { Metadata } from "next";
 import { OrdersPage } from "@/components/pages/OrdersPage";
 import { parseOrderFilter, parseOrderTab } from "@/features/order/model/Order";
@@ -17,7 +18,7 @@ export const metadata: Metadata = {
 
 export default function Page({ searchParams }: OrdersRouteProps) {
     return (
-        <Suspense>
+        <Suspense fallback={<PageSkeleton label="거래 내역을 불러오는 중" />}>
             <OrdersRoute searchParams={searchParams} />
         </Suspense>
     );

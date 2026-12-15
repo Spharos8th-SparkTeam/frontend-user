@@ -105,7 +105,7 @@ export function MediaUploader({
                         <div
                             key={item.id}
                             className={`relative w-28 sm:w-32 ${
-                                overIndex === index ? "rounded-2xl ring-2 ring-[#8454E8]" : ""
+                                overIndex === index ? "rounded-2xl ring-2 ring-[#8c4a32]" : ""
                             }`}
                             onDragOver={(event) => {
                                 if (!canEditMedia) {
@@ -164,12 +164,12 @@ export function MediaUploader({
                                     actionLabel={actionLabel}
                                 />
                                 {item.uploadStatus === "uploading" ? (
-                                    <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-[#29264B]/55 px-2 text-center text-[11px] font-medium text-white">
+                                    <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-[#1c1917]/55 px-2 text-center text-[11px] font-medium text-white">
                                         업로드 중
                                     </div>
                                 ) : null}
                                 {item.uploadStatus === "failed" ? (
-                                    <div className="absolute inset-0 flex flex-col items-center justify-end gap-1 rounded-2xl bg-[#29264B]/70 p-2">
+                                    <div className="absolute inset-0 flex flex-col items-center justify-end gap-1 rounded-2xl bg-[#1c1917]/70 p-2">
                                         <p className="line-clamp-2 text-center text-[10px] text-white">
                                             {item.uploadError?.trim() || "업로드 실패"}
                                         </p>
@@ -177,7 +177,7 @@ export function MediaUploader({
                                             {canEditMedia && onRetryFile ? (
                                                 <button
                                                     type="button"
-                                                    className="flex-1 rounded-md bg-white px-1 py-1 text-[10px] font-medium text-[#29264B]"
+                                                    className="flex-1 rounded-md bg-white px-1 py-1 text-[10px] font-medium text-[#1c1917]"
                                                     onClick={() => {
                                                         setRetryTargetId(item.id);
                                                         retryInputRef.current?.click();
@@ -203,7 +203,7 @@ export function MediaUploader({
                                 <button
                                     type="button"
                                     aria-label={`${removeLabel}: ${item.alt}`}
-                                    className="absolute right-1.5 top-1.5 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-[#29264B]/80 text-sm font-medium leading-none text-white hover:bg-[#29264B]"
+                                    className="absolute right-1.5 top-1.5 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-[#1c1917]/80 text-sm font-medium leading-none text-white hover:bg-[#1c1917]"
                                     onMouseDown={(event) => {
                                         event.stopPropagation();
                                     }}

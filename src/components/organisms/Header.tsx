@@ -5,6 +5,7 @@ import type { SearchSuggestion } from "@/components/molecules/SearchForm";
 
 type HeaderProps = {
     searchLabel: string;
+    searchActionLabel: string;
     searchValue: string;
     searchPlaceholder?: string;
     desktopSearchId: string;
@@ -14,6 +15,8 @@ type HeaderProps = {
     suggestions?: SearchSuggestion[];
     suggestionsOpen?: boolean;
     suggestionEmptyLabel?: string;
+    recommendLabel: string;
+    closeLabel: string;
     onSelectSuggestion?: (id: string) => void;
     accountActions: HeaderAccountActions;
     languageId: string;
@@ -22,15 +25,18 @@ type HeaderProps = {
     languageOptions: SelectOption[];
     onLanguageChange: (value: string) => void;
     categoryNav: ReactNode;
+    banner?: ReactNode;
 };
 
-export function Header({ categoryNav, ...main }: HeaderProps) {
+export function Header({ categoryNav, banner, ...main }: HeaderProps) {
     return (
-        <header className="sticky top-0 z-40 px-3 pt-3 sm:px-4 sm:pt-4">
-            <div className="clay-panel mx-auto max-w-7xl rounded-[28px] px-4 sm:px-6">
-                <HeaderMain {...main} />
-                {categoryNav}
+        <header>
+            <div className="sticky top-0 z-40 border-b border-border bg-background">
+                <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
+                    <HeaderMain {...main} categoryNav={categoryNav} />
+                </div>
             </div>
+            {banner}
         </header>
     );
 }

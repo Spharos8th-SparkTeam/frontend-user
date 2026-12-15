@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { Input } from "@/components/atoms/Input";
 
 type PasswordFieldProps = {
@@ -53,12 +54,12 @@ export function PasswordField({
             />
             <button
                 type="button"
-                className="absolute top-1/2 right-4 -translate-y-1/2 text-xs font-medium text-[#6B678A]"
+                className="absolute top-1/2 right-2 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-pressed={shown}
                 aria-label={shown ? "비밀번호 숨김" : "비밀번호 표시"}
                 onClick={toggleVisible}
             >
-                {shown ? "숨김" : "표시"}
+                {shown ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
             </button>
         </div>
     );

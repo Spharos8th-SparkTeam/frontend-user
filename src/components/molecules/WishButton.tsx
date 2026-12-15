@@ -19,7 +19,7 @@ export function WishButton({ wished, count, label, onToggle }: WishButtonProps) 
             <Icon
                 name="heart"
                 filled={wished}
-                className={wished ? "h-4 w-4 text-[#8454E8]" : "h-4 w-4 text-[#6B678A]"}
+                className={wished ? "h-4 w-4 text-[#8c4a32]" : "h-4 w-4 text-[#6f6a63]"}
             />
             <span className="text-xs font-semibold tabular-nums">
                 {count.toLocaleString("en-US")}

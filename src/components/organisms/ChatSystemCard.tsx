@@ -49,10 +49,10 @@ export function ChatSystemCard({ message, myRole, onApprove, onReject }: ChatSys
 
     return (
         <div className="mx-auto w-full max-w-md rounded-2xl border border-clay-line bg-white/80 px-4 py-4">
-            <p className="text-xs font-semibold tracking-[0.08em] text-[#6B678A]">
+            <p className="text-xs font-semibold tracking-[0.08em] text-[#6f6a63]">
                 {systemCardEyebrow(message)}
             </p>
-            <p className="mt-2 text-sm leading-6 text-[#29264B]">{message.content}</p>
+            <p className="mt-2 text-sm leading-6 text-[#1c1917]">{message.content}</p>
             {message.systemCode === CHAT_SYSTEM_CODE.PURCHASE_REQUEST &&
             myRole === "buyer" &&
             message.purchasePhase === "AWAITING_ACCEPT" ? (
@@ -83,11 +83,11 @@ export function ChatSystemCard({ message, myRole, onApprove, onReject }: ChatSys
                 </div>
             ) : null}
             {showPayment && !canOpenCheckout ? (
-                <p className="mt-3 text-xs leading-5 text-[#8454E8]">
+                <p className="mt-3 text-xs leading-5 text-[#8c4a32]">
                     이 구매의 상품 정보를 확인할 수 없어요. 판매자에게 재승인을 요청해 주세요.
                 </p>
             ) : null}
-            <p className="mt-3 text-[11px] text-[#6B678A]">{message.createdAt}</p>
+            <p className="mt-3 text-[11px] text-[#6f6a63]">{message.createdAt}</p>
         </div>
     );
 }
