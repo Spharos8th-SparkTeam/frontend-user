@@ -27,9 +27,16 @@ const CREATED_ROOM_KEY_PREFIX = "respark-chat-rooms";
 const TRADE_ROLE_KEY_PREFIX = "respark-chat-trade-role";
 const MEMBER_SESSION_KEY = "respark-member";
 const chatListeners = new Set<() => void>();
+// API 읽음·나가기처럼 localStorage가 안 바뀌어도 헤더 미확인을 다시 읽게 한다.
+let chatNotifyVersion = 0;
 
 function emitChatChange() {
+    chatNotifyVersion += 1;
     chatListeners.forEach((listener) => listener());
+}
+
+export function notifyChatStore() {
+    emitChatChange();
 }
 
 function subscribeChat(onStoreChange: () => void) {
@@ -303,6 +310,7 @@ function getChatStoreSnapshot(): string {
         window.localStorage.getItem(messageOverrideKey()) ?? "",
         window.localStorage.getItem(createdRoomKey()) ?? "",
         window.localStorage.getItem(tradeRoleKey()) ?? "",
+        String(chatNotifyVersion),
     ].join("\u0000");
 }
 
@@ -393,20 +401,14 @@ export function openOrCreateProductChatRoom(input: CreateProductChatRoomInput): 
         return withLatestMessage(updated);
     }
 
-    const leftExisting = getAllChatRooms().find((room) => isSameSellerRoom(room, input));
-
-    if (leftExisting && left.has(leftExisting.id)) {
-        left.delete(leftExisting.id);
-        saveLeftRoomIds(left);
-
-        const restored = applyProductToRoom(leftExisting, input);
-        upsertCreatedRoom(restored);
-
-        return withLatestMessage(restored);
-    }
-
+    const leftExisting = getAllChatRooms().find(
+        (room) => isSameSellerRoom(room, input) && left.has(room.id),
+    );
     const created: ChatRoom = {
-        id: `room-seller-${input.sellerId || input.productId}`,
+        // 나간 뒤 같은 상품으로 다시 열면 이전 방 ID·대화를 이어가지 않는다.
+        id: leftExisting
+            ? `room-seller-${input.sellerId || input.productId}-${crypto.randomUUID()}`
+            : `room-seller-${input.sellerId || input.productId}`,
         productId: input.productId,
         productTitle: input.productTitle,
         productImageUrl: input.productImageUrl,

@@ -712,7 +712,7 @@ export async function createChatRoom(input: {
         };
     }
 
-    // 이미 메시지가 있는 방이 목록에 있으면 생성 API(상품 조회)를 건너뛴다.
+    // 목록의 활성 방은 재사용한다. 나간 방은 목록에 없어 POST가 새 chatRoomId를 받는다.
     const existing = await findChatRoomByProductId(productId);
 
     if (existing.ok) {
@@ -756,7 +756,6 @@ export async function createChatRoom(input: {
 
     if (!result.response.ok) {
         const code = readErrorCode(result.body);
-        const alreadyLeft = result.response.status === 409 || code === CHAT_ROOM_ALREADY_LEFT_CODE;
         const message = readErrorMessage(
             result.body,
             `채팅방을 만들지 못했어요. (${result.response.status})`,
@@ -764,14 +763,19 @@ export async function createChatRoom(input: {
         // 채팅 서버가 상품 서비스에 연결 못 하면 502. 목업 방으로 섞지 않는다.
         const productLookupFailed =
             result.response.status === 502 || message.includes("상품 정보를 확인하지 못했습니다");
+        // backend-chat develop은 퇴장 후 POST /chats로 새 방을 만든다. 예전 4090이면 서버 메시지를 쓴다.
+        const alreadyLeft = code === CHAT_ROOM_ALREADY_LEFT_CODE;
 
         return {
             ok: false,
             status: result.response.status,
-            message: alreadyLeft
-                ? "이미 나간 채팅방이에요. 같은 상품으로는 다시 만들 수 없어요."
-                : productLookupFailed
-                  ? "채팅 서버가 상품 정보를 확인하지 못했어요. backend-chat을 SPRING_PROFILES_ACTIVE=local, PRODUCT_BASE_URL=http://localhost:8080 으로 다시 실행해 주세요."
+            message: productLookupFailed
+                ? "채팅 서버가 상품 정보를 확인하지 못했어요. backend-chat을 SPRING_PROFILES_ACTIVE=local, PRODUCT_BASE_URL=http://localhost:8080 으로 다시 실행해 주세요."
+                : alreadyLeft
+                  ? readErrorMessage(
+                        result.body,
+                        "채팅방을 다시 만들지 못했어요. 채팅 서비스를 확인해 주세요.",
+                    )
                   : message,
             fallbackMock: false,
         };

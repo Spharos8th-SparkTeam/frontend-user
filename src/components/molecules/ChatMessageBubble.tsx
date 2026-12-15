@@ -1,4 +1,3 @@
-import { Button } from "@/components/atoms/Button";
 import type { ChatMessage } from "@/features/chat/model/Chat";
 
 type ChatMessageBubbleProps = {
@@ -69,9 +68,9 @@ export function ChatMessageBubble({
                 >
                     <span className="text-[11px] text-[#6B678A]">{message.createdAt}</span>
                     {canTranslate ? (
-                        <Button
-                            variant="ghost"
-                            className="h-auto px-1.5 py-0.5 text-[11px] text-[#6B678A]"
+                        <button
+                            type="button"
+                            className="text-[11px] leading-none text-[#6B678A] hover:text-[#29264B] disabled:opacity-60"
                             disabled={translating}
                             onClick={onToggleTranslate}
                         >
@@ -80,7 +79,7 @@ export function ChatMessageBubble({
                                 : showOriginal || !message.translatedContent
                                   ? "번역하기"
                                   : "원문 보기"}
-                        </Button>
+                        </button>
                     ) : null}
                 </div>
             </div>

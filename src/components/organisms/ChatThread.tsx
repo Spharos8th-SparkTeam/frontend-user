@@ -107,29 +107,29 @@ export function ChatThread({
                     ) : null}
                 </div>
             ) : null}
-            <div
-                ref={messageListRef}
-                className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4"
-            >
-                {messages.map((message) =>
-                    message.sender === "system" ? (
-                        <ChatSystemCard
-                            key={message.id}
-                            message={message}
-                            myRole={room.myRole}
-                            onApprove={() => onApprove(message)}
-                            onReject={() => onReject(message)}
-                        />
-                    ) : (
-                        <ChatMessageBubble
-                            key={message.id}
-                            message={message}
-                            showOriginal={!translatedIds.has(message.id)}
-                            translating={translatingMessageId === message.id}
-                            onToggleTranslate={() => onToggleTranslate(message.id)}
-                        />
-                    ),
-                )}
+            <div ref={messageListRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+                {/* 짧은 대화는 입력창 위에 붙이고, 긴 대화는 이 칸만 스크롤한다. */}
+                <div className="mt-auto flex flex-col gap-4 px-4 py-4">
+                    {messages.map((message) =>
+                        message.sender === "system" ? (
+                            <ChatSystemCard
+                                key={message.id}
+                                message={message}
+                                myRole={room.myRole}
+                                onApprove={() => onApprove(message)}
+                                onReject={() => onReject(message)}
+                            />
+                        ) : (
+                            <ChatMessageBubble
+                                key={message.id}
+                                message={message}
+                                showOriginal={!translatedIds.has(message.id)}
+                                translating={translatingMessageId === message.id}
+                                onToggleTranslate={() => onToggleTranslate(message.id)}
+                            />
+                        ),
+                    )}
+                </div>
             </div>
             <div className="shrink-0">
                 <ChatComposer

@@ -41,6 +41,7 @@ import {
     getSimulatedChatTradeRole,
     leaveChatRoom,
     markChatRoomAsRead,
+    notifyChatStore,
     sendChatMessage,
     sendPurchaseRequestMessage,
     setSimulatedChatTradeRole,
@@ -84,6 +85,10 @@ function revokeChatPreviewUrl(url?: string) {
     if (url?.startsWith("blob:")) {
         URL.revokeObjectURL(url);
     }
+}
+
+function applyChatRoomUnread(room: ChatRoom, roomId: string, unreadCount: number): ChatRoom {
+    return room.id === roomId ? { ...room, unreadCount } : room;
 }
 
 function revokeChatPreviewUrls(attachments: ChatAttachment[]) {
@@ -201,7 +206,6 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                           ...room,
                           lastMessage: incoming.content.trim() || room.lastMessage,
                           lastMessageAt: incoming.createdAt,
-                          unreadCount: 0,
                       }
                     : room,
             ),
@@ -212,12 +216,25 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                       ...current,
                       lastMessage: incoming.content.trim() || current.lastMessage,
                       lastMessageAt: incoming.createdAt,
-                      unreadCount: 0,
                   }
                 : current,
         );
 
-        void markChatRoomReadClient(subscribeRoomId);
+        void (async () => {
+            const read = await markChatRoomReadClient(subscribeRoomId);
+
+            if (!read.ok) {
+                return;
+            }
+
+            setApiRooms((current) =>
+                current.map((room) => applyChatRoomUnread(room, subscribeRoomId, read.unreadCount)),
+            );
+            setApiActiveRoom((current) =>
+                current ? applyChatRoomUnread(current, subscribeRoomId, read.unreadCount) : current,
+            );
+            notifyChatStore();
+        })();
 
         // 거래·경고 카드는 거래 단계와 서버 표시 URL이 필요해서 화면은 유지한 채 메시지만 다시 읽는다.
         if (
@@ -387,11 +404,15 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                     const read = await markChatRoomReadClient(roomId);
 
                     if (!cancelled && read.ok) {
-                        const markRead = (room: ChatRoom): ChatRoom =>
-                            room.id === roomId ? { ...room, unreadCount: 0 } : room;
-
-                        rooms = rooms.map(markRead);
-                        setApiActiveRoom((current) => (current ? markRead(current) : current));
+                        rooms = rooms.map((room) =>
+                            applyChatRoomUnread(room, roomId, read.unreadCount),
+                        );
+                        setApiActiveRoom((current) =>
+                            current
+                                ? applyChatRoomUnread(current, roomId, read.unreadCount)
+                                : current,
+                        );
+                        notifyChatStore();
                     }
                 } else if (!messageList.fallbackMock) {
                     setNotice(messageList.message);
@@ -488,11 +509,17 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                     const read = await markChatRoomReadClient(roomId);
 
                     if (!cancelled && read.ok) {
-                        const markRead = (room: ChatRoom): ChatRoom =>
-                            room.id === roomId ? { ...room, unreadCount: 0 } : room;
-
-                        setApiRooms((current) => current.map(markRead));
-                        setApiActiveRoom((current) => (current ? markRead(current) : current));
+                        setApiRooms((current) =>
+                            current.map((room) =>
+                                applyChatRoomUnread(room, roomId, read.unreadCount),
+                            ),
+                        );
+                        setApiActiveRoom((current) =>
+                            current
+                                ? applyChatRoomUnread(current, roomId, read.unreadCount)
+                                : current,
+                        );
+                        notifyChatStore();
                     }
                 } else if (!messageList.fallbackMock) {
                     setNotice(messageList.message);
@@ -1237,6 +1264,8 @@ function ChatPageSession({ roomId }: ChatPageProps) {
                 setLeaveOpen(false);
                 return;
             }
+
+            notifyChatStore();
         } else {
             leaveChatRoom(roomId);
         }
