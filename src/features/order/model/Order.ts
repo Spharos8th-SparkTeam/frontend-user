@@ -264,7 +264,7 @@ export function getOrdersHref(tab: OrderTab, filter: OrderFilter = ORDER_FILTER.
 
 export function getOrderDetailHref(
     orderId: string,
-    options?: { tab?: OrderTab; filter?: OrderFilter },
+    options?: { tab?: OrderTab; filter?: OrderFilter; paymentUuid?: string },
 ): string {
     const params = new URLSearchParams();
 
@@ -274,6 +274,12 @@ export function getOrderDetailHref(
 
     if (options?.filter && options.filter !== ORDER_FILTER.ALL) {
         params.set("filter", options.filter);
+    }
+
+    const paymentUuid = options?.paymentUuid?.trim() ?? "";
+
+    if (paymentUuid !== "") {
+        params.set("paymentUuid", paymentUuid);
     }
 
     const query = params.toString();

@@ -19,8 +19,9 @@ import {
     completePurchasePayment,
     getChatPurchasePaymentPhase,
 } from "@/features/chat/api/GetChatList";
-import { saveOrderBuyerShippingAddress } from "@/features/order/api/TradeActionApi";
 import { CHAT_PURCHASE_PHASE, getChatHref } from "@/features/chat/model/Chat";
+import { saveOrderBuyerShippingAddress } from "@/features/order/api/TradeActionApi";
+import { getOrderDetailHref, ORDER_TAB } from "@/features/order/model/Order";
 import {
     getPaymentCheckout,
     isPaymentCheckoutAuthError,
@@ -303,7 +304,11 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
     const storedOrderAddress = checkout?.orderShippingAddress?.trim() ?? "";
     const lockToStoredOrderAddress =
         lockShippingToOrder && storedOrderAddress !== "" && storedOrderAddress !== "-";
-    const canChangeShippingAddress = !lockToStoredOrderAddress;
+    // 결제 UUID가 있는데 저장된 구매자 배송지가 없으면 배송지를 바꿔도 저장·결제를 열 수 없다.
+    const paymentAddressLockedWithoutStore = Boolean(
+        checkout?.paymentUuid && !lockToStoredOrderAddress,
+    );
+    const canChangeShippingAddress = !lockToStoredOrderAddress && !paymentAddressLockedWithoutStore;
     // 실거래는 저장된 주문 배송지 또는 주소록 기본·선택 배송지가 있으면 결제하기를 연다.
     const hasShippingAddress = lockToStoredOrderAddress || Boolean(selectedAddress);
     const hasRequiredAgreements = areRequiredAgreementsChecked(agreements);
@@ -312,9 +317,6 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
         ? PAYMENT_METHOD_OPTIONS.filter((option) => option.value === PAYMENT_METHOD.CARD)
         : PAYMENT_METHOD_OPTIONS;
     // 목업은 배송지 선택, 실거래는 저장 배송지 또는 주소록 배송지·결제 API·필수 약관이 있어야 켠다.
-    const paymentAddressLockedWithoutStore = Boolean(
-        checkout?.paymentUuid && !lockToStoredOrderAddress,
-    );
     const canPay =
         Boolean(checkout) &&
         hasShippingAddress &&
@@ -582,12 +584,26 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                 backHref={backHref}
                 backLabel={backLabel}
                 description={
-                    lockToStoredOrderAddress
-                        ? "주문에 저장된 배송지를 확인합니다. 필수 약관에 동의해야 결제가 가능합니다."
-                        : "기본 배송지를 불러옵니다. 필수 약관에 동의해야 결제가 가능합니다."
+                    paymentAddressLockedWithoutStore
+                        ? "결제가 연결된 거래는 이 화면에서 배송지를 바꿀 수 없습니다. 주문 상세에서 거래 상태를 확인해 주세요."
+                        : lockToStoredOrderAddress
+                          ? "주문에 저장된 배송지를 확인합니다. 필수 약관에 동의해야 결제가 가능합니다."
+                          : "기본 배송지를 불러옵니다. 필수 약관에 동의해야 결제가 가능합니다."
                 }
                 actions={
                     <>
+                        {paymentAddressLockedWithoutStore ? (
+                            <Button
+                                variant="secondary"
+                                className="flex-1"
+                                href={getOrderDetailHref(checkout.purchaseUuid, {
+                                    tab: ORDER_TAB.BUY,
+                                    paymentUuid: checkout.paymentUuid,
+                                })}
+                            >
+                                주문 상세
+                            </Button>
+                        ) : null}
                         {canChangeShippingAddress ? (
                             <Button
                                 variant="secondary"
@@ -674,6 +690,23 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                                 주문에 저장된 배송지를 그대로 사용해요.
                             </p>
                         </div>
+                    ) : paymentAddressLockedWithoutStore ? (
+                        <div className="flex flex-col gap-3">
+                            <p className="text-sm text-clay-purple">
+                                저장된 구매자 배송지가 없어 이 화면에서 결제를 이어갈 수 없어요.
+                                주문 상세에서 거래 상태를 확인해 주세요.
+                            </p>
+                            <Button
+                                variant="secondary"
+                                className="self-start"
+                                href={getOrderDetailHref(checkout.purchaseUuid, {
+                                    tab: ORDER_TAB.BUY,
+                                    paymentUuid: checkout.paymentUuid,
+                                })}
+                            >
+                                주문 상세 확인
+                            </Button>
+                        </div>
                     ) : selectedAddress ? (
                         <div className="rounded-2xl border border-clay-line bg-white/80 px-4 py-4">
                             <div className="flex flex-wrap items-center gap-2">
@@ -692,7 +725,7 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                             <p className="mt-2 text-sm leading-5 text-clay-navy">
                                 {formatShippingAddressLine(selectedAddress)}
                             </p>
-                            {lockShippingToOrder ? (
+                            {lockShippingToOrder && canChangeShippingAddress ? (
                                 <p className="mt-2 text-xs text-clay-muted">
                                     결제 전에 이 배송지를 거래에 저장한 뒤, 저장된 주소로 결제를
                                     진행해요.
@@ -804,9 +837,11 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                         />
                     ))}
                     <p className="text-xs text-clay-muted">
-                        {lockToStoredOrderAddress
-                            ? "주문에 저장된 배송지가 있고 필수 약관에 모두 동의해야 결제하기 버튼이 활성화돼요."
-                            : "배송지를 선택하고 필수 약관에 모두 동의해야 결제하기 버튼이 활성화돼요."}
+                        {paymentAddressLockedWithoutStore
+                            ? "결제가 연결된 거래는 저장된 구매자 배송지가 있을 때만 결제할 수 있어요."
+                            : lockToStoredOrderAddress
+                              ? "주문에 저장된 배송지가 있고 필수 약관에 모두 동의해야 결제하기 버튼이 활성화돼요."
+                              : "배송지를 선택하고 필수 약관에 모두 동의해야 결제하기 버튼이 활성화돼요."}
                     </p>
                 </Section>
             </PaymentCheckoutTemplate>

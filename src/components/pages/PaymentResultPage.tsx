@@ -100,7 +100,7 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
 
         async function syncTradePhase(tradeUuid: string): Promise<boolean> {
             try {
-                const order = await getOrderById(tradeUuid, ORDER_TAB.BUY);
+                const order = await getOrderById(tradeUuid, ORDER_TAB.BUY, paymentUuid);
 
                 if (cancelled) {
                     return true;
@@ -109,7 +109,14 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                 const nextPhase = order?.phase;
                 setTradePhase(nextPhase);
 
-                if (isPaidTradePhase(nextPhase)) {
+                if (isPaidTradePhase(nextPhase) || nextPhase === "CANCELED") {
+                    setTradeSyncPending(false);
+                    setTradeSyncTimedOut(false);
+                    return true;
+                }
+
+                // 결제 승인 동기화는 아직 결제 대기인 거래만 기다린다.
+                if (nextPhase !== "AWAITING_PAYMENT") {
                     setTradeSyncPending(false);
                     setTradeSyncTimedOut(false);
                     return true;
@@ -245,7 +252,11 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
 
             if (kind === "cancel" && result.detail.tradeUuid) {
                 try {
-                    const order = await getOrderById(result.detail.tradeUuid, ORDER_TAB.BUY);
+                    const order = await getOrderById(
+                        result.detail.tradeUuid,
+                        ORDER_TAB.BUY,
+                        paymentUuid,
+                    );
 
                     if (!cancelled) {
                         setTradePhase(order?.phase);
@@ -269,17 +280,34 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                 return;
             }
 
-            if (
-                kind === "success" &&
-                (result.detail.status === "SUCCEEDED" || result.detail.status === "REFUNDED") &&
-                result.detail.tradeUuid
-            ) {
-                const tradeSettled = await syncTradePhase(result.detail.tradeUuid);
+            if (kind === "success" && result.detail.tradeUuid) {
+                if (result.detail.status === "SUCCEEDED") {
+                    const tradeSettled = await syncTradePhase(result.detail.tradeUuid);
 
-                if (!cancelled && !tradeSettled) {
-                    scheduleNext(() => {
-                        void loadDetail();
-                    });
+                    if (!cancelled && !tradeSettled) {
+                        scheduleNext(() => {
+                            void loadDetail();
+                        });
+                    }
+                } else if (result.detail.status === "REFUNDED") {
+                    setTradeSyncPending(false);
+                    setTradeSyncTimedOut(false);
+
+                    try {
+                        const order = await getOrderById(
+                            result.detail.tradeUuid,
+                            ORDER_TAB.BUY,
+                            paymentUuid,
+                        );
+
+                        if (!cancelled) {
+                            setTradePhase(order?.phase);
+                        }
+                    } catch {
+                        if (!cancelled) {
+                            setTradePhase(undefined);
+                        }
+                    }
                 }
             }
         }
@@ -758,7 +786,8 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                                 </p>
                             ) : null}
                             {kind === "success" &&
-                            (detail.status === "SUCCEEDED" || detail.status === "REFUNDED") &&
+                            detail.status === "SUCCEEDED" &&
+                            tradePhase === "AWAITING_PAYMENT" &&
                             tradeSyncPending ? (
                                 <p className="mt-2 text-xs text-clay-muted">
                                     결제는 승인됐어요. 거래 상태가 결제 완료로 바뀌는지 확인하고
@@ -775,7 +804,7 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                             {kind === "success" &&
                             detail.status === "SUCCEEDED" &&
                             tradeSyncTimedOut &&
-                            !isPaidTradePhase(tradePhase) ? (
+                            (tradePhase === "AWAITING_PAYMENT" || !tradePhase) ? (
                                 <p className="mt-2 text-xs text-clay-muted">
                                     결제는 승인됐어요. 거래 상태가 아직 결제 대기로 남아 있으면 주문
                                     상세에서 다시 확인해 주세요.
@@ -872,6 +901,7 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                                     router.push(
                                         getOrderDetailHref(detail.tradeUuid, {
                                             tab: ORDER_TAB.BUY,
+                                            paymentUuid: detail.paymentUuid,
                                         }),
                                     );
                                 }}

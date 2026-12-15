@@ -29,12 +29,12 @@ import {
     canConfirmPurchase,
     canRegisterShipment,
     canWriteReview,
-    isPaidTradePhase,
     type Order,
     type OrderFilter,
     type OrderTab,
 } from "@/features/order/model/Order";
 import { getRefundDetail, refundPayment } from "@/features/payment/api/PaymentApi";
+import { readPaymentAttempt } from "@/features/payment/model/PaymentCreate";
 import {
     canRequestPaymentRefund,
     canRetryReadyRefund,
@@ -55,6 +55,7 @@ type OrderDetailPageProps = {
     orderId: string;
     tab: OrderTab;
     listFilter?: OrderFilter;
+    paymentUuid?: string;
 };
 
 const REFUND_POLL_MAX = 8;
@@ -70,6 +71,7 @@ export function OrderDetailPage({
     orderId,
     tab,
     listFilter = ORDER_FILTER.ALL,
+    paymentUuid,
 }: OrderDetailPageProps) {
     const router = useRouter();
     const { member, clearDisplayMember } = useMemberSession();
@@ -91,21 +93,80 @@ export function OrderDetailPage({
     const refundStatusRef = useRef("");
     const paymentRefreshRefundUuidRef = useRef("");
     const tradeSyncAttemptsRef = useRef(0);
-    const silentReloadRef = useRef(false);
     const [tradeSyncPending, setTradeSyncPending] = useState(false);
     const [tradeSyncTimedOut, setTradeSyncTimedOut] = useState(false);
+    const readPaymentUuidHint = useCallback(() => {
+        return paymentUuid?.trim() || readPaymentAttempt(orderId)?.paymentUuid?.trim() || "";
+    }, [orderId, paymentUuid]);
 
     const expireSession = useCallback(
         (detail: string) => {
             clearDisplayMember();
             setLoadError(detail);
-            router.replace(`/login?next=${encodeURIComponent(`/orders/${orderId}?tab=${tab}`)}`);
+            const nextParams = new URLSearchParams({ tab });
+            const hintedPaymentUuid = readPaymentUuidHint();
+
+            if (hintedPaymentUuid) {
+                nextParams.set("paymentUuid", hintedPaymentUuid);
+            }
+
+            router.replace(
+                `/login?next=${encodeURIComponent(`/orders/${orderId}?${nextParams.toString()}`)}`,
+            );
         },
-        [clearDisplayMember, orderId, router, tab],
+        [clearDisplayMember, orderId, readPaymentUuidHint, router, tab],
     );
 
     useEffect(() => {
         let cancelled = false;
+        let timer: number | undefined;
+
+        function scheduleSilentReload() {
+            timer = window.setTimeout(() => {
+                void loadDetail(true);
+            }, TRADE_SYNC_POLL_INTERVAL_MS);
+        }
+
+        function applyTradeSync(detail: Order) {
+            const waitingPaid =
+                detail.tab === ORDER_TAB.BUY &&
+                detail.paymentStatusCode === "SUCCEEDED" &&
+                detail.phase === "AWAITING_PAYMENT";
+
+            if (!waitingPaid) {
+                tradeSyncAttemptsRef.current = 0;
+                setTradeSyncPending(false);
+                setTradeSyncTimedOut(false);
+                return;
+            }
+
+            // 성공·실패와 관계없이 한 번의 재조회를 시도 횟수에 넣는다. 한도는 PaymentResultPage와 같이 8회다.
+            tradeSyncAttemptsRef.current += 1;
+
+            if (tradeSyncAttemptsRef.current < TRADE_SYNC_POLL_MAX) {
+                setTradeSyncPending(true);
+                setTradeSyncTimedOut(false);
+                scheduleSilentReload();
+                return;
+            }
+
+            setTradeSyncPending(false);
+            setTradeSyncTimedOut(true);
+        }
+
+        function applyTradeSyncFailure() {
+            tradeSyncAttemptsRef.current += 1;
+
+            if (tradeSyncAttemptsRef.current < TRADE_SYNC_POLL_MAX) {
+                setTradeSyncPending(true);
+                setTradeSyncTimedOut(false);
+                scheduleSilentReload();
+                return;
+            }
+
+            setTradeSyncPending(false);
+            setTradeSyncTimedOut(true);
+        }
 
         async function loadDetail(silent = false) {
             if (!member) {
@@ -126,40 +187,28 @@ export function OrderDetailPage({
             setLoadError("");
 
             try {
-                const detail = await getOrderById(orderId, tab);
+                const detail = await getOrderById(orderId, tab, readPaymentUuidHint());
 
                 if (cancelled) {
                     return;
                 }
 
                 if (!detail) {
+                    if (silent) {
+                        applyTradeSyncFailure();
+                        return;
+                    }
+
                     setOrder(null);
                     setRefund(null);
+                    setTradeSyncPending(false);
+                    setTradeSyncTimedOut(false);
                     setLoadError("거래를 찾을 수 없어요.");
                     return;
                 }
 
                 setOrder(detail);
-
-                const waitingPaid =
-                    detail.tab === ORDER_TAB.BUY &&
-                    detail.paymentStatusCode === "SUCCEEDED" &&
-                    detail.phase === "AWAITING_PAYMENT";
-
-                if (waitingPaid) {
-                    if (tradeSyncAttemptsRef.current < TRADE_SYNC_POLL_MAX) {
-                        tradeSyncAttemptsRef.current += 1;
-                        setTradeSyncPending(true);
-                        setTradeSyncTimedOut(false);
-                    } else {
-                        setTradeSyncPending(false);
-                        setTradeSyncTimedOut(true);
-                    }
-                } else {
-                    tradeSyncAttemptsRef.current = 0;
-                    setTradeSyncPending(false);
-                    setTradeSyncTimedOut(false);
-                }
+                applyTradeSync(detail);
 
                 const shipmentResult = await getOrderShipment(orderId);
 
@@ -186,7 +235,16 @@ export function OrderDetailPage({
                     return;
                 }
 
+                const detail =
+                    error instanceof Error ? error.message : "거래 상세를 불러오지 못했습니다.";
+
+                if (isLoginExpiredMessage(detail)) {
+                    expireSession(detail);
+                    return;
+                }
+
                 if (silent) {
+                    applyTradeSyncFailure();
                     return;
                 }
 
@@ -194,15 +252,6 @@ export function OrderDetailPage({
                 setRefund(null);
                 setTradeSyncPending(false);
                 setTradeSyncTimedOut(false);
-
-                const detail =
-                    error instanceof Error ? error.message : "거래 상세를 불러오지 못했습니다.";
-
-                if (detail === AUTH_SESSION_EXPIRED_MESSAGE) {
-                    expireSession(detail);
-                    return;
-                }
-
                 setLoadError(detail);
             } finally {
                 if (!cancelled) {
@@ -211,29 +260,16 @@ export function OrderDetailPage({
             }
         }
 
-        const silent = silentReloadRef.current;
-        silentReloadRef.current = false;
-        void loadDetail(silent);
+        void loadDetail(false);
 
         return () => {
             cancelled = true;
+
+            if (timer !== undefined) {
+                window.clearTimeout(timer);
+            }
         };
-    }, [orderId, tab, member, expireSession, reloadKey]);
-
-    useEffect(() => {
-        if (!tradeSyncPending) {
-            return;
-        }
-
-        const timer = window.setTimeout(() => {
-            silentReloadRef.current = true;
-            setReloadKey((key) => key + 1);
-        }, TRADE_SYNC_POLL_INTERVAL_MS);
-
-        return () => {
-            window.clearTimeout(timer);
-        };
-    }, [tradeSyncPending, reloadKey]);
+    }, [orderId, tab, member, expireSession, reloadKey, readPaymentUuidHint]);
 
     useEffect(() => {
         let cancelled = false;
@@ -308,7 +344,11 @@ export function OrderDetailPage({
 
                 if (paymentRefreshRefundUuidRef.current !== result.detail.refundUuid) {
                     try {
-                        const nextOrder = await getOrderById(order.id, order.tab);
+                        const nextOrder = await getOrderById(
+                            order.id,
+                            order.tab,
+                            readPaymentUuidHint(),
+                        );
 
                         if (!cancelled && nextOrder) {
                             paymentRefreshRefundUuidRef.current = result.detail.refundUuid;
@@ -336,7 +376,7 @@ export function OrderDetailPage({
                 window.clearTimeout(timer);
             }
         };
-    }, [member, order, expireSession, reloadKey]);
+    }, [member, order, expireSession, reloadKey, readPaymentUuidHint]);
 
     const handleExpired = useCallback(
         (detail: string) => {
@@ -481,7 +521,7 @@ export function OrderDetailPage({
             clearRefundIdempotencyKey(order.paymentUuid);
 
             try {
-                const nextOrder = await getOrderById(order.id, order.tab);
+                const nextOrder = await getOrderById(order.id, order.tab, readPaymentUuidHint());
 
                 if (nextOrder) {
                     paymentRefreshRefundUuidRef.current = result.refund.refundUuid;
@@ -603,8 +643,9 @@ export function OrderDetailPage({
                             </p>
                         ) : null}
                         {tradeSyncTimedOut &&
-                        order.paymentStatusCode === "SUCCEEDED" &&
-                        !isPaidTradePhase(order.phase) ? (
+                        order.phase === "AWAITING_PAYMENT" &&
+                        (order.paymentStatusCode === "SUCCEEDED" ||
+                            Boolean(readPaymentUuidHint())) ? (
                             <p className="text-sm leading-6 text-[#6B678A]">
                                 결제는 승인됐지만 거래 상태가 아직 결제 대기예요. 잠시 후 주문
                                 상세를 다시 열어 확인해 주세요.
