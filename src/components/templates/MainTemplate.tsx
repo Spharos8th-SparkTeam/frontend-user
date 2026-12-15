@@ -14,7 +14,8 @@ import { Footer } from "@/components/organisms/Footer";
 import { Header } from "@/components/organisms/Header";
 import { LoginRequiredDialog } from "@/components/organisms/LoginRequiredDialog";
 import type { HeaderAccountActions } from "@/components/organisms/HeaderMain";
-import { CategoryNav } from "@/components/organisms/CategoryNav";
+import { CategoryNav, type CategoryNavItem } from "@/components/organisms/CategoryNav";
+import { MobileHeaderDrawer } from "@/components/organisms/MobileHeaderDrawer";
 import { isMemberOnlyPath, shouldAutoRedirectMemberPath } from "@/features/auth/model/MemberPath";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
 import { useUnreadChatCount } from "@/features/chat/api/GetChatList";
@@ -91,6 +92,25 @@ function MemberAccessGate({ children }: { children: ReactNode }) {
     return children;
 }
 
+function buildCategoryNavItems(
+    pathname: string | undefined,
+    categories: ProductCategoryLink[],
+    locale: LocaleId,
+): CategoryNavItem[] {
+    return [
+        {
+            href: `/c/${CATEGORY_ALL_SLUG}`,
+            label: translate(locale, "categoryAllProducts"),
+            current: pathname === `/c/${CATEGORY_ALL_SLUG}`,
+        },
+        ...categories.map((category) => ({
+            href: category.href,
+            label: translateCategoryLabel(locale, category.slug || category.label),
+            current: pathname === category.href,
+        })),
+    ];
+}
+
 function CategoryLinks({
     label,
     pathname,
@@ -105,18 +125,7 @@ function CategoryLinks({
     return (
         <CategoryNav
             label={label}
-            categories={[
-                {
-                    href: `/c/${CATEGORY_ALL_SLUG}`,
-                    label: translate(locale, "categoryAllProducts"),
-                    current: pathname === `/c/${CATEGORY_ALL_SLUG}`,
-                },
-                ...categories.map((category) => ({
-                    href: category.href,
-                    label: translateCategoryLabel(locale, category.slug || category.label),
-                    current: pathname === category.href,
-                })),
-            ]}
+            categories={buildCategoryNavItems(pathname, categories, locale)}
         />
     );
 }
@@ -134,6 +143,46 @@ function CurrentCategoryLinks({
 
     return (
         <CategoryLinks label={label} pathname={pathname} categories={categories} locale={locale} />
+    );
+}
+
+function CurrentMobileHeaderDrawer({
+    menuLabel,
+    closeLabel,
+    categoryLabel,
+    categories,
+    locale,
+    languageLabel,
+    language,
+    languageOptions,
+    onLanguageChange,
+    accountActions,
+}: {
+    menuLabel: string;
+    closeLabel: string;
+    categoryLabel: string;
+    categories: ProductCategoryLink[];
+    locale: LocaleId;
+    languageLabel: string;
+    language: string;
+    languageOptions: { value: string; label: string }[];
+    onLanguageChange: (value: string) => void;
+    accountActions: HeaderAccountActions;
+}) {
+    const pathname = usePathname();
+
+    return (
+        <MobileHeaderDrawer
+            menuLabel={menuLabel}
+            closeLabel={closeLabel}
+            categoryLabel={categoryLabel}
+            categories={buildCategoryNavItems(pathname, categories, locale)}
+            languageLabel={languageLabel}
+            language={language}
+            languageOptions={languageOptions}
+            onLanguageChange={onLanguageChange}
+            accountActions={accountActions}
+        />
     );
 }
 
@@ -182,6 +231,7 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
               account: "member",
               sellHref: "/sell",
               sellLabel: translate(locale, "sell"),
+              registerProductLabel: translate(locale, "registerProduct"),
               notificationLabel: translate(locale, "notification"),
               chatLabel: translate(locale, "chat"),
               chatCount: unreadChatCount,
@@ -214,7 +264,7 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
 
     return (
         <PageLocaleContext.Provider value={locale}>
-            <div className="flex min-h-full flex-col text-clay-navy">
+            <div className="flex min-h-full min-w-0 max-w-full flex-col overflow-x-clip text-clay-navy">
                 <Header
                     searchLabel={translate(locale, "search")}
                     searchValue={query}
@@ -239,26 +289,70 @@ export function MainTemplate({ children, categories, categoryMessage }: MainTemp
                         label: item.label,
                     }))}
                     onLanguageChange={(value) => setLocale(value as LocaleId)}
+                    closeLabel={translate(locale, "close")}
+                    mobileMenu={
+                        <Suspense
+                            fallback={
+                                <MobileHeaderDrawer
+                                    menuLabel={translate(locale, "menu")}
+                                    closeLabel={translate(locale, "close")}
+                                    categoryLabel={translate(locale, "categoryNav")}
+                                    categories={buildCategoryNavItems(
+                                        undefined,
+                                        categories,
+                                        locale,
+                                    )}
+                                    languageLabel={translate(locale, "language")}
+                                    language={locale}
+                                    languageOptions={LOCALE_LIST.map((item) => ({
+                                        value: item.id,
+                                        label: item.label,
+                                    }))}
+                                    onLanguageChange={(value) => setLocale(value as LocaleId)}
+                                    accountActions={accountActions}
+                                />
+                            }
+                        >
+                            <CurrentMobileHeaderDrawer
+                                menuLabel={translate(locale, "menu")}
+                                closeLabel={translate(locale, "close")}
+                                categoryLabel={translate(locale, "categoryNav")}
+                                categories={categories}
+                                locale={locale}
+                                languageLabel={translate(locale, "language")}
+                                language={locale}
+                                languageOptions={LOCALE_LIST.map((item) => ({
+                                    value: item.id,
+                                    label: item.label,
+                                }))}
+                                onLanguageChange={(value) => setLocale(value as LocaleId)}
+                                accountActions={accountActions}
+                            />
+                        </Suspense>
+                    }
                     categoryNav={
                         <>
                             {categoryMessage ? (
                                 <p className="pt-3 text-sm text-[#6B678A]">{categoryMessage}</p>
                             ) : null}
-                            <Suspense
-                                fallback={
-                                    <CategoryLinks
+                            {/* 모바일 카테고리는 사이드 메뉴에서 고르고, 데스크톱은 가로 칩을 유지한다. */}
+                            <div className="hidden sm:block">
+                                <Suspense
+                                    fallback={
+                                        <CategoryLinks
+                                            label={translate(locale, "categoryNav")}
+                                            categories={categories}
+                                            locale={locale}
+                                        />
+                                    }
+                                >
+                                    <CurrentCategoryLinks
                                         label={translate(locale, "categoryNav")}
                                         categories={categories}
                                         locale={locale}
                                     />
-                                }
-                            >
-                                <CurrentCategoryLinks
-                                    label={translate(locale, "categoryNav")}
-                                    categories={categories}
-                                    locale={locale}
-                                />
-                            </Suspense>
+                                </Suspense>
+                            </div>
                         </>
                     }
                 />

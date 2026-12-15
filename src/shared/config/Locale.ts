@@ -28,12 +28,15 @@ type MessageKey =
     | "searchPlaceholder"
     | "empty"
     | "sell"
+    | "registerProduct"
     | "login"
     | "signup"
     | "logout"
     | "notification"
     | "chat"
     | "language"
+    | "menu"
+    | "close"
     | "viewAll"
     | "popularTitle"
     | "popularLede"
@@ -120,12 +123,15 @@ const MESSAGE_MAP: Record<LocaleId, Record<MessageKey, string>> = {
         searchPlaceholder: "상품명을 검색해보세요",
         empty: "찾는 매물이 없어요.",
         sell: "판매하기",
+        registerProduct: "상품등록하기",
         login: "로그인",
         signup: "회원가입",
         logout: "로그아웃",
         notification: "알림",
         chat: "채팅",
         language: "언어",
+        menu: "메뉴",
+        close: "닫기",
         viewAll: "전체보기",
         popularTitle: "인기상품",
         popularLede: "찜이 많은 순이고, 같으면 조회수가 높은 순이에요.",
@@ -212,12 +218,15 @@ const MESSAGE_MAP: Record<LocaleId, Record<MessageKey, string>> = {
         searchPlaceholder: "Search by product name",
         empty: "No matching listings found.",
         sell: "Sell",
+        registerProduct: "List item",
         login: "Log in",
         signup: "Sign up",
         logout: "Log out",
         notification: "Notifications",
         chat: "Chat",
         language: "Language",
+        menu: "Menu",
+        close: "Close",
         viewAll: "View all",
         popularTitle: "Popular",
         popularLede: "Sorted by favorites, then by views.",
@@ -303,12 +312,15 @@ const MESSAGE_MAP: Record<LocaleId, Record<MessageKey, string>> = {
         searchPlaceholder: "请输入商品名称搜索",
         empty: "没有找到相关商品。",
         sell: "出售",
+        registerProduct: "发布商品",
         login: "登录",
         signup: "注册",
         logout: "退出登录",
         notification: "通知",
         chat: "聊天",
         language: "语言",
+        menu: "菜单",
+        close: "关闭",
         viewAll: "查看全部",
         popularTitle: "热门商品",
         popularLede: "按收藏数排序，相同时按浏览量排序。",
@@ -394,12 +406,15 @@ const MESSAGE_MAP: Record<LocaleId, Record<MessageKey, string>> = {
         searchPlaceholder: "商品名で検索してください",
         empty: "該当する出品がありません。",
         sell: "出品する",
+        registerProduct: "商品を登録する",
         login: "ログイン",
         signup: "会員登録",
         logout: "ログアウト",
         notification: "お知らせ",
         chat: "チャット",
         language: "言語",
+        menu: "メニュー",
+        close: "閉じる",
         viewAll: "すべて見る",
         popularTitle: "人気商品",
         popularLede: "お気に入り数順、同数なら閲覧数順です。",
