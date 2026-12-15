@@ -62,6 +62,8 @@ export type Order = {
     // 화면 라벨. 결제 서비스 원장 코드는 paymentStatusCode에 둔다.
     paymentStatus?: string;
     paymentStatusCode?: string;
+    // 구매/배송 거래의 paymentStatus 원본. PAID·REFUNDED 등.
+    tradePaymentStatus?: string;
     paymentAmount?: number;
     paymentCurrencyCode?: string;
     paidAt?: string;
@@ -154,8 +156,73 @@ export function matchesOrderFilter(order: Order, filter: OrderFilter): boolean {
     return SALE_COMPLETED.has(order.status);
 }
 
+export function isRefundedTradePayment(order: Order): boolean {
+    return order.tradePaymentStatus === "REFUNDED" || order.paymentStatusCode === "REFUNDED";
+}
+
+// 결제 원장 조회가 일시 실패해도 이미 확인한 환불 완료 표시를 유지한다.
+export function keepConfirmedRefundedPayment(previous: Order | null, next: Order): Order {
+    if (!previous || previous.id !== next.id) {
+        return next;
+    }
+
+    const previousLedgerRefunded = previous.paymentStatusCode === "REFUNDED";
+    const nextLedgerRefunded = next.paymentStatusCode === "REFUNDED";
+    const previousTradeRefunded = previous.tradePaymentStatus === "REFUNDED";
+    const nextTradeRefunded = next.tradePaymentStatus === "REFUNDED";
+    const confirmedRefunded =
+        previousLedgerRefunded || previousTradeRefunded || nextLedgerRefunded || nextTradeRefunded;
+
+    if (!confirmedRefunded) {
+        return next;
+    }
+
+    // 한 번 확인한 환불 완료 원장은 이후 조회 실패·지연으로 SUCCEEDED로 되돌리지 않는다.
+    const keepLedger = previousLedgerRefunded && !nextLedgerRefunded;
+
+    return {
+        ...next,
+        paymentUuid: next.paymentUuid ?? previous.paymentUuid,
+        paymentMethod: next.paymentMethod ?? previous.paymentMethod,
+        paymentStatus: keepLedger
+            ? (previous.paymentStatus ?? next.paymentStatus)
+            : next.paymentStatusCode
+              ? next.paymentStatus
+              : (previous.paymentStatus ?? next.paymentStatus),
+        paymentStatusCode: keepLedger
+            ? previous.paymentStatusCode
+            : (next.paymentStatusCode ?? previous.paymentStatusCode),
+        paymentAmount: next.paymentAmount ?? previous.paymentAmount,
+        paymentCurrencyCode: next.paymentCurrencyCode ?? previous.paymentCurrencyCode,
+        paidAt: next.paidAt ?? previous.paidAt,
+        paymentRefundedAt: next.paymentRefundedAt ?? previous.paymentRefundedAt,
+        paymentCancelledAt: next.paymentCancelledAt ?? previous.paymentCancelledAt,
+        tradePaymentStatus: nextTradeRefunded
+            ? next.tradePaymentStatus
+            : previousTradeRefunded
+              ? previous.tradePaymentStatus
+              : (next.tradePaymentStatus ?? previous.tradePaymentStatus),
+    };
+}
+
+export function applyRefundedPaymentStatus(order: Order): Order {
+    if (order.paymentStatusCode === "REFUNDED") {
+        return order;
+    }
+
+    return {
+        ...order,
+        paymentStatusCode: "REFUNDED",
+        paymentStatus: "환불 완료",
+    };
+}
+
 export function canConfirmPurchase(order: Order): boolean {
     if (order.tab !== ORDER_TAB.BUY) {
+        return false;
+    }
+
+    if (isRefundedTradePayment(order)) {
         return false;
     }
 
@@ -198,6 +265,10 @@ export function canWriteReview(order: Order): boolean {
 }
 
 export function canRegisterShipment(order: Order): boolean {
+    if (isRefundedTradePayment(order) || order.tradePaymentStatus === "REFUND_PENDING") {
+        return false;
+    }
+
     // 운송장 등록은 판매자·결제 완료(PAID)만 받는다. 등록 뒤에는 SHIPPING이 된다.
     return order.tab === ORDER_TAB.SALE && order.phase === "PAID" && !order.trackingNumber;
 }

@@ -52,7 +52,7 @@ export function isBlockingRefundStatus(status: string): boolean {
     return status !== "" && status !== REFUND_STATUS.FAILED;
 }
 
-// 구매 상태 검증·거래 동기화 전까지 환불 요청을 연다. 기본값은 꺼 둔다.
+// 화면 환불 요청은 플래그가 true일 때만 연다. 운영 기본값은 꺼 둔다.
 export function isPaymentRefundRequestEnabled(): boolean {
     return process.env.NEXT_PUBLIC_PAYMENT_REFUND_ENABLED === "true";
 }
@@ -61,6 +61,7 @@ export function canRequestPaymentRefund(input: {
     tab: string;
     paymentUuid?: string;
     paymentStatusCode?: string;
+    tradePaymentStatus?: string;
     refundLookup: RefundLookupState;
     refundStatus?: string;
 }): boolean {
@@ -68,7 +69,11 @@ export function canRequestPaymentRefund(input: {
         return false;
     }
 
-    // 결제 원장이 SUCCEEDED일 때만 신규 환불을 받는다. 구매 상태 검증은 후속이다.
+    if (input.tradePaymentStatus === "REFUNDED" || input.paymentStatusCode === "REFUNDED") {
+        return false;
+    }
+
+    // 결제 원장이 SUCCEEDED일 때만 신규 환불을 받는다. 결제 서비스는 거래 단계를 아직 검증하지 않는다.
     if (input.paymentStatusCode !== "SUCCEEDED") {
         return false;
     }
