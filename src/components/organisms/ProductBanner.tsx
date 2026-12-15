@@ -90,7 +90,8 @@ export function ProductBanner({ label, products, locale }: ProductBannerProps) {
             <div className="relative w-full">
                 <Carousel
                     opts={{
-                        align: (viewSize, snapSize) => (viewSize - (snapSize - 8)) / 2,
+                        align: (viewSize: number, snapSize: number) =>
+                            (viewSize - (snapSize - 8)) / 2,
                         loop,
                         containScroll: false,
                     }}

@@ -29,7 +29,7 @@ export function HeroSection({
             </div>
             <div className="flex shrink-0 flex-wrap gap-2">
                 <Button href={primaryAction.href}>{primaryAction.label}</Button>
-                <Button href={secondaryAction.href} variant="outline">
+                <Button href={secondaryAction.href} variant="secondary">
                     {secondaryAction.label}
                 </Button>
             </div>
