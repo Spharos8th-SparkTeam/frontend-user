@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { PageSkeleton } from "@/components/organisms/PageSkeleton";
 import { PaymentResultPage } from "@/components/pages/PaymentResultPage";
 
 export const metadata: Metadata = {
@@ -8,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function Page() {
     return (
-        <Suspense fallback={<p className="text-sm text-clay-muted">결제 결과를 불러오는 중</p>}>
+        <Suspense fallback={<PageSkeleton label="결제 결과를 불러오는 중" />}>
             <PaymentResultPage kind="cancel" />
         </Suspense>
     );

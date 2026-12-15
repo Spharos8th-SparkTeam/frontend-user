@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { PageSkeleton } from "@/components/organisms/PageSkeleton";
 import { PaymentCheckoutPage } from "@/components/pages/PaymentCheckoutPage";
 
 type PaymentCheckoutRouteProps = {
@@ -19,7 +20,7 @@ export async function generateMetadata({
 
 export default function Page({ params }: PaymentCheckoutRouteProps) {
     return (
-        <Suspense fallback={<p className="text-sm text-clay-muted">결제 정보를 불러오는 중</p>}>
+        <Suspense fallback={<PageSkeleton label="결제 정보를 불러오는 중" />}>
             <PaymentCheckoutRoute params={params} />
         </Suspense>
     );

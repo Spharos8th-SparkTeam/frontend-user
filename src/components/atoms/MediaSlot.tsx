@@ -39,7 +39,7 @@ export function MediaSlot({
                     className="object-cover"
                 />
                 {badge ? (
-                    <span className="absolute left-2 top-2 rounded-md bg-[#29264B] /80 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                    <span className="absolute left-2 top-2 rounded-md bg-[#1c1917] /80 px-1.5 py-0.5 text-[10px] font-medium text-white">
                         {badge}
                     </span>
                 ) : null}
@@ -52,9 +52,9 @@ export function MediaSlot({
             htmlFor={id}
             className="flex aspect-[4/5] cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-clay-line bg-[#FFFFFF] px-3 text-center"
         >
-            <Icon name="plus" className="h-5 w-5 text-[#6B678A]" />
-            <span className="text-xs text-[#6B678A]">{actionLabel}</span>
-            {countLabel ? <span className="text-[11px] text-[#9A96B0]">{countLabel}</span> : null}
+            <Icon name="plus" className="h-5 w-5 text-[#6f6a63]" />
+            <span className="text-xs text-[#6f6a63]">{actionLabel}</span>
+            {countLabel ? <span className="text-[11px] text-[#8a847c]">{countLabel}</span> : null}
             <input
                 id={id}
                 type="file"

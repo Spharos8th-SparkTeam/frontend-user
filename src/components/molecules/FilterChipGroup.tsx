@@ -27,8 +27,8 @@ export function FilterChipGroup({ label, value, options, onChange }: FilterChipG
                             onClick={() => onChange(option.value)}
                             className={
                                 selected
-                                    ? "inline-flex min-w-0 max-w-full items-center gap-1 rounded-full bg-[#8454E8] px-3 py-1.5 text-sm font-semibold text-white whitespace-normal shadow-clay-sm"
-                                    : "inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border border-clay-line bg-white/80 px-3 py-1.5 text-sm text-clay-navy whitespace-normal shadow-clay-sm"
+                                    ? "inline-flex min-w-0 max-w-full items-center gap-1 rounded-lg bg-foreground px-3 py-1.5 text-sm font-medium text-background whitespace-normal"
+                                    : "inline-flex min-w-0 max-w-full items-center gap-1 rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-foreground whitespace-normal"
                             }
                         >
                             {selected ? <span aria-hidden="true">✓</span> : null}

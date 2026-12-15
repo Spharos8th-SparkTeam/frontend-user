@@ -16,7 +16,7 @@ type SocialAuthGroupProps = {
 export function SocialAuthGroup({ title, options, onSelect }: SocialAuthGroupProps) {
     return (
         <div>
-            <p className="text-center text-sm text-[#6B678A]">{title}</p>
+            <p className="text-center text-sm text-[#6f6a63]">{title}</p>
             <div className="mt-3 flex flex-col gap-2">
                 {options.map((option) => (
                     <Button

@@ -1,5 +1,4 @@
-import { NavLink } from "@/components/atoms/NavLink";
-import { Text } from "@/components/atoms/Text";
+import Link from "@/components/atoms/AppLink";
 
 export type FooterLink = {
     href: string;
@@ -9,16 +8,28 @@ export type FooterLink = {
 type FooterLinkGroupProps = {
     title: string;
     links: FooterLink[];
+    inverse?: boolean;
 };
 
-export function FooterLinkGroup({ title, links }: FooterLinkGroupProps) {
+export function FooterLinkGroup({ title, links, inverse = false }: FooterLinkGroupProps) {
     return (
         <div>
-            <Text variant="caption">{title}</Text>
+            <p className={inverse ? "text-sm font-semibold text-white" : "text-sm font-semibold text-foreground"}>
+                {title}
+            </p>
             <ul className="mt-3 space-y-2">
                 {links.map((link) => (
                     <li key={`${link.href}-${link.label}`}>
-                        <NavLink href={link.href}>{link.label}</NavLink>
+                        <Link
+                            href={link.href}
+                            className={
+                                inverse
+                                    ? "text-sm text-white/65 hover:text-white"
+                                    : "text-sm text-muted-foreground hover:text-foreground"
+                            }
+                        >
+                            {link.label}
+                        </Link>
                     </li>
                 ))}
             </ul>

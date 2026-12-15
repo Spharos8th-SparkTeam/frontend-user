@@ -61,7 +61,7 @@ export function searchProductSuggestionList(keyword: string): Product[] {
     const query = keyword.trim().toLowerCase();
 
     if (!query) {
-        return [];
+        return PRODUCT_MOCK_LIST.slice(0, 6);
     }
 
     return PRODUCT_MOCK_LIST.filter((product) => product.title.toLowerCase().includes(query)).slice(

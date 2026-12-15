@@ -12,8 +12,8 @@ export default function Page() {
         <Suspense
             fallback={
                 <div className="mx-auto flex w-full max-w-xl flex-col gap-3 pt-16 text-center">
-                    <p className="text-lg font-semibold text-[#2F2A44]">Google 회원가입</p>
-                    <p className="text-sm text-[#6B678A]">약관을 불러오는 중이에요.</p>
+                    <p className="text-lg font-semibold text-[#1c1917]">Google 회원가입</p>
+                    <p className="text-sm text-[#6f6a63]">약관을 불러오는 중이에요.</p>
                 </div>
             }
         >

@@ -8,7 +8,7 @@ type ProductMetaProps = {
 export function ProductMeta({ category, country }: ProductMetaProps) {
     return (
         <div className="flex flex-wrap items-center gap-1.5">
-            <Text variant="catalog" className="min-w-0">
+            <Text variant="catalog" className="min-w-0 truncate">
                 {category}
             </Text>
             {country ? (

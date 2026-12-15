@@ -10,11 +10,13 @@ import {
     Link2,
     List,
     ListOrdered,
+    Menu,
     MessageCircle,
     Pencil,
     Plus,
     Search,
     Underline,
+    X,
     type LucideIcon,
 } from "lucide-react";
 
@@ -35,6 +37,8 @@ const ICON_MAP = {
     list: List,
     listOrdered: ListOrdered,
     link: Link2,
+    menu: Menu,
+    close: X,
 } as const satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICON_MAP;

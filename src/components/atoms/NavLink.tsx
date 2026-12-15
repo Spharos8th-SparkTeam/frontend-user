@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/atoms/AppLink";
 import type { ReactNode } from "react";
 
 type NavLinkProps = {
@@ -15,7 +15,7 @@ export function NavLink({ href, children, current = false, className = "" }: Nav
             aria-current={current ? "page" : undefined}
             className={`text-sm font-semibold ${
                 className ||
-                (current ? "text-[#29264B]" : "text-[#6B678A] hover:text-[#29264B]")
+                (current ? "text-[#1c1917]" : "text-[#6f6a63] hover:text-[#1c1917]")
             }`}
         >
             {children}

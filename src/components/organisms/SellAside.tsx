@@ -63,7 +63,7 @@ export function SellAside({
                                 className="object-cover"
                             />
                         ) : null}
-                        <span className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-[#6B678A]">
+                        <span className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-[#6f6a63]">
                             <Icon name="heart" className="h-4 w-4" />
                         </span>
                     </div>
@@ -74,13 +74,13 @@ export function SellAside({
                     ) : null}
                     <p
                         className={`mt-1 text-sm font-medium leading-5 ${
-                            title ? "text-[#29264B]" : "text-[#9A96B0]"
+                            title ? "text-[#1c1917]" : "text-[#8a847c]"
                         }`}
                     >
                         {title || titlePlaceholder}
                     </p>
                     <div className="mt-2 flex items-center justify-between">
-                        <p className="text-lg font-semibold text-[#29264B]">{price}</p>
+                        <p className="text-lg font-semibold text-[#1c1917]">{price}</p>
                         <Badge
                             kind="status"
                             status={STATUS_BY_LABEL[statusLabel] ?? "onSale"}

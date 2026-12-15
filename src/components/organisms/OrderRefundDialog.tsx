@@ -126,7 +126,7 @@ export function OrderRefundDialog({
     }
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#29264B]/40 px-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1c1917]/40 px-4">
             <div
                 ref={dialogRef}
                 role="dialog"
@@ -137,12 +137,12 @@ export function OrderRefundDialog({
                 <h2 id={titleId} className="text-base font-semibold text-clay-navy">
                     결제 환불
                 </h2>
-                <p className="mt-2 text-sm leading-6 text-[#6B678A]">
+                <p className="mt-2 text-sm leading-6 text-[#6f6a63]">
                     {productTitle} 결제를 전액 환불할까요? 구매·배송 상태 검증이 맞춰진 뒤에만
                     요청을 받아요.
                 </p>
                 {errorMessage ? (
-                    <p className="mt-4 text-sm text-[#8454E8]">{errorMessage}</p>
+                    <p className="mt-4 text-sm text-[#8c4a32]">{errorMessage}</p>
                 ) : null}
                 <div className="mt-4">
                     <FormField id={reasonId} label="환불 사유" required hint="최대 500자">
@@ -157,7 +157,7 @@ export function OrderRefundDialog({
                             disabled={reasonLocked || submitting}
                         />
                         {reasonLocked ? (
-                            <p className="mt-2 text-xs leading-5 text-[#6B678A]">
+                            <p className="mt-2 text-xs leading-5 text-[#6f6a63]">
                                 이전 환불 요청과 같은 사유로 다시 시도해요.
                             </p>
                         ) : null}

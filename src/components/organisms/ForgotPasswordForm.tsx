@@ -66,7 +66,7 @@ export function ForgotPasswordForm({
 
     return (
         <form
-            className="space-y-5 clay-panel rounded-clay p-5 sm:p-6"
+            className="space-y-5 rounded-lg border border-border bg-card p-5 shadow-sm sm:p-6"
             onSubmit={(event) => {
                 event.preventDefault();
 
@@ -122,7 +122,7 @@ export function ForgotPasswordForm({
                     </Button>
                 </div>
             </div>
-            {codeRemainLabel ? <p className="text-xs text-[#6B678A]">{codeRemainLabel}</p> : null}
+            {codeRemainLabel ? <p className="text-xs text-[#6f6a63]">{codeRemainLabel}</p> : null}
 
             <FormField id={passwordId} label="새 비밀번호" hint={passwordHint} required>
                 <PasswordField
@@ -153,7 +153,7 @@ export function ForgotPasswordForm({
                 />
             </FormField>
 
-            {error ? <p className="text-sm text-[#8454E8]">{error}</p> : null}
+            {error ? <p className="text-sm text-[#8c4a32]">{error}</p> : null}
             {success ? <p className="text-sm text-[#2F7D4A]">{success}</p> : null}
 
             <Button type="submit" variant="primary" className="w-full" disabled={pending}>

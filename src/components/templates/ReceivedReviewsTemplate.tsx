@@ -21,7 +21,7 @@ export function ReceivedReviewsTemplate({
                 <Text variant="eyebrow">REVIEWS</Text>
                 <Heading level="h2">받은 리뷰</Heading>
                 {description ? (
-                    <p className="text-sm leading-6 text-[#6B678A]">{description}</p>
+                    <p className="text-sm leading-6 text-[#6f6a63]">{description}</p>
                 ) : null}
                 <p className="text-sm font-medium text-clay-navy">{summary}</p>
             </header>

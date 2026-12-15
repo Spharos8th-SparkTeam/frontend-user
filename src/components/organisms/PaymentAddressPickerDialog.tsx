@@ -19,7 +19,7 @@ export function PaymentAddressPickerDialog({
     onManage,
 }: PaymentAddressPickerDialogProps) {
     return (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#29264B]/35 p-4 sm:items-center">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#1c1917]/35 p-4 sm:items-center">
             <div
                 role="dialog"
                 aria-modal="true"

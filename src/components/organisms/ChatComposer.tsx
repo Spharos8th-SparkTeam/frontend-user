@@ -37,20 +37,20 @@ export function ChatComposer({
 
     return (
         <div className="border-t border-clay-line bg-white px-4 py-3">
-            {freezeMessage ? <p className="mb-2 text-xs text-[#8454E8]">{freezeMessage}</p> : null}
+            {freezeMessage ? <p className="mb-2 text-xs text-[#8c4a32]">{freezeMessage}</p> : null}
             {attachments.length > 0 && !attachDisabled ? (
                 <ul className="mb-2 flex flex-wrap gap-2">
                     {attachments.map((file) => (
                         <li
                             key={file.id}
-                            className="inline-flex items-center gap-2 rounded-full border border-clay-line bg-white/80 px-3 py-1 text-xs text-[#6B678A]"
+                            className="inline-flex items-center gap-2 rounded-full border border-clay-line bg-white/80 px-3 py-1 text-xs text-[#6f6a63]"
                         >
                             <span>
                                 {file.kind === "video" ? "동영상" : "사진"} · {file.name}
                             </span>
                             <button
                                 type="button"
-                                className="text-[#8454E8]"
+                                className="text-[#8c4a32]"
                                 onClick={() => onRemoveAttachment(file.id)}
                             >
                                 삭제
@@ -64,9 +64,9 @@ export function ChatComposer({
                     <>
                         <label
                             htmlFor={fileId}
-                            className={`mb-1 inline-flex items-center justify-center rounded-full border border-clay-line bg-white/90 px-3 py-2 text-xs font-medium text-[#29264B] ${
+                            className={`mb-1 inline-flex items-center justify-center rounded-full border border-clay-line bg-white/90 px-3 py-2 text-xs font-medium text-[#1c1917] ${
                                 canAttach
-                                    ? "cursor-pointer hover:bg-[#FFF8F2]"
+                                    ? "cursor-pointer hover:bg-[#f4f1eb]"
                                     : "cursor-not-allowed opacity-50"
                             }`}
                         >
@@ -93,7 +93,7 @@ export function ChatComposer({
                     maxLength={CHAT_MESSAGE_MAX_LENGTH}
                     disabled={disabled}
                     placeholder="메시지를 입력해 주세요"
-                    className="max-h-28 min-h-10 flex-1 resize-none rounded-2xl border border-clay-line bg-white/90 shadow-clay-sm px-4 py-2.5 text-sm text-[#29264B] outline-none placeholder:text-[#9A96B0] focus:border-[#DCCBFF]"
+                    className="max-h-28 min-h-10 flex-1 resize-none rounded-2xl border border-clay-line bg-white/90 shadow-clay-sm px-4 py-2.5 text-sm text-[#1c1917] outline-none placeholder:text-[#8a847c] focus:border-[#e7e1d6]"
                     onChange={(event) =>
                         onChange(event.target.value.slice(0, CHAT_MESSAGE_MAX_LENGTH))
                     }
@@ -122,7 +122,7 @@ export function ChatComposer({
                     보내기
                 </Button>
             </div>
-            <p className="mt-2 text-[11px] text-[#6B678A]">
+            <p className="mt-2 text-[11px] text-[#6f6a63]">
                 {attachDisabled
                     ? "첨부 업로드를 사용할 수 없어요. 텍스트만 보낼 수 있어요."
                     : `메시지는 최대 ${CHAT_MESSAGE_MAX_LENGTH}자 · 사진·동영상은 최대 ${CHAT_MEDIA_MAX}개 · png, jpg, jpeg, mp4, mov`}

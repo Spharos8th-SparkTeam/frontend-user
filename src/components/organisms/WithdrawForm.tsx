@@ -60,7 +60,7 @@ export function WithdrawForm({
             }}
         >
             {mockNotice ? (
-                <p className="rounded-2xl bg-[#FFF8F2] px-4 py-3 text-xs leading-5 text-[#6B678A]">
+                <p className="rounded-2xl bg-[#f4f1eb] px-4 py-3 text-xs leading-5 text-[#6f6a63]">
                     {mockNotice}
                 </p>
             ) : null}
@@ -110,7 +110,7 @@ export function WithdrawForm({
                     </Button>
                 </div>
             </div>
-            {codeRemainLabel ? <p className="text-xs text-[#6B678A]">{codeRemainLabel}</p> : null}
+            {codeRemainLabel ? <p className="text-xs text-[#6f6a63]">{codeRemainLabel}</p> : null}
 
             <FormField id={passwordId} label="현재 비밀번호" required>
                 <PasswordField
@@ -123,12 +123,12 @@ export function WithdrawForm({
                 />
             </FormField>
 
-            <p className="rounded-2xl bg-[#FFF8F2] px-4 py-3 text-xs leading-5 text-[#6B678A]">
+            <p className="rounded-2xl bg-[#f4f1eb] px-4 py-3 text-xs leading-5 text-[#6f6a63]">
                 거래 기록이 있으면 이메일, 계좌, 주소는 암호화해 5년 보관합니다. 그 외 정보는 바로
                 삭제됩니다.
             </p>
 
-            {error ? <p className="text-sm text-[#8454E8]">{error}</p> : null}
+            {error ? <p className="text-sm text-[#8c4a32]">{error}</p> : null}
 
             <Button type="submit" variant="primary" className="w-full" disabled={blocked}>
                 {pending ? "탈퇴 처리 중" : "탈퇴"}

@@ -84,7 +84,7 @@ export function PasswordChangeForm({
             }}
         >
             {mockNotice ? (
-                <p className="rounded-2xl bg-[#FFF8F2] px-4 py-3 text-xs leading-5 text-[#6B678A]">
+                <p className="rounded-2xl bg-[#f4f1eb] px-4 py-3 text-xs leading-5 text-[#6f6a63]">
                     {mockNotice}
                 </p>
             ) : null}
@@ -145,7 +145,7 @@ export function PasswordChangeForm({
                     </Button>
                 </div>
             </div>
-            {codeRemainLabel ? <p className="text-xs text-[#6B678A]">{codeRemainLabel}</p> : null}
+            {codeRemainLabel ? <p className="text-xs text-[#6f6a63]">{codeRemainLabel}</p> : null}
 
             <FormField id={newPasswordId} label="새 비밀번호" hint={newPasswordHint} required>
                 <PasswordField
@@ -178,7 +178,7 @@ export function PasswordChangeForm({
                 />
             </FormField>
 
-            {error ? <p className="text-sm text-[#8454E8]">{error}</p> : null}
+            {error ? <p className="text-sm text-[#8c4a32]">{error}</p> : null}
             {success ? <p className="text-sm text-[#2F7D4A]">{success}</p> : null}
 
             <Button type="submit" variant="primary" className="w-full" disabled={blocked}>

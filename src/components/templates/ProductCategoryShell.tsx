@@ -2,7 +2,11 @@ import { Suspense, type ReactNode } from "react";
 import { connection } from "next/server";
 import { Logo } from "@/components/atoms/Logo";
 import { MainTemplate } from "@/components/templates/MainTemplate";
-import { getTopProductCategories } from "@/features/product/api/GetProductApi";
+import {
+    getMainPopularProducts,
+    getTopProductCategories,
+    type HomeProduct,
+} from "@/features/product/api/GetProductApi";
 
 type ProductCategoryShellProps = {
     children: ReactNode;
@@ -15,15 +19,13 @@ export function ProductCategoryShell({ children }: ProductCategoryShellProps) {
                 // fallback에 MainTemplate을 두면 usePathname이 동적 라우트 prerender를 막는다.
                 // 카테고리 조회 전에도 ReSpark 로고는 바로 보여 준다.
                 <div className="flex min-h-full flex-col text-clay-navy">
-                    <header className="sticky top-0 z-40 px-3 pt-3 sm:px-4 sm:pt-4">
-                        <div className="clay-panel mx-auto max-w-7xl rounded-[28px] px-4 sm:px-6">
-                            <div className="flex min-h-16 items-center py-2">
-                                <Logo />
-                            </div>
-                            <p className="pb-3 text-sm text-[#6B678A]">카테고리를 불러오는 중</p>
+                    <header className="sticky top-0 z-40 border-b border-border bg-background">
+                        <div className="mx-auto flex h-16 w-full max-w-6xl items-center px-4 sm:px-6">
+                            <Logo />
+                            <p className="sr-only">카테고리를 불러오는 중</p>
                         </div>
                     </header>
-                    <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 py-8 sm:px-6">
+                    <main className="mx-auto flex min-h-[70vh] w-full min-w-0 max-w-6xl flex-1 flex-col gap-8 px-4 py-8 sm:px-6">
                         {children}
                     </main>
                 </div>
@@ -39,17 +41,25 @@ async function ConnectedCategoryShell({ children }: ProductCategoryShellProps) {
     await connection();
 
     let categories: Awaited<ReturnType<typeof getTopProductCategories>> = [];
+    let featuredProducts: HomeProduct[] = [];
     let categoryMessage: string | undefined;
 
     try {
-        categories = await getTopProductCategories();
+        [categories, featuredProducts] = await Promise.all([
+            getTopProductCategories(),
+            getMainPopularProducts().catch(() => []),
+        ]);
     } catch (error) {
         categoryMessage =
             error instanceof Error ? error.message : "상품 카테고리를 불러오지 못했습니다.";
     }
 
     return (
-        <MainTemplate categories={categories} categoryMessage={categoryMessage}>
+        <MainTemplate
+            categories={categories}
+            categoryMessage={categoryMessage}
+            featuredProducts={featuredProducts}
+        >
             {children}
         </MainTemplate>
     );

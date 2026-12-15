@@ -16,7 +16,7 @@ export function ShopSanctionTemplate({ description, children }: ShopSanctionTemp
                 <Text variant="eyebrow">SANCTIONS</Text>
                 <Heading level="h2">내 상점 제재내역</Heading>
                 {description ? (
-                    <p className="max-w-2xl text-sm leading-6 text-[#6B678A]">{description}</p>
+                    <p className="max-w-2xl text-sm leading-6 text-[#6f6a63]">{description}</p>
                 ) : null}
             </header>
             {children}

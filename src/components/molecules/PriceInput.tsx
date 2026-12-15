@@ -16,8 +16,8 @@ export function PriceInput({
     prefix = "$",
 }: PriceInputProps) {
     return (
-        <div className="flex items-center rounded-2xl border border-clay-line bg-white/90 shadow-clay-sm focus-within:border-[#DCCBFF]">
-            <span className="pl-4 text-sm text-[#6B678A]" aria-hidden="true">
+        <div className="flex items-center rounded-2xl border border-clay-line bg-white/90 shadow-clay-sm focus-within:border-[#e7e1d6]">
+            <span className="pl-4 text-sm text-[#6f6a63]" aria-hidden="true">
                 {prefix}
             </span>
             <input
@@ -27,7 +27,7 @@ export function PriceInput({
                 placeholder={placeholder}
                 required={required}
                 onChange={(event) => onChange(event.target.value)}
-                className="w-full bg-transparent py-3 pr-4 pl-2 text-sm text-[#29264B] outline-none placeholder:text-[#9A96B0]"
+                className="w-full bg-transparent py-3 pr-4 pl-2 text-sm text-[#1c1917] outline-none placeholder:text-[#8a847c]"
             />
         </div>
     );

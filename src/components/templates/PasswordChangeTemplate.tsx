@@ -16,7 +16,7 @@ export function PasswordChangeTemplate({ description, children }: PasswordChange
                 <Text variant="eyebrow">PASSWORD</Text>
                 <Heading level="h2">비밀번호 변경</Heading>
                 {description ? (
-                    <p className="max-w-2xl text-sm leading-6 text-[#6B678A]">{description}</p>
+                    <p className="max-w-2xl text-sm leading-6 text-[#6f6a63]">{description}</p>
                 ) : null}
             </header>
             {children}

@@ -36,7 +36,7 @@ export function CategoryCatalog({
     loading = false,
 }: CategoryCatalogProps) {
     return (
-        <section aria-label={label}>
+        <section aria-label={label} className="@container">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-sm text-clay-navy">{countLabel}</p>
                 <SortTabs value={sort} options={sortOptions} onChange={onSortChange} />
@@ -56,9 +56,9 @@ export function CategoryCatalog({
                     </Text>
                 </div>
             ) : (
-                <ul className="mt-5 grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:grid-cols-5">
+                <ul className="mt-5 grid grid-cols-2 gap-3 @sm:grid-cols-3 @sm:gap-4 @2xl:grid-cols-4 @4xl:grid-cols-5">
                     {products.map((product) => (
-                        <li key={product.id}>
+                        <li key={product.id} className="min-w-0">
                             <ProductCard
                                 href={product.href}
                                 imageSrc={product.imageSrc}

@@ -68,7 +68,7 @@ export function ProductReportDialog({ productTitle, onClose, onSubmit }: Product
     }
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#29264B]/40 px-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1c1917]/40 px-4">
             <form
                 role="dialog"
                 aria-modal="true"
@@ -84,11 +84,11 @@ export function ProductReportDialog({ productTitle, onClose, onSubmit }: Product
                     onSubmit();
                 }}
             >
-                <h2 id={titleId} className="text-lg font-semibold text-[#29264B]">
+                <h2 id={titleId} className="text-lg font-semibold text-[#1c1917]">
                     상품 신고
                 </h2>
-                <p className="mt-1 text-sm text-[#6B678A]">{productTitle}</p>
-                <label htmlFor={contentId} className="mt-4 block text-xs text-[#6B678A]">
+                <p className="mt-1 text-sm text-[#6f6a63]">{productTitle}</p>
+                <label htmlFor={contentId} className="mt-4 block text-xs text-[#6f6a63]">
                     내용
                 </label>
                 <Textarea
@@ -103,9 +103,9 @@ export function ProductReportDialog({ productTitle, onClose, onSubmit }: Product
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
                         disabled={photos.length >= REPORT_PHOTO_LIMIT}
-                        className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-clay-line bg-[#FFF8F2] px-4 py-4 text-sm font-medium text-[#29264B] hover:bg-white disabled:cursor-not-allowed disabled:text-[#9A96B0]"
+                        className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-clay-line bg-[#f4f1eb] px-4 py-4 text-sm font-medium text-[#1c1917] hover:bg-white disabled:cursor-not-allowed disabled:text-[#8a847c]"
                     >
-                        <Icon name="camera" className="h-5 w-5 text-[#6B678A]" />
+                        <Icon name="camera" className="h-5 w-5 text-[#6f6a63]" />
                         사진 첨부하기 (최대 5장)
                     </button>
                     <input
@@ -137,7 +137,7 @@ export function ProductReportDialog({ productTitle, onClose, onSubmit }: Product
                                 <button
                                     type="button"
                                     onClick={() => removePhoto(photo.id)}
-                                    className="mt-1 text-xs text-[#6B678A] underline-offset-4 hover:underline"
+                                    className="mt-1 text-xs text-[#6f6a63] underline-offset-4 hover:underline"
                                 >
                                     삭제
                                 </button>
@@ -152,7 +152,7 @@ export function ProductReportDialog({ productTitle, onClose, onSubmit }: Product
                     <Button
                         type="submit"
                         disabled={!canSubmit}
-                        className="disabled:cursor-not-allowed disabled:bg-[#F0E4DA] disabled:text-[#6B678A]"
+                        className="disabled:cursor-not-allowed disabled:bg-[#F0E4DA] disabled:text-[#6f6a63]"
                     >
                         접수
                     </Button>

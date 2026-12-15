@@ -1,7 +1,7 @@
 "use client";
 
 import NextImage from "next/image";
-import Link from "next/link";
+import Link from "@/components/atoms/AppLink";
 import { useState } from "react";
 import type { ChatRoom } from "@/features/chat/model/Chat";
 import { getChatHref } from "@/features/chat/model/Chat";
@@ -41,19 +41,19 @@ export function ChatRoomItem({ room, active }: ChatRoomItemProps) {
             </div>
             <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-2">
-                    <p className="truncate text-sm font-semibold text-[#29264B]">{room.peerName}</p>
-                    <span className="shrink-0 text-[11px] text-[#6B678A]">
+                    <p className="truncate text-sm font-semibold text-[#1c1917]">{room.peerName}</p>
+                    <span className="shrink-0 text-[11px] text-[#6f6a63]">
                         {room.lastMessageAt}
                     </span>
                 </div>
-                <p className="mt-0.5 truncate text-xs text-[#6B678A]">
+                <p className="mt-0.5 truncate text-xs text-[#6f6a63]">
                     {title}
                     {room.productPrice != null ? ` · ${formatUsd(room.productPrice)}` : ""}
                 </p>
-                <p className="mt-1 line-clamp-1 text-sm text-[#6B678A]">{room.lastMessage}</p>
+                <p className="mt-1 line-clamp-1 text-sm text-[#6f6a63]">{room.lastMessage}</p>
             </div>
             {room.unreadCount > 0 ? (
-                <span className="mt-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#8454E8] px-1.5 text-[11px] font-medium text-white">
+                <span className="mt-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#8c4a32] px-1.5 text-[11px] font-medium text-white">
                     {room.unreadCount}
                 </span>
             ) : null}

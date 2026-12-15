@@ -101,7 +101,7 @@ export function BankAccountFormDialog({
     }
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#29264B]/40 px-4 py-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1c1917]/40 px-4 py-6">
             <form
                 ref={dialogRef}
                 role="dialog"

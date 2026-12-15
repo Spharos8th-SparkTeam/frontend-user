@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "@/components/atoms/AppLink";
 import { Button } from "@/components/atoms/Button";
 import { Input } from "@/components/atoms/Input";
+import { Logo } from "@/components/atoms/Logo";
 import { FormField } from "@/components/molecules/FormField";
 import { PasswordField } from "@/components/molecules/PasswordField";
-import { InlineLink } from "@/components/molecules/InlineLink";
-import { SocialAuthGroup, type SocialProvider } from "@/components/molecules/SocialAuthGroup";
-import { SignUpIntro } from "@/components/organisms/SignUpIntro";
+import type { SocialProvider } from "@/components/molecules/SocialAuthGroup";
 import { beginGoogleLogin } from "@/features/auth/api/GoogleAuthActions";
 import { readNextPath } from "@/features/auth/model/MemberPath";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
@@ -105,10 +105,14 @@ export function LoginPage() {
     }
 
     return (
-        <div className="mx-auto flex w-full max-w-xl flex-col gap-8 pt-8">
-            <SignUpIntro title="다시 만나서 반가워요" />
+        <div className="mx-auto w-full max-w-sm">
+            <Logo />
+            <h1 className="mt-8 text-2xl font-semibold tracking-tight text-foreground">로그인</h1>
+            <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                이메일로 들어오거나 Google 계정을 사용하세요.
+            </p>
             <form
-                className="space-y-6 clay-panel rounded-clay p-5 sm:p-6"
+                className="mt-8 space-y-5"
                 onSubmit={(event) => {
                     event.preventDefault();
                     void submit();
@@ -132,26 +136,75 @@ export function LoginPage() {
                         onChange={setPassword}
                     />
                 </FormField>
-                <p className="text-right text-sm text-[#6B678A]">
-                    <InlineLink href="/forgot">비밀번호 찾기</InlineLink>
-                </p>
-                {error ? <p className="text-sm text-[#8454E8]">{error}</p> : null}
-                <Button variant="accent" type="submit" className="w-full" disabled={pending}>
-                    {pending ? "로그인 중" : "이메일로 로그인"}
-                </Button>
-                <p className="text-center text-sm text-[#6B678A]">
-                    계정이 없으신가요? <InlineLink href="/signup">회원가입</InlineLink>
-                </p>
-                <div className="border-t border-clay-line pt-6">
-                    <SocialAuthGroup
-                        title="또는 소셜 계정으로 계속하기"
-                        options={[{ id: "google", label: "Google로 계속하기" }]}
-                        onSelect={(provider) => {
-                            void submitSocial(provider);
-                        }}
-                    />
+                <div className="flex justify-end">
+                    <Link
+                        href="/forgot"
+                        className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                    >
+                        비밀번호 찾기
+                    </Link>
                 </div>
+                {error ? (
+                    <p className="text-sm leading-6 text-[#9f2d2d]" role="alert">
+                        {error}
+                    </p>
+                ) : null}
+                <Button type="submit" className="h-11 w-full" disabled={pending}>
+                    {pending ? "로그인 중" : "로그인"}
+                </Button>
             </form>
+            <div className="relative my-6">
+                <div className="absolute inset-0 flex items-center" aria-hidden>
+                    <span className="w-full border-t border-border" />
+                </div>
+                <p className="relative mx-auto w-fit bg-background px-3 text-xs text-muted-foreground">
+                    또는
+                </p>
+            </div>
+            <Button
+                type="button"
+                variant="secondary"
+                className="h-11 w-full"
+                disabled={pending}
+                onClick={() => {
+                    void submitSocial("google");
+                }}
+            >
+                <GoogleMark />
+                Google로 계속하기
+            </Button>
+            <p className="mt-8 text-center text-sm text-muted-foreground">
+                계정이 없으신가요?{" "}
+                <Link
+                    href="/signup"
+                    className="font-medium text-foreground underline-offset-4 hover:underline"
+                >
+                    회원가입
+                </Link>
+            </p>
         </div>
+    );
+}
+
+function GoogleMark() {
+    return (
+        <svg viewBox="0 0 24 24" aria-hidden className="size-4">
+            <path
+                fill="#4285F4"
+                d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.7z"
+            />
+            <path
+                fill="#34A853"
+                d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.2-4 1.2-3.1 0-5.7-2.1-6.6-4.9H1.4v3.1C3.4 21.3 7.4 24 12 24z"
+            />
+            <path
+                fill="#FBBC05"
+                d="M5.4 14.4c-.2-.7-.4-1.4-.4-2.4s.1-1.7.4-2.4V6.5H1.4C.5 8.3 0 10.1 0 12s.5 3.7 1.4 5.5l4-3.1z"
+            />
+            <path
+                fill="#EA4335"
+                d="M12 4.8c1.7 0 3.3.6 4.5 1.8l3.4-3.4C17.9 1.1 15.2 0 12 0 7.4 0 3.4 2.7 1.4 6.5l4 3.1C6.3 6.8 8.9 4.8 12 4.8z"
+            />
+        </svg>
     );
 }

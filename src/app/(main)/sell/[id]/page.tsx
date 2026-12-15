@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { PageSkeleton } from "@/components/organisms/PageSkeleton";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
@@ -18,7 +19,7 @@ export const metadata: Metadata = {
 
 export default function Page({ params }: ProductEditRouteProps) {
     return (
-        <Suspense>
+        <Suspense fallback={<PageSkeleton label="상품 정보를 불러오는 중" />}>
             <ProductEditRoute params={params} />
         </Suspense>
     );

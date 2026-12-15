@@ -14,7 +14,7 @@ export function FavoritesTemplate({ description, children }: FavoritesTemplatePr
                 <Text variant="eyebrow">FAVORITES</Text>
                 <Heading level="h2">찜한 상품</Heading>
                 {description ? (
-                    <p className="max-w-2xl text-sm leading-6 text-[#6B678A]">{description}</p>
+                    <p className="max-w-2xl text-sm leading-6 text-[#6f6a63]">{description}</p>
                 ) : null}
             </header>
             <div className="flex flex-col gap-4">{children}</div>

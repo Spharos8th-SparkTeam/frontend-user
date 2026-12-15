@@ -285,8 +285,8 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
     if (loading) {
         return (
             <div className="mx-auto flex w-full max-w-xl flex-col gap-3 pt-16 text-center">
-                <p className="text-lg font-semibold text-[#2F2A44]">Google 회원가입</p>
-                <p className="text-sm text-[#6B678A]">가입 정보를 확인하는 중이에요.</p>
+                <p className="text-lg font-semibold text-[#1c1917]">Google 회원가입</p>
+                <p className="text-sm text-[#6f6a63]">가입 정보를 확인하는 중이에요.</p>
             </div>
         );
     }
@@ -295,8 +295,8 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
         return (
             <div className="mx-auto flex w-full max-w-xl flex-col gap-6 pt-10">
                 <div className="flex flex-col gap-2">
-                    <p className="text-2xl font-semibold text-[#2F2A44]">{previewTerm.title}</p>
-                    <p className="whitespace-pre-wrap text-sm leading-6 text-[#2F2A44]">
+                    <p className="text-2xl font-semibold text-[#1c1917]">{previewTerm.title}</p>
+                    <p className="whitespace-pre-wrap text-sm leading-6 text-[#1c1917]">
                         {previewLoading
                             ? "약관 본문을 불러오는 중이에요."
                             : previewError || previewContent || "약관 본문이 없습니다."}
@@ -312,8 +312,8 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
     return (
         <div className="mx-auto flex w-full max-w-xl flex-col gap-6 pt-10">
             <div className="flex flex-col gap-2">
-                <p className="text-2xl font-semibold text-[#2F2A44]">Google 회원가입</p>
-                <p className="text-sm text-[#6B678A]">
+                <p className="text-2xl font-semibold text-[#1c1917]">Google 회원가입</p>
+                <p className="text-sm text-[#6f6a63]">
                     Google 계정 연결을 마치려면 약관 동의
                     {emailVerificationRequired ? "와 이메일 인증" : ""}이 필요해요.
                 </p>
@@ -344,7 +344,7 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
                             인증번호 받기
                         </Button>
                         {sentAt !== undefined ? (
-                            <p className="self-center text-xs text-[#6B678A]">
+                            <p className="self-center text-xs text-[#6f6a63]">
                                 {formatRemain(remainMs)}
                             </p>
                         ) : null}
@@ -375,14 +375,14 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
 
             {!hasSavedAgreements ? (
                 <div className="flex flex-col gap-3">
-                    <p className="text-sm font-medium text-[#2F2A44]">약관 동의</p>
+                    <p className="text-sm font-medium text-[#1c1917]">약관 동의</p>
                     {termsMessage ? (
                         <p className="text-sm text-[#D14343]">{termsMessage}</p>
                     ) : (
                         terms.map((term) => (
                             <div
                                 key={term.termsId}
-                                className="flex items-start justify-between gap-3 text-sm text-[#2F2A44]"
+                                className="flex items-start justify-between gap-3 text-sm text-[#1c1917]"
                             >
                                 <label className="flex items-start gap-2">
                                     <input
@@ -403,7 +403,7 @@ export function GoogleSocialSignupPage({ terms, termsMessage }: GoogleSocialSign
                                 </label>
                                 <button
                                     type="button"
-                                    className="shrink-0 text-xs text-[#6B678A] underline"
+                                    className="shrink-0 text-xs text-[#6f6a63] underline"
                                     onClick={() => {
                                         void openTermPreview(term.termsId);
                                     }}
