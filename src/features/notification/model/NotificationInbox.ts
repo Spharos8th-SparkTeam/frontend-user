@@ -2,7 +2,6 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 import { getChatHref } from "@/features/chat/model/Chat";
-import { NOTIFICATION_MOCK_LIST } from "@/features/notification/mocks/NotificationMock";
 import {
     NOTIFICATION_INBOX_LIMIT,
     NOTIFICATION_KIND,
@@ -14,6 +13,8 @@ const NOTIFICATION_KEY_PREFIX = "respark-notifications";
 const MEMBER_SESSION_KEY = "respark-member";
 const EMPTY_LIST: NotificationItem[] = [];
 const listeners = new Set<() => void>();
+// 알림 API 연동 전 기본 목록은 비운다. 이전에 심어 둔 목업 ID만 정리한다.
+const SEEDED_MOCK_NOTIFICATION_ID_SET = new Set(["noti-chat-1", "noti-price-1", "noti-chat-2"]);
 
 // 목업·이전 시드가 /chat만 가리킬 때 해당 채팅방으로 보정한다.
 const CHAT_ROOM_BY_NOTIFICATION_ID: Record<string, string> = {
@@ -171,13 +172,16 @@ function normalizeNotificationHref(item: NotificationItem): NotificationItem {
 
 function sortByNewest(list: NotificationItem[]): NotificationItem[] {
     return [...list].sort(
-        (left, right) =>
-            new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime(),
+        (left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime(),
     );
 }
 
 function trimToLimit(list: NotificationItem[]): NotificationItem[] {
     return sortByNewest(list).slice(0, NOTIFICATION_INBOX_LIMIT);
+}
+
+function dropSeededMockNotifications(list: NotificationItem[]): NotificationItem[] {
+    return list.filter((item) => !SEEDED_MOCK_NOTIFICATION_ID_SET.has(item.id));
 }
 
 function writeNotifications(list: NotificationItem[]) {
@@ -201,12 +205,9 @@ function readNotifications(): NotificationItem[] {
     cacheValid = true;
 
     if (!raw) {
-        // 최초 방문 시 와이어프레임용 목업을 채운다.
-        const seeded = trimToLimit(NOTIFICATION_MOCK_LIST.map(normalizeNotificationHref));
-
-        window.localStorage.setItem(notificationStorageKey(scope), JSON.stringify(seeded));
+        window.localStorage.setItem(notificationStorageKey(scope), JSON.stringify(EMPTY_LIST));
         cachedRaw = window.localStorage.getItem(notificationStorageKey(scope));
-        cachedList = seeded;
+        cachedList = EMPTY_LIST;
         return cachedList;
     }
 
@@ -221,8 +222,17 @@ function readNotifications(): NotificationItem[] {
         const items = parsed
             .map((item) => toNotificationItem(item))
             .filter((item): item is NotificationItem => Boolean(item));
+        const visibleItems = trimToLimit(dropSeededMockNotifications(items));
 
-        cachedList = trimToLimit(items);
+        if (visibleItems.length !== items.length) {
+            window.localStorage.setItem(
+                notificationStorageKey(scope),
+                JSON.stringify(visibleItems),
+            );
+            cachedRaw = window.localStorage.getItem(notificationStorageKey(scope));
+        }
+
+        cachedList = visibleItems;
     } catch {
         cachedList = EMPTY_LIST;
     }
