@@ -29,6 +29,7 @@ import {
     canConfirmPurchase,
     canRegisterShipment,
     canWriteReview,
+    isPaidTradePhase,
     type Order,
     type OrderFilter,
     type OrderTab,
@@ -127,13 +128,22 @@ export function OrderDetailPage({
             }, TRADE_SYNC_POLL_INTERVAL_MS);
         }
 
-        function applyTradeSync(detail: Order) {
+        function applyTradeSync(detail: Order, silent = false) {
             const waitingPaid =
                 detail.tab === ORDER_TAB.BUY &&
                 detail.paymentStatusCode === "SUCCEEDED" &&
                 detail.phase === "AWAITING_PAYMENT";
+            // 결제 원장 보강이 빠져도 이미 대기를 시작한 결제 대기 거래는 재조회를 이어 간다.
+            const incompleteSilentWait =
+                silent &&
+                tradeSyncAttemptsRef.current > 0 &&
+                detail.tab === ORDER_TAB.BUY &&
+                detail.phase === "AWAITING_PAYMENT" &&
+                detail.paymentStatusCode !== "REFUNDED" &&
+                detail.paymentStatusCode !== "CANCELED" &&
+                !isPaidTradePhase(detail.phase);
 
-            if (!waitingPaid) {
+            if (!waitingPaid && !incompleteSilentWait) {
                 tradeSyncAttemptsRef.current = 0;
                 setTradeSyncPending(false);
                 setTradeSyncTimedOut(false);
@@ -208,7 +218,7 @@ export function OrderDetailPage({
                 }
 
                 setOrder(detail);
-                applyTradeSync(detail);
+                applyTradeSync(detail, silent);
 
                 const shipmentResult = await getOrderShipment(orderId);
 
