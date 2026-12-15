@@ -29,6 +29,7 @@ import {
     canConfirmPurchase,
     canRegisterShipment,
     canWriteReview,
+    isPaidTradePhase,
     type Order,
     type OrderFilter,
     type OrderTab,
@@ -58,6 +59,8 @@ type OrderDetailPageProps = {
 
 const REFUND_POLL_MAX = 8;
 const REFUND_POLL_INTERVAL_MS = 2500;
+const TRADE_SYNC_POLL_MAX = 8;
+const TRADE_SYNC_POLL_INTERVAL_MS = 2500;
 
 function isLoginExpiredMessage(message: string): boolean {
     return message === AUTH_SESSION_EXPIRED_MESSAGE || message.includes("로그인");
@@ -87,6 +90,10 @@ export function OrderDetailPage({
     const [refundLookup, setRefundLookup] = useState<RefundLookupState>("pending");
     const refundStatusRef = useRef("");
     const paymentRefreshRefundUuidRef = useRef("");
+    const tradeSyncAttemptsRef = useRef(0);
+    const silentReloadRef = useRef(false);
+    const [tradeSyncPending, setTradeSyncPending] = useState(false);
+    const [tradeSyncTimedOut, setTradeSyncTimedOut] = useState(false);
 
     const expireSession = useCallback(
         (detail: string) => {
@@ -100,16 +107,22 @@ export function OrderDetailPage({
     useEffect(() => {
         let cancelled = false;
 
-        async function loadDetail() {
+        async function loadDetail(silent = false) {
             if (!member) {
                 setOrder(null);
                 setRefund(null);
+                setTradeSyncPending(false);
+                setTradeSyncTimedOut(false);
                 setLoadError("로그인이 필요합니다.");
                 setLoading(false);
                 return;
             }
 
-            setLoading(true);
+            if (!silent) {
+                tradeSyncAttemptsRef.current = 0;
+                setLoading(true);
+            }
+
             setLoadError("");
 
             try {
@@ -127,6 +140,26 @@ export function OrderDetailPage({
                 }
 
                 setOrder(detail);
+
+                const waitingPaid =
+                    detail.tab === ORDER_TAB.BUY &&
+                    detail.paymentStatusCode === "SUCCEEDED" &&
+                    detail.phase === "AWAITING_PAYMENT";
+
+                if (waitingPaid) {
+                    if (tradeSyncAttemptsRef.current < TRADE_SYNC_POLL_MAX) {
+                        tradeSyncAttemptsRef.current += 1;
+                        setTradeSyncPending(true);
+                        setTradeSyncTimedOut(false);
+                    } else {
+                        setTradeSyncPending(false);
+                        setTradeSyncTimedOut(true);
+                    }
+                } else {
+                    tradeSyncAttemptsRef.current = 0;
+                    setTradeSyncPending(false);
+                    setTradeSyncTimedOut(false);
+                }
 
                 const shipmentResult = await getOrderShipment(orderId);
 
@@ -153,8 +186,14 @@ export function OrderDetailPage({
                     return;
                 }
 
+                if (silent) {
+                    return;
+                }
+
                 setOrder(null);
                 setRefund(null);
+                setTradeSyncPending(false);
+                setTradeSyncTimedOut(false);
 
                 const detail =
                     error instanceof Error ? error.message : "거래 상세를 불러오지 못했습니다.";
@@ -172,12 +211,29 @@ export function OrderDetailPage({
             }
         }
 
-        void loadDetail();
+        const silent = silentReloadRef.current;
+        silentReloadRef.current = false;
+        void loadDetail(silent);
 
         return () => {
             cancelled = true;
         };
     }, [orderId, tab, member, expireSession, reloadKey]);
+
+    useEffect(() => {
+        if (!tradeSyncPending) {
+            return;
+        }
+
+        const timer = window.setTimeout(() => {
+            silentReloadRef.current = true;
+            setReloadKey((key) => key + 1);
+        }, TRADE_SYNC_POLL_INTERVAL_MS);
+
+        return () => {
+            window.clearTimeout(timer);
+        };
+    }, [tradeSyncPending, reloadKey]);
 
     useEffect(() => {
         let cancelled = false;
@@ -541,6 +597,19 @@ export function OrderDetailPage({
                 actions={
                     <>
                         {message ? <p className="text-sm text-[#2F7D4A]">{message}</p> : null}
+                        {tradeSyncPending ? (
+                            <p className="text-sm leading-6 text-[#6B678A]">
+                                결제는 완료됐어요. 거래 상태가 결제 완료로 바뀌는지 확인하고 있어요.
+                            </p>
+                        ) : null}
+                        {tradeSyncTimedOut &&
+                        order.paymentStatusCode === "SUCCEEDED" &&
+                        !isPaidTradePhase(order.phase) ? (
+                            <p className="text-sm leading-6 text-[#6B678A]">
+                                결제는 승인됐지만 거래 상태가 아직 결제 대기예요. 잠시 후 주문
+                                상세를 다시 열어 확인해 주세요.
+                            </p>
+                        ) : null}
                         {actionError ? (
                             <p className="text-sm text-[#8454E8]">{actionError}</p>
                         ) : null}

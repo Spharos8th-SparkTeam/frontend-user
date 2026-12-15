@@ -312,11 +312,15 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
         ? PAYMENT_METHOD_OPTIONS.filter((option) => option.value === PAYMENT_METHOD.CARD)
         : PAYMENT_METHOD_OPTIONS;
     // 목업은 배송지 선택, 실거래는 저장 배송지 또는 주소록 배송지·결제 API·필수 약관이 있어야 켠다.
+    const paymentAddressLockedWithoutStore = Boolean(
+        checkout?.paymentUuid && !lockToStoredOrderAddress,
+    );
     const canPay =
         Boolean(checkout) &&
         hasShippingAddress &&
         hasRequiredAgreements &&
         livePaymentReady &&
+        !paymentAddressLockedWithoutStore &&
         !submitting;
 
     function updateAgreement(id: PaymentAgreementId, checked: boolean) {
@@ -329,7 +333,9 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
         }
 
         if (!canPay) {
-            if (!hasShippingAddress) {
+            if (paymentAddressLockedWithoutStore) {
+                setFieldError("결제가 연결된 거래는 저장된 구매자 배송지로만 결제할 수 있어요.");
+            } else if (!hasShippingAddress) {
                 setFieldError("배송지를 선택해 주세요.");
             } else if (!hasRequiredAgreements) {
                 setFieldError("필수 약관에 동의해 주세요.");
@@ -377,6 +383,15 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                 }
 
                 // 실거래는 선택한 구매자 배송지를 거래에 저장한 뒤, 저장된 주소가 확인될 때만 결제한다.
+                // 결제 UUID가 이미 있으면 배송지를 다시 저장하지 않고, 저장된 주소가 있을 때만 이어간다.
+                if (!lockToStoredOrderAddress && checkout.paymentUuid) {
+                    setFieldError(
+                        "결제가 연결된 거래는 저장된 구매자 배송지로만 결제할 수 있어요.",
+                    );
+                    setSubmitting(false);
+                    return;
+                }
+
                 if (!lockToStoredOrderAddress) {
                     if (!memberId || !selectedAddress) {
                         setFieldError("배송지를 선택해 주세요.");
@@ -610,6 +625,12 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                 {lockShippingToOrder && !paymentApiReady ? (
                     <p className="text-sm text-clay-purple">
                         결제 서비스가 아직 준비되지 않아 실거래 결제를 진행할 수 없어요.
+                    </p>
+                ) : null}
+                {paymentAddressLockedWithoutStore ? (
+                    <p className="text-sm text-clay-purple">
+                        결제가 이미 연결된 거래예요. 저장된 구매자 배송지가 있어야 결제를 이어갈 수
+                        있어요.
                     </p>
                 ) : null}
                 {fieldError ? <p className="text-sm text-clay-purple">{fieldError}</p> : null}

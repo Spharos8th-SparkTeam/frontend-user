@@ -202,6 +202,39 @@ export function canRegisterShipment(order: Order): boolean {
     return order.tab === ORDER_TAB.SALE && order.phase === "PAID" && !order.trackingNumber;
 }
 
+export function isPaidTradePhase(phase?: string): boolean {
+    return (
+        phase === "PAID" ||
+        phase === "SHIPPING" ||
+        phase === "DELIVERED" ||
+        phase === "CONFIRMED" ||
+        phase === "CANCEL_REQUESTED"
+    );
+}
+
+export function getTradePhaseLabel(phase?: string): string {
+    switch (phase) {
+        case "REQUESTED":
+            return "구매 요청";
+        case "AWAITING_PAYMENT":
+            return "결제 대기";
+        case "PAID":
+            return "결제 완료";
+        case "SHIPPING":
+            return "배송중";
+        case "DELIVERED":
+            return "배송 완료";
+        case "CONFIRMED":
+            return "구매확정";
+        case "CANCEL_REQUESTED":
+            return "취소 요청 중";
+        case "CANCELED":
+            return "거래 취소";
+        default:
+            return phase?.trim() || "-";
+    }
+}
+
 export function parseOrderTab(value: string | null | undefined): OrderTab {
     return value === ORDER_TAB.SALE ? ORDER_TAB.SALE : ORDER_TAB.BUY;
 }

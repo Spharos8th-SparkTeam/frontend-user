@@ -171,6 +171,7 @@ type CheckoutProductSource = {
     fromTrade: boolean;
     orderShippingRecipientName?: string;
     orderShippingAddress?: string;
+    paymentUuid?: string;
 };
 
 function readCheckoutProductFromChat(purchaseUuid: string): CheckoutProductSource | null {
@@ -222,6 +223,7 @@ async function readCheckoutProductFromTrade(tradeUuid: string): Promise<Checkout
             fromTrade: true,
             orderShippingRecipientName: order.shippingRecipientName,
             orderShippingAddress: order.shippingAddress,
+            paymentUuid: order.paymentUuid,
         };
     } catch (error) {
         const detail = error instanceof Error ? error.message : "";
@@ -322,6 +324,7 @@ export async function getPaymentCheckout(
             lockShippingToOrder: true,
             orderShippingRecipientName: raw.orderShippingRecipientName,
             orderShippingAddress: storedOrderAddress,
+            paymentUuid: raw.paymentUuid,
         };
     }
 
@@ -345,6 +348,7 @@ export async function getPaymentCheckout(
         lockShippingToOrder: raw.fromTrade,
         orderShippingRecipientName: raw.orderShippingRecipientName,
         orderShippingAddress: storedOrderAddress,
+        paymentUuid: raw.paymentUuid,
     };
 }
 
