@@ -10,6 +10,8 @@ import { OrderRefundDialog } from "@/components/organisms/OrderRefundDialog";
 import { PaymentCheckoutTemplate } from "@/components/templates/PaymentCheckoutTemplate";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
+import { getOrderById } from "@/features/order/api/GetOrderList";
+import { ORDER_TAB } from "@/features/order/model/Order";
 import {
     cancelPayment,
     createPayment,
@@ -50,6 +52,7 @@ type PaymentResultPageProps = {
 };
 
 const PAYMENT_POLL_MAX = 8;
+const REFUND_TRADE_POLL_MAX = 8;
 const PAYMENT_POLL_INTERVAL_MS = 2500;
 
 export function PaymentResultPage({ kind }: PaymentResultPageProps) {
@@ -68,8 +71,12 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
     const [refundOpen, setRefundOpen] = useState(false);
     const [refundReloadKey, setRefundReloadKey] = useState(0);
     const [refundLookup, setRefundLookup] = useState<RefundLookupState>("pending");
+    const [tradePaymentStatus, setTradePaymentStatus] = useState<string | undefined>();
+    const [refundTradePending, setRefundTradePending] = useState(false);
+    const [refundTradeTimedOut, setRefundTradeTimedOut] = useState(false);
     const refundStatusRef = useRef("");
     const paymentRefreshRefundUuidRef = useRef("");
+    const refundTradeAttemptsRef = useRef(0);
 
     const title = kind === "success" ? "결제 결과 확인" : "결제 취소·중단";
     const description =
@@ -90,6 +97,9 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
             if (!member) {
                 setDetail(null);
                 setNotice("");
+                setTradePaymentStatus(undefined);
+                setRefundTradePending(false);
+                setRefundTradeTimedOut(false);
                 setLoading(false);
                 setError("로그인이 필요합니다.");
                 setLoginOpen(true);
@@ -163,7 +173,69 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                 );
             }
 
+            let shouldPollRefundTrade = false;
+
+            if (
+                kind === "success" &&
+                (result.detail.status === "SUCCEEDED" || result.detail.status === "REFUNDED") &&
+                result.detail.tradeUuid
+            ) {
+                try {
+                    const order = await getOrderById(result.detail.tradeUuid, ORDER_TAB.BUY);
+
+                    if (cancelled) {
+                        return;
+                    }
+
+                    const nextTradePaymentStatus = order?.tradePaymentStatus;
+                    setTradePaymentStatus(nextTradePaymentStatus);
+
+                    const waitingRefundTrade =
+                        result.detail.status === "REFUNDED" &&
+                        nextTradePaymentStatus !== "REFUNDED";
+
+                    if (waitingRefundTrade) {
+                        refundTradeAttemptsRef.current += 1;
+
+                        if (refundTradeAttemptsRef.current < REFUND_TRADE_POLL_MAX) {
+                            setRefundTradePending(true);
+                            setRefundTradeTimedOut(false);
+                            shouldPollRefundTrade = true;
+                        } else {
+                            setRefundTradePending(false);
+                            setRefundTradeTimedOut(true);
+                        }
+                    } else {
+                        refundTradeAttemptsRef.current = 0;
+                        setRefundTradePending(false);
+                        setRefundTradeTimedOut(false);
+                    }
+                } catch {
+                    if (cancelled) {
+                        return;
+                    }
+
+                    if (result.detail.status === "REFUNDED") {
+                        refundTradeAttemptsRef.current += 1;
+
+                        if (refundTradeAttemptsRef.current < REFUND_TRADE_POLL_MAX) {
+                            setRefundTradePending(true);
+                            shouldPollRefundTrade = true;
+                        } else {
+                            setRefundTradePending(false);
+                            setRefundTradeTimedOut(true);
+                        }
+                    }
+                }
+            }
+
             setLoading(false);
+
+            if (shouldPollRefundTrade) {
+                scheduleNext(() => {
+                    void loadDetail();
+                });
+            }
 
             // PROCESSING이면 웹훅 반영을 기다리며 이전 조회가 끝난 뒤에만 다음 요청을 예약한다.
             if (
@@ -177,6 +249,7 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
             }
         }
 
+        refundTradeAttemptsRef.current = 0;
         void loadDetail();
 
         return () => {
@@ -418,6 +491,7 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
             tab: "buy",
             paymentUuid: detail.paymentUuid,
             paymentStatusCode: detail.status,
+            tradePaymentStatus,
             refundLookup,
             refundStatus: refund?.refundStatus,
         });
@@ -517,6 +591,7 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
             tab: "buy",
             paymentUuid: detail.paymentUuid,
             paymentStatusCode: detail.status,
+            tradePaymentStatus,
             refundLookup,
             refundStatus: refund?.refundStatus,
         }),
@@ -601,6 +676,12 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                                     <dd>{detail.approvedAt}</dd>
                                 </div>
                             ) : null}
+                            {kind === "success" && tradePaymentStatus === "REFUNDED" ? (
+                                <div className="flex justify-between gap-4">
+                                    <dt className="text-clay-muted">거래 결제 상태</dt>
+                                    <dd>환불 완료</dd>
+                                </div>
+                            ) : null}
                             {refund ? (
                                 <>
                                     <div className="flex justify-between gap-4">
@@ -640,8 +721,30 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                             ) : null}
                             {showRefund ? (
                                 <p className="mt-2 text-xs text-clay-muted">
-                                    결제 완료 건은 전액 환불을 요청할 수 있어요. 구매 서비스의 거래
-                                    상태 검증은 후속입니다.
+                                    결제 완료 건은 전액 환불을 요청할 수 있어요. 환불 뒤에는 구매
+                                    확정과 운송장 등록이 막힙니다.
+                                </p>
+                            ) : null}
+                            {kind === "success" &&
+                            (detail.status === "REFUNDED" || tradePaymentStatus === "REFUNDED") ? (
+                                <p className="mt-2 text-xs text-clay-muted">
+                                    환불이 완료됐어요. 주문 상세에서 거래 결제 상태를 확인할 수
+                                    있어요.
+                                </p>
+                            ) : null}
+                            {kind === "success" && refundTradePending ? (
+                                <p className="mt-2 text-xs text-clay-muted">
+                                    결제는 환불됐어요. 거래 결제 상태가 환불 완료로 바뀌는지
+                                    확인하고 있어요.
+                                </p>
+                            ) : null}
+                            {kind === "success" &&
+                            refundTradeTimedOut &&
+                            detail.status === "REFUNDED" &&
+                            tradePaymentStatus !== "REFUNDED" ? (
+                                <p className="mt-2 text-xs text-clay-muted">
+                                    결제는 환불됐지만 거래 결제 상태가 아직 반영되지 않았어요. 주문
+                                    상세에서 다시 확인해 주세요.
                                 </p>
                             ) : null}
                             {showReadyRetry ? (

@@ -38,6 +38,7 @@ const PAYMENT_STATUS_LABEL: Record<string, string> = {
     CANCELED: "결제 취소",
     CANCELLED: "결제 취소",
     REFUNDED: "환불 완료",
+    REFUND_PENDING: "환불 진행 중",
 };
 
 function readTradeApiUrl(): string {
@@ -530,7 +531,8 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
     const paymentUuid =
         readString(value.paymentUuid)?.trim() || readString(value.paymentId)?.trim() || undefined;
     const paymentMethod = readString(value.paymentMethod);
-    const paymentStatus = toPaymentStatusLabel(readString(value.paymentStatus));
+    const tradePaymentStatus = readString(value.paymentStatus)?.trim() || undefined;
+    const paymentStatus = toPaymentStatusLabel(tradePaymentStatus);
     const settlementAmount = readNumber(value.settlementAmount);
     const settlementStatus = readString(value.settlementStatus);
     const settlementCompletedAt = formatDateTime(readString(value.settlementCompletedAt) ?? null);
@@ -589,6 +591,7 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
                 : undefined,
         paymentMethod,
         paymentStatus,
+        tradePaymentStatus,
         paidAt,
         shippingAddress,
         shippingRecipientName: shippingRecipientName || undefined,

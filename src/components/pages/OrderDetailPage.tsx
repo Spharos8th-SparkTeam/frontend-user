@@ -29,6 +29,7 @@ import {
     canConfirmPurchase,
     canRegisterShipment,
     canWriteReview,
+    isRefundedTradePayment,
     type Order,
     type OrderFilter,
     type OrderTab,
@@ -58,6 +59,8 @@ type OrderDetailPageProps = {
 
 const REFUND_POLL_MAX = 8;
 const REFUND_POLL_INTERVAL_MS = 2500;
+const REFUND_TRADE_POLL_MAX = 8;
+const REFUND_TRADE_POLL_INTERVAL_MS = 2500;
 
 function isLoginExpiredMessage(message: string): boolean {
     return message === AUTH_SESSION_EXPIRED_MESSAGE || message.includes("로그인");
@@ -87,6 +90,10 @@ export function OrderDetailPage({
     const [refundLookup, setRefundLookup] = useState<RefundLookupState>("pending");
     const refundStatusRef = useRef("");
     const paymentRefreshRefundUuidRef = useRef("");
+    const refundTradeAttemptsRef = useRef(0);
+    const silentReloadRef = useRef(false);
+    const [refundTradePending, setRefundTradePending] = useState(false);
+    const [refundTradeTimedOut, setRefundTradeTimedOut] = useState(false);
 
     const expireSession = useCallback(
         (detail: string) => {
@@ -100,16 +107,22 @@ export function OrderDetailPage({
     useEffect(() => {
         let cancelled = false;
 
-        async function loadDetail() {
+        async function loadDetail(silent = false) {
             if (!member) {
                 setOrder(null);
                 setRefund(null);
+                setRefundTradePending(false);
+                setRefundTradeTimedOut(false);
                 setLoadError("로그인이 필요합니다.");
                 setLoading(false);
                 return;
             }
 
-            setLoading(true);
+            if (!silent) {
+                refundTradeAttemptsRef.current = 0;
+                setLoading(true);
+            }
+
             setLoadError("");
 
             try {
@@ -127,6 +140,25 @@ export function OrderDetailPage({
                 }
 
                 setOrder(detail);
+
+                const waitingRefundTrade =
+                    detail.paymentStatusCode === "REFUNDED" &&
+                    detail.tradePaymentStatus !== "REFUNDED";
+
+                if (waitingRefundTrade) {
+                    if (refundTradeAttemptsRef.current < REFUND_TRADE_POLL_MAX) {
+                        refundTradeAttemptsRef.current += 1;
+                        setRefundTradePending(true);
+                        setRefundTradeTimedOut(false);
+                    } else {
+                        setRefundTradePending(false);
+                        setRefundTradeTimedOut(true);
+                    }
+                } else {
+                    refundTradeAttemptsRef.current = 0;
+                    setRefundTradePending(false);
+                    setRefundTradeTimedOut(false);
+                }
 
                 const shipmentResult = await getOrderShipment(orderId);
 
@@ -153,8 +185,14 @@ export function OrderDetailPage({
                     return;
                 }
 
+                if (silent) {
+                    return;
+                }
+
                 setOrder(null);
                 setRefund(null);
+                setRefundTradePending(false);
+                setRefundTradeTimedOut(false);
 
                 const detail =
                     error instanceof Error ? error.message : "거래 상세를 불러오지 못했습니다.";
@@ -172,12 +210,29 @@ export function OrderDetailPage({
             }
         }
 
-        void loadDetail();
+        const silent = silentReloadRef.current;
+        silentReloadRef.current = false;
+        void loadDetail(silent);
 
         return () => {
             cancelled = true;
         };
     }, [orderId, tab, member, expireSession, reloadKey]);
+
+    useEffect(() => {
+        if (!refundTradePending) {
+            return;
+        }
+
+        const timer = window.setTimeout(() => {
+            silentReloadRef.current = true;
+            setReloadKey((key) => key + 1);
+        }, REFUND_TRADE_POLL_INTERVAL_MS);
+
+        return () => {
+            window.clearTimeout(timer);
+        };
+    }, [refundTradePending, reloadKey]);
 
     useEffect(() => {
         let cancelled = false;
@@ -362,6 +417,7 @@ export function OrderDetailPage({
             tab: order.tab,
             paymentUuid: order.paymentUuid,
             paymentStatusCode: order.paymentStatusCode,
+            tradePaymentStatus: order.tradePaymentStatus,
             refundLookup,
             refundStatus: refund?.refundStatus,
         });
@@ -501,6 +557,7 @@ export function OrderDetailPage({
         tab: order.tab,
         paymentUuid: order.paymentUuid,
         paymentStatusCode: order.paymentStatusCode,
+        tradePaymentStatus: order.tradePaymentStatus,
         refundLookup,
         refundStatus: refund?.refundStatus,
     });
@@ -541,6 +598,25 @@ export function OrderDetailPage({
                 actions={
                     <>
                         {message ? <p className="text-sm text-[#2F7D4A]">{message}</p> : null}
+                        {isRefundedTradePayment(order) ? (
+                            <p className="text-sm leading-6 text-[#6B678A]">
+                                환불이 완료된 거래예요. 구매 확정과 운송장 등록은 할 수 없어요.
+                            </p>
+                        ) : null}
+                        {refundTradePending ? (
+                            <p className="text-sm leading-6 text-[#6B678A]">
+                                결제는 환불됐어요. 거래 결제 상태가 환불 완료로 바뀌는지 확인하고
+                                있어요.
+                            </p>
+                        ) : null}
+                        {refundTradeTimedOut &&
+                        order.paymentStatusCode === "REFUNDED" &&
+                        order.tradePaymentStatus !== "REFUNDED" ? (
+                            <p className="text-sm leading-6 text-[#6B678A]">
+                                결제는 환불됐지만 거래 결제 상태가 아직 반영되지 않았어요. 잠시 후
+                                주문 상세를 다시 열어 확인해 주세요.
+                            </p>
+                        ) : null}
                         {actionError ? (
                             <p className="text-sm text-[#8454E8]">{actionError}</p>
                         ) : null}
@@ -624,8 +700,8 @@ export function OrderDetailPage({
                         ) : null}
                         {showRefund ? (
                             <p className="text-sm leading-6 text-[#6B678A]">
-                                결제 완료 건은 전액 환불을 요청할 수 있어요. 구매 서비스의 거래 상태
-                                검증은 후속입니다.
+                                결제 완료 건은 전액 환불을 요청할 수 있어요. 환불 뒤에는 구매 확정과
+                                운송장 등록이 막힙니다.
                             </p>
                         ) : null}
                         {showReadyRetry ? (

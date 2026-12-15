@@ -95,6 +95,9 @@ function BuySections({ order, refund }: { order: Order; refund?: RefundDetail | 
                 {order.paymentStatus ? (
                     <InfoRow label="결제 상태" value={order.paymentStatus} />
                 ) : null}
+                {order.tradePaymentStatus === "REFUNDED" ? (
+                    <InfoRow label="거래 결제 상태" value="환불 완료" />
+                ) : null}
                 {order.paidAt ? <InfoRow label="결제 일시" value={order.paidAt} /> : null}
                 {order.paymentRefundedAt ? (
                     <InfoRow label="환불 일시" value={order.paymentRefundedAt} />
@@ -190,6 +193,9 @@ function SaleSections({ order }: { order: Order }) {
                 ) : null}
                 {order.paymentStatus ? (
                     <InfoRow label="결제 상태" value={order.paymentStatus} />
+                ) : null}
+                {order.tradePaymentStatus === "REFUNDED" ? (
+                    <InfoRow label="거래 결제 상태" value="환불 완료" />
                 ) : null}
                 <InfoRow label="결제 일시" value={order.paidAt ?? "-"} />
                 <InfoRow label="운송장 번호" value={order.trackingNumber ?? "-"} />

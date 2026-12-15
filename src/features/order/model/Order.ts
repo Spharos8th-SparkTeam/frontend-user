@@ -62,6 +62,8 @@ export type Order = {
     // 화면 라벨. 결제 서비스 원장 코드는 paymentStatusCode에 둔다.
     paymentStatus?: string;
     paymentStatusCode?: string;
+    // 구매/배송 거래의 paymentStatus 원본. PAID·REFUNDED 등.
+    tradePaymentStatus?: string;
     paymentAmount?: number;
     paymentCurrencyCode?: string;
     paidAt?: string;
@@ -154,8 +156,16 @@ export function matchesOrderFilter(order: Order, filter: OrderFilter): boolean {
     return SALE_COMPLETED.has(order.status);
 }
 
+export function isRefundedTradePayment(order: Order): boolean {
+    return order.tradePaymentStatus === "REFUNDED" || order.paymentStatusCode === "REFUNDED";
+}
+
 export function canConfirmPurchase(order: Order): boolean {
     if (order.tab !== ORDER_TAB.BUY) {
+        return false;
+    }
+
+    if (isRefundedTradePayment(order)) {
         return false;
     }
 
@@ -198,6 +208,10 @@ export function canWriteReview(order: Order): boolean {
 }
 
 export function canRegisterShipment(order: Order): boolean {
+    if (isRefundedTradePayment(order)) {
+        return false;
+    }
+
     // 운송장 등록은 판매자·결제 완료(PAID)만 받는다. 등록 뒤에는 SHIPPING이 된다.
     return order.tab === ORDER_TAB.SALE && order.phase === "PAID" && !order.trackingNumber;
 }

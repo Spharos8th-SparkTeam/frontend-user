@@ -138,8 +138,8 @@ export function OrderRefundDialog({
                     결제 환불
                 </h2>
                 <p className="mt-2 text-sm leading-6 text-[#6B678A]">
-                    {productTitle} 결제를 전액 환불할까요? 구매·배송 상태 검증이 맞춰진 뒤에만
-                    요청을 받아요.
+                    {productTitle} 결제를 전액 환불할까요? 환불이 완료되면 구매 확정과 운송장 등록은
+                    할 수 없어요.
                 </p>
                 {errorMessage ? (
                     <p className="mt-4 text-sm text-[#8454E8]">{errorMessage}</p>
