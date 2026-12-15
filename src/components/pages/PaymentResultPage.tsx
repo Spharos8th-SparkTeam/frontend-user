@@ -55,6 +55,34 @@ const PAYMENT_POLL_MAX = 8;
 const REFUND_TRADE_POLL_MAX = 8;
 const PAYMENT_POLL_INTERVAL_MS = 2500;
 
+function keepRefundedPaymentDetail(
+    previous: PaymentDetail | null,
+    next: PaymentDetail,
+): PaymentDetail {
+    if (previous?.status === "REFUNDED" && next.status !== "REFUNDED") {
+        return {
+            ...next,
+            status: previous.status,
+            statusLabel: previous.statusLabel,
+            refundedAt: next.refundedAt ?? previous.refundedAt,
+        };
+    }
+
+    return next;
+}
+
+function applyRefundedPaymentDetail(detail: PaymentDetail): PaymentDetail {
+    if (detail.status === "REFUNDED") {
+        return detail;
+    }
+
+    return {
+        ...detail,
+        status: "REFUNDED",
+        statusLabel: "환불 완료",
+    };
+}
+
 export function PaymentResultPage({ kind }: PaymentResultPageProps) {
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -77,6 +105,12 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
     const refundStatusRef = useRef("");
     const paymentRefreshRefundUuidRef = useRef("");
     const refundTradeAttemptsRef = useRef(0);
+    const detailRef = useRef<PaymentDetail | null>(null);
+
+    function rememberDetail(next: PaymentDetail | null) {
+        detailRef.current = next;
+        setDetail(next);
+    }
 
     const title = kind === "success" ? "결제 결과 확인" : "결제 취소·중단";
     const description =
@@ -95,7 +129,7 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
 
         async function loadDetail() {
             if (!member) {
-                setDetail(null);
+                rememberDetail(null);
                 setNotice("");
                 setTradePaymentStatus(undefined);
                 setRefundTradePending(false);
@@ -110,7 +144,7 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
             setLoginOpen(false);
 
             if (!paymentUuid) {
-                setDetail(null);
+                rememberDetail(null);
                 setNotice("");
                 setLoading(false);
                 setError("paymentUuid가 없어 결제 상태를 확인할 수 없어요.");
@@ -118,7 +152,11 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
             }
 
             if (attempts === 0) {
-                setDetail(null);
+                // 이미 확인한 환불 완료 원장은 재조회 시작 때 비우지 않는다.
+                if (detailRef.current?.status !== "REFUNDED") {
+                    rememberDetail(null);
+                }
+
                 setNotice("");
                 setLoading(true);
                 setError("");
@@ -140,7 +178,7 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                 ) {
                     clearDisplayMember();
                     setLoginOpen(true);
-                    setDetail(null);
+                    rememberDetail(null);
                     setNotice("");
                     setError(result.message);
                     setLoading(false);
@@ -157,13 +195,16 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                     return;
                 }
 
-                setDetail(null);
+                if (detailRef.current?.status !== "REFUNDED") {
+                    rememberDetail(null);
+                }
+
                 setError(result.message);
                 setLoading(false);
                 return;
             }
 
-            setDetail(result.detail);
+            rememberDetail(keepRefundedPaymentDetail(detailRef.current, result.detail));
             setError("");
 
             if (isTerminalPaymentStatus(result.detail.status) && result.detail.tradeUuid) {
@@ -177,7 +218,9 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
 
             if (
                 kind === "success" &&
-                (result.detail.status === "SUCCEEDED" || result.detail.status === "REFUNDED") &&
+                (result.detail.status === "SUCCEEDED" ||
+                    result.detail.status === "REFUNDED" ||
+                    detailRef.current?.status === "REFUNDED") &&
                 result.detail.tradeUuid
             ) {
                 try {
@@ -191,7 +234,7 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                     setTradePaymentStatus(nextTradePaymentStatus);
 
                     const waitingRefundTrade =
-                        result.detail.status === "REFUNDED" &&
+                        detailRef.current?.status === "REFUNDED" &&
                         nextTradePaymentStatus !== "REFUNDED";
 
                     if (waitingRefundTrade) {
@@ -210,12 +253,23 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                         setRefundTradePending(false);
                         setRefundTradeTimedOut(false);
                     }
-                } catch {
+                } catch (error) {
                     if (cancelled) {
                         return;
                     }
 
-                    if (result.detail.status === "REFUNDED") {
+                    const message =
+                        error instanceof Error ? error.message : "거래 상세를 불러오지 못했습니다.";
+
+                    if (message === AUTH_SESSION_EXPIRED_MESSAGE || message.includes("로그인")) {
+                        clearDisplayMember();
+                        setLoginOpen(true);
+                        setError(message);
+                        setLoading(false);
+                        return;
+                    }
+
+                    if (detailRef.current?.status === "REFUNDED") {
                         refundTradeAttemptsRef.current += 1;
 
                         if (refundTradeAttemptsRef.current < REFUND_TRADE_POLL_MAX) {
@@ -363,9 +417,9 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
         const refreshed = await getPaymentDetail(detail.paymentUuid);
 
         if (refreshed.ok) {
-            setDetail(refreshed.detail);
+            rememberDetail(refreshed.detail);
         } else {
-            setDetail({
+            rememberDetail({
                 ...detail,
                 status: canceled.status,
                 statusLabel: "결제 취소",
@@ -454,11 +508,36 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                 clearRefundIdempotencyKey(detail.paymentUuid);
 
                 if (paymentRefreshRefundUuidRef.current !== result.detail.refundUuid) {
+                    paymentRefreshRefundUuidRef.current = result.detail.refundUuid;
+                    // detail 갱신이 이 Effect를 다시 시작해도 거래 동기화 재조회는 먼저 예약한다.
+                    setRefundReloadKey((key) => key + 1);
+
+                    if (detailRef.current) {
+                        rememberDetail(applyRefundedPaymentDetail(detailRef.current));
+                    }
+
                     const payment = await getPaymentDetail(detail.paymentUuid);
 
-                    if (!cancelled && payment.ok) {
-                        paymentRefreshRefundUuidRef.current = result.detail.refundUuid;
-                        setDetail(payment.detail);
+                    if (cancelled) {
+                        return;
+                    }
+
+                    if (!payment.ok) {
+                        if (
+                            payment.message === AUTH_SESSION_EXPIRED_MESSAGE ||
+                            payment.message.includes("로그인")
+                        ) {
+                            clearDisplayMember();
+                            setLoginOpen(true);
+                            setRefundError(payment.message);
+                            return;
+                        }
+                    } else {
+                        rememberDetail(
+                            applyRefundedPaymentDetail(
+                                keepRefundedPaymentDetail(detailRef.current, payment.detail),
+                            ),
+                        );
                     }
                 }
             }
@@ -556,11 +635,31 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
 
         if (result.refund.refundStatus === "SUCCEEDED") {
             clearRefundIdempotencyKey(detail.paymentUuid);
+
+            if (detailRef.current) {
+                rememberDetail(applyRefundedPaymentDetail(detailRef.current));
+            }
+
             const payment = await getPaymentDetail(detail.paymentUuid);
 
-            if (payment.ok) {
+            if (!payment.ok) {
+                if (
+                    payment.message === AUTH_SESSION_EXPIRED_MESSAGE ||
+                    payment.message.includes("로그인")
+                ) {
+                    clearDisplayMember();
+                    setLoginOpen(true);
+                    setRefundError(payment.message);
+                    setActing(false);
+                    return;
+                }
+            } else {
                 paymentRefreshRefundUuidRef.current = result.refund.refundUuid;
-                setDetail(payment.detail);
+                rememberDetail(
+                    applyRefundedPaymentDetail(
+                        keepRefundedPaymentDetail(detailRef.current, payment.detail),
+                    ),
+                );
             }
         }
 

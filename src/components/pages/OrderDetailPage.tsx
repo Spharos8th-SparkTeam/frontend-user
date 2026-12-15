@@ -30,6 +30,8 @@ import {
     canRegisterShipment,
     canWriteReview,
     isRefundedTradePayment,
+    applyRefundedPaymentStatus,
+    keepConfirmedRefundedPayment,
     type Order,
     type OrderFilter,
     type OrderTab,
@@ -91,9 +93,14 @@ export function OrderDetailPage({
     const refundStatusRef = useRef("");
     const paymentRefreshRefundUuidRef = useRef("");
     const refundTradeAttemptsRef = useRef(0);
-    const silentReloadRef = useRef(false);
+    const orderRef = useRef<Order | null>(null);
     const [refundTradePending, setRefundTradePending] = useState(false);
     const [refundTradeTimedOut, setRefundTradeTimedOut] = useState(false);
+
+    function rememberOrder(next: Order | null) {
+        orderRef.current = next;
+        setOrder(next);
+    }
 
     const expireSession = useCallback(
         (detail: string) => {
@@ -106,10 +113,67 @@ export function OrderDetailPage({
 
     useEffect(() => {
         let cancelled = false;
+        let timer: number | undefined;
+
+        function scheduleSilentReload() {
+            timer = window.setTimeout(() => {
+                void loadDetail(true);
+            }, REFUND_TRADE_POLL_INTERVAL_MS);
+        }
+
+        function applyRefundTradeSync(
+            detail: Order,
+            previous: Order | null,
+            silent = false,
+        ): boolean {
+            const waitingRefundTrade =
+                detail.paymentStatusCode === "REFUNDED" && detail.tradePaymentStatus !== "REFUNDED";
+            const incompleteSilentWait =
+                silent &&
+                refundTradeAttemptsRef.current > 0 &&
+                detail.tradePaymentStatus !== "REFUNDED" &&
+                (detail.paymentStatusCode === "REFUNDED" ||
+                    previous?.paymentStatusCode === "REFUNDED");
+
+            if (!waitingRefundTrade && !incompleteSilentWait) {
+                refundTradeAttemptsRef.current = 0;
+                setRefundTradePending(false);
+                setRefundTradeTimedOut(false);
+                return false;
+            }
+
+            refundTradeAttemptsRef.current += 1;
+
+            if (refundTradeAttemptsRef.current < REFUND_TRADE_POLL_MAX) {
+                setRefundTradePending(true);
+                setRefundTradeTimedOut(false);
+                return true;
+            }
+
+            setRefundTradePending(false);
+            setRefundTradeTimedOut(true);
+            return false;
+        }
+
+        function applyRefundTradeSyncFailure(): boolean {
+            refundTradeAttemptsRef.current += 1;
+
+            if (refundTradeAttemptsRef.current < REFUND_TRADE_POLL_MAX) {
+                setRefundTradePending(true);
+                setRefundTradeTimedOut(false);
+                return true;
+            }
+
+            setRefundTradePending(false);
+            setRefundTradeTimedOut(true);
+            return false;
+        }
 
         async function loadDetail(silent = false) {
+            let shouldPoll = false;
+
             if (!member) {
-                setOrder(null);
+                rememberOrder(null);
                 setRefund(null);
                 setRefundTradePending(false);
                 setRefundTradeTimedOut(false);
@@ -133,32 +197,23 @@ export function OrderDetailPage({
                 }
 
                 if (!detail) {
-                    setOrder(null);
+                    if (silent) {
+                        shouldPoll = applyRefundTradeSyncFailure();
+                        return;
+                    }
+
+                    rememberOrder(null);
                     setRefund(null);
+                    setRefundTradePending(false);
+                    setRefundTradeTimedOut(false);
                     setLoadError("거래를 찾을 수 없어요.");
                     return;
                 }
 
-                setOrder(detail);
-
-                const waitingRefundTrade =
-                    detail.paymentStatusCode === "REFUNDED" &&
-                    detail.tradePaymentStatus !== "REFUNDED";
-
-                if (waitingRefundTrade) {
-                    if (refundTradeAttemptsRef.current < REFUND_TRADE_POLL_MAX) {
-                        refundTradeAttemptsRef.current += 1;
-                        setRefundTradePending(true);
-                        setRefundTradeTimedOut(false);
-                    } else {
-                        setRefundTradePending(false);
-                        setRefundTradeTimedOut(true);
-                    }
-                } else {
-                    refundTradeAttemptsRef.current = 0;
-                    setRefundTradePending(false);
-                    setRefundTradeTimedOut(false);
-                }
+                const previous = orderRef.current;
+                const merged = keepConfirmedRefundedPayment(previous, detail);
+                rememberOrder(merged);
+                shouldPoll = applyRefundTradeSync(merged, previous, silent);
 
                 const shipmentResult = await getOrderShipment(orderId);
 
@@ -167,7 +222,8 @@ export function OrderDetailPage({
                 }
 
                 if (!shipmentResult.ok) {
-                    if (shipmentResult.expired) {
+                    if (shipmentResult.expired || isLoginExpiredMessage(shipmentResult.message)) {
+                        shouldPoll = false;
                         expireSession(shipmentResult.message);
                     }
 
@@ -175,8 +231,8 @@ export function OrderDetailPage({
                 }
 
                 if (shipmentResult.shipment) {
-                    setOrder({
-                        ...detail,
+                    rememberOrder({
+                        ...merged,
                         trackingNumber: shipmentResult.shipment.trackingNumber,
                     });
                 }
@@ -185,54 +241,46 @@ export function OrderDetailPage({
                     return;
                 }
 
-                if (silent) {
-                    return;
-                }
-
-                setOrder(null);
-                setRefund(null);
-                setRefundTradePending(false);
-                setRefundTradeTimedOut(false);
-
                 const detail =
                     error instanceof Error ? error.message : "거래 상세를 불러오지 못했습니다.";
 
-                if (detail === AUTH_SESSION_EXPIRED_MESSAGE) {
+                if (isLoginExpiredMessage(detail)) {
+                    shouldPoll = false;
                     expireSession(detail);
                     return;
                 }
 
+                if (silent) {
+                    shouldPoll = applyRefundTradeSyncFailure();
+                    return;
+                }
+
+                rememberOrder(null);
+                setRefund(null);
+                setRefundTradePending(false);
+                setRefundTradeTimedOut(false);
                 setLoadError(detail);
             } finally {
                 if (!cancelled) {
                     setLoading(false);
+
+                    if (shouldPoll) {
+                        scheduleSilentReload();
+                    }
                 }
             }
         }
 
-        const silent = silentReloadRef.current;
-        silentReloadRef.current = false;
-        void loadDetail(silent);
+        void loadDetail(false);
 
         return () => {
             cancelled = true;
+
+            if (timer !== undefined) {
+                window.clearTimeout(timer);
+            }
         };
     }, [orderId, tab, member, expireSession, reloadKey]);
-
-    useEffect(() => {
-        if (!refundTradePending) {
-            return;
-        }
-
-        const timer = window.setTimeout(() => {
-            silentReloadRef.current = true;
-            setReloadKey((key) => key + 1);
-        }, REFUND_TRADE_POLL_INTERVAL_MS);
-
-        return () => {
-            window.clearTimeout(timer);
-        };
-    }, [refundTradePending, reloadKey]);
 
     useEffect(() => {
         let cancelled = false;
@@ -306,15 +354,34 @@ export function OrderDetailPage({
                 clearRefundIdempotencyKey(order.paymentUuid);
 
                 if (paymentRefreshRefundUuidRef.current !== result.detail.refundUuid) {
+                    paymentRefreshRefundUuidRef.current = result.detail.refundUuid;
+                    // order 갱신이 이 Effect를 다시 시작해도 거래 동기화 재조회는 먼저 예약한다.
+                    setReloadKey((key) => key + 1);
+
+                    if (orderRef.current) {
+                        rememberOrder(applyRefundedPaymentStatus(orderRef.current));
+                    }
+
                     try {
                         const nextOrder = await getOrderById(order.id, order.tab);
 
                         if (!cancelled && nextOrder) {
-                            paymentRefreshRefundUuidRef.current = result.detail.refundUuid;
-                            setOrder(nextOrder);
+                            rememberOrder(
+                                applyRefundedPaymentStatus(
+                                    keepConfirmedRefundedPayment(orderRef.current, nextOrder),
+                                ),
+                            );
                         }
-                    } catch {
-                        // 환불 완료 표시는 유지하고, 결제 원장 재조회 실패는 다음 진입에서 다시 맞춘다.
+                    } catch (error) {
+                        const detail =
+                            error instanceof Error
+                                ? error.message
+                                : "거래 상세를 불러오지 못했습니다.";
+
+                        if (isLoginExpiredMessage(detail)) {
+                            expireSession(detail);
+                            return;
+                        }
                     }
                 }
             }
@@ -485,10 +552,26 @@ export function OrderDetailPage({
 
                 if (nextOrder) {
                     paymentRefreshRefundUuidRef.current = result.refund.refundUuid;
-                    setOrder(nextOrder);
+                    rememberOrder(
+                        applyRefundedPaymentStatus(
+                            keepConfirmedRefundedPayment(orderRef.current, nextOrder),
+                        ),
+                    );
+                } else if (orderRef.current) {
+                    rememberOrder(applyRefundedPaymentStatus(orderRef.current));
                 }
-            } catch {
-                // 환불 완료 뒤 결제 원장 재조회가 실패해도 환불 상태는 다시 읽는다.
+            } catch (error) {
+                const detail =
+                    error instanceof Error ? error.message : "거래 상세를 불러오지 못했습니다.";
+
+                if (isLoginExpiredMessage(detail)) {
+                    handleExpired(detail);
+                    return;
+                }
+
+                if (orderRef.current) {
+                    rememberOrder(applyRefundedPaymentStatus(orderRef.current));
+                }
             }
         }
 
@@ -550,7 +633,10 @@ export function OrderDetailPage({
 
     const showChat = order.tab === ORDER_TAB.BUY;
     const showCancel = canCancelTrade(order);
-    const showConfirm = canConfirmPurchase(order);
+    const refundBlocksFulfillment = Boolean(
+        isRefundedTradePayment(order) || (refund && isOpenRefundStatus(refund.refundStatus)),
+    );
+    const showConfirm = canConfirmPurchase(order) && !refundBlocksFulfillment;
     const showReview = canWriteReview(order);
     const refundRequestEnabled = isPaymentRefundRequestEnabled();
     const refundEligible = canRequestPaymentRefund({
@@ -574,7 +660,7 @@ export function OrderDetailPage({
         !refundRequestEnabled &&
         order.tab === ORDER_TAB.BUY &&
         (refundEligible || readyRetryEligible);
-    const showRegisterShipment = canRegisterShipment(order);
+    const showRegisterShipment = canRegisterShipment(order) && !refundBlocksFulfillment;
     const refundInitialReason =
         refund?.refundStatus === "READY" || refund?.refundStatus === "FAILED"
             ? (order.paymentUuid ? readRefundAttempt(order.paymentUuid)?.reason : undefined) ||
@@ -610,7 +696,7 @@ export function OrderDetailPage({
                             </p>
                         ) : null}
                         {refundTradeTimedOut &&
-                        order.paymentStatusCode === "REFUNDED" &&
+                        isRefundedTradePayment(order) &&
                         order.tradePaymentStatus !== "REFUNDED" ? (
                             <p className="text-sm leading-6 text-[#6B678A]">
                                 결제는 환불됐지만 거래 결제 상태가 아직 반영되지 않았어요. 잠시 후
@@ -818,14 +904,12 @@ export function OrderDetailPage({
                             return;
                         }
 
-                        setOrder((current) =>
-                            current
-                                ? {
-                                      ...current,
-                                      trackingNumber: shipment.trackingNumber,
-                                  }
-                                : current,
-                        );
+                        if (orderRef.current) {
+                            rememberOrder({
+                                ...orderRef.current,
+                                trackingNumber: shipment.trackingNumber,
+                            });
+                        }
                     }}
                 />
             ) : null}

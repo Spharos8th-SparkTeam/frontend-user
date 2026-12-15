@@ -13,6 +13,7 @@ import {
     type OrderFilter,
     type OrderTab,
 } from "@/features/order/model/Order";
+import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import { getPaymentDetail, isPaymentDetailConfigured } from "@/features/payment/api/PaymentApi";
 import { readCurrentProductCard } from "@/features/product/api/ReadCurrentProductCard";
 
@@ -54,6 +55,13 @@ async function withPaymentDetail(order: Order): Promise<Order> {
     const payment = await getPaymentDetail(order.paymentUuid);
 
     if (!payment.ok) {
+        if (
+            payment.message === AUTH_SESSION_EXPIRED_MESSAGE ||
+            payment.message.includes("로그인")
+        ) {
+            throw new Error(payment.message);
+        }
+
         return order;
     }
 
