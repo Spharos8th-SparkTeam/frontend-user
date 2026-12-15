@@ -527,6 +527,11 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                     if (!cancelled && payment.ok) {
                         paymentRefreshRefundUuidRef.current = result.detail.refundUuid;
                         setDetail(payment.detail);
+
+                        if (payment.detail.status === "REFUNDED") {
+                            setTradeSyncPending(false);
+                            setTradeSyncTimedOut(false);
+                        }
                     }
                 }
             }
@@ -628,6 +633,11 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
             if (payment.ok) {
                 paymentRefreshRefundUuidRef.current = result.refund.refundUuid;
                 setDetail(payment.detail);
+
+                if (payment.detail.status === "REFUNDED") {
+                    setTradeSyncPending(false);
+                    setTradeSyncTimedOut(false);
+                }
             }
         }
 
@@ -783,6 +793,11 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                             {kind === "success" && detail.status === "PROCESSING" ? (
                                 <p className="mt-2 text-xs text-clay-muted">
                                     결제가 처리 중이에요. 잠시 후 주문 상세에서도 확인할 수 있어요.
+                                </p>
+                            ) : null}
+                            {kind === "success" && detail.status === "REFUNDED" ? (
+                                <p className="mt-2 text-xs text-clay-muted">
+                                    환불이 완료됐어요. 아래 환불 상태를 확인해 주세요.
                                 </p>
                             ) : null}
                             {kind === "success" &&
