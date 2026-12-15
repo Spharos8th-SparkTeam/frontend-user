@@ -19,7 +19,10 @@ import {
     completePurchasePayment,
     getChatPurchasePaymentPhase,
 } from "@/features/chat/api/GetChatList";
-import { saveOrderBuyerShippingAddress } from "@/features/order/api/TradeActionApi";
+import {
+    bindOrderPayment,
+    saveOrderBuyerShippingAddress,
+} from "@/features/order/api/TradeActionApi";
 import { CHAT_PURCHASE_PHASE, getChatHref } from "@/features/chat/model/Chat";
 import {
     getPaymentCheckout,
@@ -27,12 +30,17 @@ import {
     recordPaymentSubmission,
     reloadPaymentCheckoutAddresses,
 } from "@/features/payment/api/GetPaymentCheckout";
-import { createPayment, isPaymentDetailConfigured } from "@/features/payment/api/PaymentApi";
+import {
+    cancelPayment,
+    createPayment,
+    isPaymentDetailConfigured,
+} from "@/features/payment/api/PaymentApi";
 import {
     PAYMENT_TERMS_CODE,
     PAYMENT_TERMS_VERSION,
     ensurePaymentIdempotencyKey,
     isPaymentTradeUuid,
+    readPaymentAttempt,
     replacePaymentIdempotencyKeyIfCurrent,
     savePaymentAttemptUuid,
     toPaymentApiMethodCode,
@@ -465,6 +473,29 @@ export function PaymentCheckoutPage({ purchaseUuid }: PaymentCheckoutPageProps) 
                     }
 
                     setFieldError(created.message);
+                    setSubmitting(false);
+                    return;
+                }
+
+                const previousPaymentUuid = readPaymentAttempt(checkout.purchaseUuid)?.paymentUuid;
+                const bound = await bindOrderPayment({
+                    tradeId: checkout.purchaseUuid,
+                    paymentUuid: created.payment.paymentUuid,
+                    previousPaymentUuid:
+                        previousPaymentUuid && previousPaymentUuid !== created.payment.paymentUuid
+                            ? previousPaymentUuid
+                            : undefined,
+                });
+
+                if (!bound.ok) {
+                    await cancelPayment(created.payment.paymentUuid);
+
+                    if (bound.expired || bound.message.includes("로그인")) {
+                        clearDisplayMember();
+                        setLoginOpen(true);
+                    }
+
+                    setFieldError(bound.message);
                     setSubmitting(false);
                     return;
                 }
