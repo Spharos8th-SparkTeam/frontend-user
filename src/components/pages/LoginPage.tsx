@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "@/components/atoms/AppLink";
 import { Button } from "@/components/atoms/Button";
@@ -17,8 +17,11 @@ export function LoginPage() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const { login, loginWithSocial } = useMemberSession();
-    const [email, setEmail] = useState("");
-    const [password, setPassword] = useState("");
+    const queryEmail = searchParams.get("email")?.trim() ?? "";
+    const queryPassword = searchParams.get("password") ?? "";
+    const shouldAutoLogin = searchParams.get("auto") === "1";
+    const [email, setEmail] = useState(queryEmail);
+    const [password, setPassword] = useState(queryPassword);
     const [error, setError] = useState(() => {
         const socialError = searchParams.get("socialError")?.trim() ?? "";
 
@@ -34,38 +37,66 @@ export function LoginPage() {
         return "";
     });
     const [pending, setPending] = useState(false);
+    // Strict Mode 중복 실행과 쿼리 잔존 시 재시도를 막는다.
+    const autoLoginStartedRef = useRef(false);
 
-    async function submit() {
-        if (!email.trim() || !password) {
+    async function loginWithCredentials(nextEmail: string, nextPassword: string) {
+        if (!nextEmail.trim() || !nextPassword) {
             setError("이메일과 비밀번호를 입력해 주세요.");
-            return;
+            return false;
         }
 
         if (pending) {
-            return;
+            return false;
         }
 
         setPending(true);
         setError("");
 
         try {
-            const result = await login(email.trim(), password);
+            const result = await login(nextEmail.trim(), nextPassword);
 
             if (!result.ok) {
                 setError(result.message);
-                return;
+                return false;
             }
 
-            router.push(readNextPath(searchParams.get("next")));
-        } catch (error) {
+            // replace로 이동해 히스토리에 email/password 쿼리가 남지 않게 한다.
+            router.replace(readNextPath(searchParams.get("next")));
+            return true;
+        } catch (loginError) {
             setError(
-                error instanceof Error
-                    ? error.message
+                loginError instanceof Error
+                    ? loginError.message
                     : "로그인에 실패했습니다. 다시 시도해 주세요.",
             );
+            return false;
         } finally {
             setPending(false);
         }
+    }
+
+    useEffect(() => {
+        if (!shouldAutoLogin || autoLoginStartedRef.current) {
+            return;
+        }
+
+        if (!queryEmail || !queryPassword) {
+            autoLoginStartedRef.current = true;
+            setError("자동 로그인 정보가 올바르지 않아요. 이메일과 비밀번호를 확인해 주세요.");
+            return;
+        }
+
+        autoLoginStartedRef.current = true;
+        setEmail(queryEmail);
+        setPassword(queryPassword);
+        void loginWithCredentials(queryEmail, queryPassword);
+        // 최초 QR 진입 시에만 한 번 시도한다.
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- auto login bootstrap
+    }, [shouldAutoLogin, queryEmail, queryPassword]);
+
+    async function submit() {
+        await loginWithCredentials(email, password);
     }
 
     async function submitSocial(provider: SocialProvider) {
@@ -92,11 +123,11 @@ export function LoginPage() {
                 return;
             }
 
-            router.push(readNextPath(searchParams.get("next")));
-        } catch (error) {
+            router.replace(readNextPath(searchParams.get("next")));
+        } catch (socialError) {
             setError(
-                error instanceof Error
-                    ? error.message
+                socialError instanceof Error
+                    ? socialError.message
                     : "소셜 로그인에 실패했습니다. 다시 시도해 주세요.",
             );
         } finally {
@@ -126,6 +157,7 @@ export function LoginPage() {
                         value={email}
                         placeholder="example@example.com"
                         onChange={setEmail}
+                        disabled={pending && shouldAutoLogin}
                     />
                 </FormField>
                 <FormField id="login-password" label="비밀번호" required>
