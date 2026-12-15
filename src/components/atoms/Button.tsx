@@ -32,6 +32,8 @@ type ButtonProps = {
     expanded?: boolean;
     controls?: string;
     popup?: "menu";
+    ariaExpanded?: boolean;
+    ariaControls?: string;
     onClick?: () => void;
 };
 
@@ -48,13 +50,15 @@ export function Button({
     expanded,
     controls,
     popup,
+    ariaExpanded,
+    ariaControls,
     onClick,
 }: ButtonProps) {
     const uiVariant = VARIANT[variant];
     const uiSize = SIZE[size];
     const popupProps = {
-        "aria-expanded": expanded,
-        "aria-controls": controls,
+        "aria-expanded": expanded ?? ariaExpanded,
+        "aria-controls": controls ?? ariaControls,
         "aria-haspopup": popup,
     };
 

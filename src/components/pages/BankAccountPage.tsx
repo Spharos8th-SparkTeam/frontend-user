@@ -241,15 +241,24 @@ export function BankAccountPage() {
         let cancelled = false;
 
         void (async () => {
-            // 일반 진입은 목록·상태만 본다. sync는 Stripe 기본 계좌로 DB 기본값을 덮을 수 있다.
+            // 인증이 끝난 계좌만 있으면 목록·상태만 본다. sync는 Stripe 기본 계좌로 DB 기본값을 덮을 수 있다.
             let snapshot = await refreshAccounts(memberId, justReturnedFromStripe);
 
             if (cancelled) {
                 return;
             }
 
-            // Stripe 반영이 늦을 수 있어 복귀 직후에는 짧게 재시도한다.
-            if (justReturnedFromStripe && shouldRetryStripeSync(snapshot)) {
+            // 복귀 재시도보다 Stripe 완료가 늦으면 DB가 PENDING에 남는다. 일반 진입에서도 다시 sync한다.
+            if (!justReturnedFromStripe && snapshot.ok && shouldRetryStripeSync(snapshot)) {
+                snapshot = await refreshAccounts(memberId, true);
+
+                if (cancelled) {
+                    return;
+                }
+            }
+
+            // Stripe 반영이 늦을 수 있어 미완료·대기 상태면 짧게 재시도한다.
+            if (shouldRetryStripeSync(snapshot)) {
                 for (let attempt = 0; attempt < STRIPE_SYNC_RETRY_LIMIT; attempt += 1) {
                     await wait(STRIPE_SYNC_RETRY_DELAY_MS);
 

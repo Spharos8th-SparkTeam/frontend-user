@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, type CSSProperties, type Ref } from "react";
 import Link from "@/components/atoms/AppLink";
 import { Button } from "@/components/atoms/Button";
 import { NotificationList } from "@/components/organisms/NotificationList";
@@ -17,17 +17,21 @@ import {
 type NotificationPanelProps = {
     items: NotificationItem[];
     onClose: () => void;
+    panelRef?: Ref<HTMLDivElement>;
+    style?: CSSProperties;
 };
 
-export function NotificationPanel({ items, onClose }: NotificationPanelProps) {
+export function NotificationPanel({ items, onClose, panelRef, style }: NotificationPanelProps) {
     const titleId = useId();
 
     return (
         <div
+            ref={panelRef}
             role="dialog"
             aria-modal="false"
             aria-labelledby={titleId}
-            className="absolute right-0 top-full z-40 mt-2 w-[min(100vw-2rem,22rem)] rounded-clay border border-clay-line bg-[#f4f1eb] p-3 shadow-clay"
+            style={style}
+            className="rounded-clay border border-clay-line bg-[#f4f1eb] p-3 shadow-clay"
         >
             <div className="mb-3 flex items-center justify-between gap-2">
                 <p id={titleId} className="ml-2 text-sm font-semibold text-clay-navy">

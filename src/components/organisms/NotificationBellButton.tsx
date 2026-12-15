@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { IconButtonWithBadge } from "@/components/molecules/IconButtonWithBadge";
 import { NotificationPanel } from "@/components/organisms/NotificationPanel";
 import {
@@ -12,9 +13,27 @@ type NotificationBellButtonProps = {
     label: string;
 };
 
+const PANEL_MAX_WIDTH = 352;
+
+function getPanelStyle(anchor: DOMRect): CSSProperties {
+    const width = Math.min(window.innerWidth - 24, PANEL_MAX_WIDTH);
+    const preferredLeft = anchor.right - width;
+    const left = Math.min(Math.max(12, preferredLeft), window.innerWidth - width - 12);
+
+    return {
+        position: "fixed",
+        top: anchor.bottom + 8,
+        left,
+        width,
+        zIndex: 45,
+    };
+}
+
 export function NotificationBellButton({ label }: NotificationBellButtonProps) {
     const [open, setOpen] = useState(false);
+    const [panelStyle, setPanelStyle] = useState<CSSProperties>({});
     const rootRef = useRef<HTMLDivElement>(null);
+    const panelRef = useRef<HTMLDivElement>(null);
     const items = useNotificationList();
     const unreadCount = useUnreadNotificationCount();
 
@@ -24,9 +43,13 @@ export function NotificationBellButton({ label }: NotificationBellButtonProps) {
         }
 
         function handlePointerDown(event: MouseEvent) {
-            if (!rootRef.current?.contains(event.target as Node)) {
-                setOpen(false);
+            const target = event.target as Node;
+
+            if (rootRef.current?.contains(target) || panelRef.current?.contains(target)) {
+                return;
             }
+
+            setOpen(false);
         }
 
         function handleKeyDown(event: KeyboardEvent) {
@@ -50,11 +73,27 @@ export function NotificationBellButton({ label }: NotificationBellButtonProps) {
                 icon="bell"
                 count={unreadCount}
                 label={label}
-                onClick={() => setOpen((current) => !current)}
+                onClick={() =>
+                    setOpen((current) => {
+                        if (!current && rootRef.current) {
+                            setPanelStyle(getPanelStyle(rootRef.current.getBoundingClientRect()));
+                        }
+
+                        return !current;
+                    })
+                }
             />
-            {open ? (
-                <NotificationPanel items={items} onClose={() => setOpen(false)} />
-            ) : null}
+            {open
+                ? createPortal(
+                      <NotificationPanel
+                          items={items}
+                          onClose={() => setOpen(false)}
+                          panelRef={panelRef}
+                          style={panelStyle}
+                      />,
+                      document.body,
+                  )
+                : null}
         </div>
     );
 }
