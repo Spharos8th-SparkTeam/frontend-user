@@ -11,37 +11,26 @@ type CategoryNavProps = {
     categories: CategoryNavItem[];
 };
 
-const CHIP_TONES = [
-    "bg-clay-peach text-clay-navy",
-    "bg-clay-pink text-clay-navy",
-    "bg-clay-lavender text-clay-navy",
-    "bg-clay-butter text-clay-navy",
-] as const;
-
 export function CategoryNav({ label, categories }: CategoryNavProps) {
     return (
-        <nav
-            aria-label={label}
-            className="scroll-clean flex w-full min-w-0 max-w-full snap-x snap-mandatory items-center gap-2 overflow-x-auto overscroll-x-contain pb-4 pt-2 sm:gap-3.5"
-        >
-            {categories.map((category, index) => {
-                const tone = CHIP_TONES[index % CHIP_TONES.length];
-
-                return (
+        <div>
+            <p className="mb-2 text-sm text-muted-foreground">{label}</p>
+            <nav aria-label={label} className="flex min-w-0 flex-wrap gap-2">
+                {categories.map((category) => (
                     <NavLink
                         key={category.href}
                         href={category.href}
                         current={category.current}
-                        className={`inline-flex shrink-0 snap-start items-center justify-center whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-semibold transition-[box-shadow,transform] duration-150 clay-motion focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay-purple focus-visible:ring-offset-2 ${
+                        className={`inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-lg border px-3 text-sm font-medium shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1a1a] ${
                             category.current
-                                ? "bg-clay-purple text-white shadow-clay-sm"
-                                : `${tone} shadow-clay-sm hover:shadow-clay active:shadow-clay-pressed`
+                                ? "border-[#1a1a1a] bg-[#1a1a1a] text-white"
+                                : "border-[#e4e4e0] bg-white text-[#1a1a1a] hover:bg-[#f4f4f2]"
                         }`}
                     >
                         {category.label}
                     </NavLink>
-                );
-            })}
-        </nav>
+                ))}
+            </nav>
+        </div>
     );
 }

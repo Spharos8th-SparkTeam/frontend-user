@@ -27,7 +27,7 @@ function getSanctionFields(item: ShopSanction): SanctionField[] {
 export function SanctionList({ items, emptyLabel }: SanctionListProps) {
     if (items.length === 0) {
         return (
-            <div className="rounded-2xl border border-dashed border-clay-line bg-white px-5 py-10 text-center text-sm text-[#6B678A]">
+            <div className="rounded-2xl border border-dashed border-clay-line bg-white px-5 py-10 text-center text-sm text-[#6f6a63]">
                 <Text variant="caption" className="text-sm tracking-normal text-clay-muted">
                     {emptyLabel}
                 </Text>
@@ -40,10 +40,10 @@ export function SanctionList({ items, emptyLabel }: SanctionListProps) {
             {items.map((item) => (
                 <li
                     key={item.id}
-                    className="rounded-2xl border border-clay-line bg-white px-4 py-4 text-sm leading-6 text-[#6B678A] shadow-clay-sm"
+                    className="rounded-2xl border border-clay-line bg-white px-4 py-4 text-sm leading-6 text-[#6f6a63] shadow-clay-sm"
                 >
                     {getSanctionFields(item).map((field) => (
-                        <p key={field.label} className="text-sm leading-6 text-[#6B678A]">
+                        <p key={field.label} className="text-sm leading-6 text-[#6f6a63]">
                             <span className="mr-2 font-medium text-clay-navy">{field.label}</span>
                             {field.value}
                         </p>

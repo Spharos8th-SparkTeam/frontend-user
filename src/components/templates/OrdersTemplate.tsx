@@ -16,7 +16,7 @@ export function OrdersTemplate({ description, tabs, filters, children }: OrdersT
                 <Text variant="eyebrow">ORDERS</Text>
                 <Heading level="h2">구매/판매 내역</Heading>
                 {description ? (
-                    <p className="max-w-2xl text-sm leading-6 text-[#6B678A]">{description}</p>
+                    <p className="max-w-2xl text-sm leading-6 text-[#6f6a63]">{description}</p>
                 ) : null}
             </header>
             <div className="flex flex-col gap-5">

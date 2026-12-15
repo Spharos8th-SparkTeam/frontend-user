@@ -24,7 +24,7 @@ export function ProductManageSection({
             aria-label={title}
             className="mt-6 rounded-2xl border border-clay-line bg-white/90 shadow-clay-sm p-4"
         >
-            <h2 className="text-base font-semibold text-[#29264B]">{title}</h2>
+            <h2 className="text-base font-semibold text-[#1c1917]">{title}</h2>
             {description ? (
                 <Text variant="catalog" className="mt-1 font-normal normal-case tracking-normal">
                     {description}

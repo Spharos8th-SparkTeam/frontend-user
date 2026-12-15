@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { PageSkeleton } from "@/components/organisms/PageSkeleton";
 import type { Metadata } from "next";
 import { SearchPage } from "@/components/pages/SearchPage";
 
@@ -22,7 +23,7 @@ export async function generateMetadata({ searchParams }: SearchRouteProps): Prom
 
 export default function Page({ searchParams }: SearchRouteProps) {
     return (
-        <Suspense>
+        <Suspense fallback={<PageSkeleton label="검색 결과를 불러오는 중" />}>
             <SearchRoute searchParams={searchParams} />
         </Suspense>
     );

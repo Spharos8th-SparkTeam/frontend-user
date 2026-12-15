@@ -142,7 +142,7 @@ export function TrackingDialog({
     }, []);
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#29264B]/40 px-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1c1917]/40 px-4">
             <div
                 ref={dialogRef}
                 role="dialog"
@@ -150,50 +150,50 @@ export function TrackingDialog({
                 aria-labelledby={titleId}
                 className="clay-panel max-h-[min(80vh,36rem)] w-full max-w-md overflow-y-auto rounded-clay p-5 sm:p-6"
             >
-                <h2 id={titleId} className="text-base font-semibold text-[#29264B]">
+                <h2 id={titleId} className="text-base font-semibold text-[#1c1917]">
                     배송 조회
                 </h2>
-                <p className="mt-2 text-sm text-[#6B678A]">{productTitle}</p>
+                <p className="mt-2 text-sm text-[#6f6a63]">{productTitle}</p>
                 {loading ? (
-                    <p className="mt-4 text-sm text-[#6B678A]">배송 정보를 불러오는 중이에요.</p>
+                    <p className="mt-4 text-sm text-[#6f6a63]">배송 정보를 불러오는 중이에요.</p>
                 ) : null}
-                {loadError ? <p className="mt-4 text-sm text-[#8454E8]">{loadError}</p> : null}
+                {loadError ? <p className="mt-4 text-sm text-[#8c4a32]">{loadError}</p> : null}
                 {missing ? (
-                    <p className="mt-4 text-sm text-[#6B678A]">아직 등록된 배송 정보가 없어요.</p>
+                    <p className="mt-4 text-sm text-[#6f6a63]">아직 등록된 배송 정보가 없어요.</p>
                 ) : null}
                 {shipment ? (
                     <>
                         <dl className="mt-5 flex flex-col gap-3 rounded-2xl border border-clay-line bg-white/70 p-4">
                             <div>
-                                <dt className="text-xs text-[#6B678A]">택배사</dt>
-                                <dd className="mt-1 text-sm font-medium text-[#29264B]">
+                                <dt className="text-xs text-[#6f6a63]">택배사</dt>
+                                <dd className="mt-1 text-sm font-medium text-[#1c1917]">
                                     {shipment.courierName}
                                 </dd>
                             </div>
                             <div>
-                                <dt className="text-xs text-[#6B678A]">운송장 번호</dt>
-                                <dd className="mt-1 text-sm font-medium text-[#29264B]">
+                                <dt className="text-xs text-[#6f6a63]">운송장 번호</dt>
+                                <dd className="mt-1 text-sm font-medium text-[#1c1917]">
                                     {shipment.trackingNumber}
                                 </dd>
                             </div>
                             <div>
-                                <dt className="text-xs text-[#6B678A]">배송 상태</dt>
-                                <dd className="mt-1 text-sm text-[#29264B]">
+                                <dt className="text-xs text-[#6f6a63]">배송 상태</dt>
+                                <dd className="mt-1 text-sm text-[#1c1917]">
                                     {shipment.statusLabel}
                                 </dd>
                             </div>
                             {shipment.shippedAt ? (
                                 <div>
-                                    <dt className="text-xs text-[#6B678A]">발송 일시</dt>
-                                    <dd className="mt-1 text-sm text-[#29264B]">
+                                    <dt className="text-xs text-[#6f6a63]">발송 일시</dt>
+                                    <dd className="mt-1 text-sm text-[#1c1917]">
                                         {shipment.shippedAt}
                                     </dd>
                                 </div>
                             ) : null}
                             {shipment.deliveredAt ? (
                                 <div>
-                                    <dt className="text-xs text-[#6B678A]">배송 완료 일시</dt>
-                                    <dd className="mt-1 text-sm text-[#29264B]">
+                                    <dt className="text-xs text-[#6f6a63]">배송 완료 일시</dt>
+                                    <dd className="mt-1 text-sm text-[#1c1917]">
                                         {shipment.deliveredAt}
                                     </dd>
                                 </div>
@@ -206,10 +206,10 @@ export function TrackingDialog({
                                         key={`${checkpoint.statusCode}-${checkpoint.occurredAt ?? index}`}
                                         className="rounded-2xl border border-clay-line bg-white/70 p-4"
                                     >
-                                        <p className="text-sm font-medium text-[#29264B]">
+                                        <p className="text-sm font-medium text-[#1c1917]">
                                             {checkpoint.description}
                                         </p>
-                                        <p className="mt-1 text-xs text-[#6B678A]">
+                                        <p className="mt-1 text-xs text-[#6f6a63]">
                                             {[checkpoint.statusCode, checkpoint.occurredAt]
                                                 .filter(Boolean)
                                                 .join(" · ")}
@@ -218,7 +218,7 @@ export function TrackingDialog({
                                 ))}
                             </ol>
                         ) : (
-                            <p className="mt-4 text-sm text-[#6B678A]">
+                            <p className="mt-4 text-sm text-[#6f6a63]">
                                 아직 택배 이동 기록이 없어요.
                             </p>
                         )}

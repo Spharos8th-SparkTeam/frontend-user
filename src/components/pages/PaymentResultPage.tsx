@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/atoms/AppLink";
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/atoms/Button";
@@ -551,7 +551,7 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
             >
                 <section className="clay-panel rounded-clay p-5 sm:p-6">
                     <Text variant="eyebrow">PAYMENT</Text>
-                    <h1 className="mt-2 text-xl font-semibold text-[#29264B]">{title}</h1>
+                    <h1 className="mt-2 text-xl font-semibold text-[#1c1917]">{title}</h1>
 
                     {loading ? (
                         <p className="mt-4 text-sm text-clay-muted">
@@ -566,15 +566,15 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                     ) : null}
 
                     {!loading && error ? (
-                        <p className="mt-4 text-sm text-[#8454E8]">{error}</p>
+                        <p className="mt-4 text-sm text-[#8c4a32]">{error}</p>
                     ) : null}
 
                     {!loading && refundError ? (
-                        <p className="mt-4 text-sm text-[#8454E8]">{refundError}</p>
+                        <p className="mt-4 text-sm text-[#8c4a32]">{refundError}</p>
                     ) : null}
 
                     {!loading && detail ? (
-                        <dl className="mt-6 grid gap-3 text-sm text-[#29264B]">
+                        <dl className="mt-6 grid gap-3 text-sm text-[#1c1917]">
                             <div className="flex justify-between gap-4">
                                 <dt className="text-clay-muted">상태</dt>
                                 <dd className="font-medium">{detail.statusLabel}</dd>
@@ -727,7 +727,7 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                         </Button>
                         <Link
                             href="/chat"
-                            className="inline-flex items-center text-sm font-medium text-[#8454E8]"
+                            className="inline-flex items-center text-sm font-medium text-[#8c4a32]"
                         >
                             채팅으로
                         </Link>

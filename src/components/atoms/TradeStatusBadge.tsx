@@ -7,7 +7,7 @@ const STATUS_CLASS: Record<TradeStatus, string> = {
     [TRADE_STATUS.CONFIRMED]: "bg-[#E7F3EA] text-[#2F7D4A]",
     [TRADE_STATUS.SETTLED]: "bg-[#E7F3EA] text-[#2F7D4A]",
     [TRADE_STATUS.CANCEL_REQUESTED]: "bg-[#F8E7C8] text-[#7A5C00]",
-    [TRADE_STATUS.CANCELLED]: "bg-[#F0E4DA] text-[#6B678A]",
+    [TRADE_STATUS.CANCELLED]: "bg-[#F0E4DA] text-[#6f6a63]",
 };
 
 type TradeStatusBadgeProps = {

@@ -26,12 +26,12 @@ export function ProductSection({
     onToggleWish,
 }: ProductSectionProps) {
     return (
-        <section>
+        <section className="min-w-0">
             <SectionHeader title={title} href={href} actionLabel={actionLabel} />
             {products.length === 0 ? (
                 <div className="mt-6 flex flex-col items-center gap-3 py-10 text-center">
                     <div
-                        className="flex h-16 w-16 items-center justify-center rounded-full bg-clay-butter text-clay-navy shadow-clay"
+                        className="flex h-14 w-14 items-center justify-center rounded-lg bg-muted text-muted-foreground"
                         aria-hidden
                     >
                         <PackageOpen className="h-7 w-7" />
@@ -41,9 +41,9 @@ export function ProductSection({
                     </Text>
                 </div>
             ) : (
-                <ul className="scroll-clean mt-5 flex gap-4 overflow-x-auto pb-2 lg:grid lg:grid-cols-5 lg:overflow-visible">
+                <ul className="mt-5 grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-5">
                     {products.map((product, index) => (
-                        <li key={`${product.id}-${index}`} className="w-44 shrink-0 lg:w-auto">
+                        <li key={`${product.id}-${index}`} className="min-w-0">
                             <ProductCard
                                 href={product.href}
                                 imageSrc={product.imageSrc}

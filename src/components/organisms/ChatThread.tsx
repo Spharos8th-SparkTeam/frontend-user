@@ -70,7 +70,7 @@ export function ChatThread({
     if (!room) {
         return (
             <section className="flex h-full min-h-0 items-center justify-center clay-panel rounded-clay border-dashed px-6">
-                <p className="text-sm text-[#6B678A]">대화방을 선택해 주세요.</p>
+                <p className="text-sm text-[#6f6a63]">대화방을 선택해 주세요.</p>
             </section>
         );
     }
@@ -79,7 +79,7 @@ export function ChatThread({
         <section className="flex h-full min-h-0 flex-col overflow-hidden clay-panel rounded-clay">
             <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-clay-line px-4 py-3">
                 <div>
-                    <p className="text-sm font-semibold text-[#29264B]">{room.peerName}</p>
+                    <p className="text-sm font-semibold text-[#1c1917]">{room.peerName}</p>
                 </div>
                 <div className="flex gap-2">
                     <Button variant="secondary" onClick={onReport}>

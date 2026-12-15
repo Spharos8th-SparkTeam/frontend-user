@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/atoms/AppLink";
 import { Text } from "@/components/atoms/Text";
 import {
     formatReviewStarLabel,
@@ -24,7 +24,7 @@ export function ReceivedReviewList({
 }: ReceivedReviewListProps) {
     if (items.length === 0) {
         return (
-            <div className="rounded-2xl border border-dashed border-clay-line bg-white px-5 py-10 text-center text-sm text-[#6B678A]">
+            <div className="rounded-2xl border border-dashed border-clay-line bg-white px-5 py-10 text-center text-sm text-[#6f6a63]">
                 <Text variant="caption" className="text-sm tracking-normal text-clay-muted">
                     {emptyLabel}
                 </Text>
@@ -75,14 +75,14 @@ export function ReceivedReviewList({
                                 )}
                                 <div className="min-w-0 flex-1">
                                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                                        <p className="text-xs text-[#6B678A]">{review.buyerName}</p>
+                                        <p className="text-xs text-[#6f6a63]">{review.buyerName}</p>
                                         <span
-                                            className="text-sm tracking-tight text-[#8454E8]"
+                                            className="text-sm tracking-tight text-[#8c4a32]"
                                             aria-label={`별점 ${review.rating}`}
                                         >
                                             {formatReviewStarLabel(review.rating)}
                                         </span>
-                                        <time className="text-xs text-[#6B678A]">
+                                        <time className="text-xs text-[#6f6a63]">
                                             {review.createdAt}
                                         </time>
                                     </div>
@@ -101,7 +101,7 @@ export function ReceivedReviewList({
                                     {review.text ? (
                                         <p className="mt-1 leading-6 text-[#4A4668]">{review.text}</p>
                                     ) : null}
-                                    <p className="mt-1 text-xs text-[#6B678A]">
+                                    <p className="mt-1 text-xs text-[#6f6a63]">
                                         사진·동영상 보관 만료 {review.mediaExpiresAt}
                                     </p>
                                 </div>
@@ -113,7 +113,7 @@ export function ReceivedReviewList({
             {hasMore ? (
                 <div
                     ref={sentinelRef}
-                    className="flex justify-center py-4 text-xs text-[#6B678A]"
+                    className="flex justify-center py-4 text-xs text-[#6f6a63]"
                     aria-hidden
                 >
                     더 불러오는 중…

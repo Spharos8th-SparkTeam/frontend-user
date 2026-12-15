@@ -24,7 +24,7 @@ export function SignUpStepper({ currentStep }: SignUpStepperProps) {
                         <div className="flex w-full items-center">
                             {index > 0 ? (
                                 <span
-                                    className={`h-px flex-1 ${connectorDone ? "bg-[#8454E8]" : "bg-[#F0E4DA]"}`}
+                                    className={`h-px flex-1 ${connectorDone ? "bg-[#8c4a32]" : "bg-[#F0E4DA]"}`}
                                     aria-hidden="true"
                                 />
                             ) : (
@@ -33,15 +33,15 @@ export function SignUpStepper({ currentStep }: SignUpStepperProps) {
                             <span
                                 className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${
                                     done || active
-                                        ? "bg-[#8454E8] text-white"
-                                        : "border border-clay-line bg-white/90 text-[#6B678A]"
+                                        ? "bg-[#8c4a32] text-white"
+                                        : "border border-clay-line bg-white/90 text-[#6f6a63]"
                                 }`}
                             >
                                 {done ? <Icon name="check" className="h-4 w-4" /> : step.id}
                             </span>
                             {index < SIGNUP_STEP_LIST.length - 1 ? (
                                 <span
-                                    className={`h-px flex-1 ${step.id < currentStep ? "bg-[#8454E8]" : "bg-[#F0E4DA]"}`}
+                                    className={`h-px flex-1 ${step.id < currentStep ? "bg-[#8c4a32]" : "bg-[#F0E4DA]"}`}
                                     aria-hidden="true"
                                 />
                             ) : (
@@ -50,7 +50,7 @@ export function SignUpStepper({ currentStep }: SignUpStepperProps) {
                         </div>
                         <span
                             className={`mt-2 text-center text-[11px] leading-4 sm:text-xs ${
-                                active ? "font-semibold text-[#8454E8]" : "text-[#6B678A]"
+                                active ? "font-semibold text-[#8c4a32]" : "text-[#6f6a63]"
                             }`}
                         >
                             {step.label}

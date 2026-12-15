@@ -122,7 +122,7 @@ export function ShipmentRegisterDialog({
     }
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#29264B]/40 px-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1c1917]/40 px-4">
             <div
                 ref={dialogRef}
                 role="dialog"
@@ -133,12 +133,12 @@ export function ShipmentRegisterDialog({
                 <h2 id={titleId} className="text-base font-semibold text-clay-navy">
                     운송장 등록
                 </h2>
-                <p className="mt-2 text-sm leading-6 text-[#6B678A]">
+                <p className="mt-2 text-sm leading-6 text-[#6f6a63]">
                     {productTitle}의 택배사와 운송장 번호를 입력해 주세요. 등록하면 배송중으로
                     바뀝니다.
                 </p>
                 {errorMessage ? (
-                    <p className="mt-4 text-sm text-[#8454E8]">{errorMessage}</p>
+                    <p className="mt-4 text-sm text-[#8c4a32]">{errorMessage}</p>
                 ) : null}
                 <div className="mt-4 space-y-4">
                     <FormField id={courierId} label="택배사" required hint="최대 50자">

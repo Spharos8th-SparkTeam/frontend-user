@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/atoms/AppLink";
 import { Heading } from "@/components/atoms/Heading";
 import { TradeStatusBadge } from "@/components/atoms/TradeStatusBadge";
 import {
@@ -36,14 +36,14 @@ export function OrderDetailTemplate({
             <header className="flex flex-col gap-4">
                 <Link
                     href={getOrdersHref(tab, listFilter)}
-                    className="text-sm font-medium text-[#6B678A] hover:text-[#29264B]"
+                    className="text-sm font-medium text-[#6f6a63] hover:text-[#1c1917]"
                 >
                     구매/판매 내역
                 </Link>
                 <div className="flex flex-wrap items-center gap-2">
                     <TradeStatusBadge status={status} />
-                    <span className="text-sm text-[#6B678A]">{orderId}</span>
-                    <span className="text-sm text-[#6B678A]">{orderedAt}</span>
+                    <span className="text-sm text-[#6f6a63]">{orderId}</span>
+                    <span className="text-sm text-[#6f6a63]">{orderedAt}</span>
                 </div>
                 <Heading level="h1" className="!text-[2rem] sm:!text-[2.5rem]">
                     {title}

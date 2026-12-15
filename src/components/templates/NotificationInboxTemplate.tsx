@@ -20,7 +20,7 @@ export function NotificationInboxTemplate({
                 <InlineLink href="/mypage">마이페이지</InlineLink>
                 <Text variant="eyebrow">INBOX</Text>
                 <Heading level="h2">알림함</Heading>
-                <p className="max-w-2xl text-sm leading-6 text-[#6B678A]">{description}</p>
+                <p className="max-w-2xl text-sm leading-6 text-[#6f6a63]">{description}</p>
             </header>
             {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
             {children}

@@ -1,3 +1,6 @@
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+
 type PriceRangeProps = {
     label: string;
     min: string;
@@ -31,36 +34,34 @@ export function PriceRange({
 }: PriceRangeProps) {
     return (
         <div>
-            <p className="text-sm text-clay-muted">{label}</p>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-                <input
-                    inputMode="numeric"
-                    value={min}
-                    placeholder={minPlaceholder}
-                    aria-label={minPlaceholder}
-                    onChange={(event) => changeAmount(event.target.value, onMinChange)}
-                    className="w-28 rounded-full border border-clay-line bg-white px-4 py-2 text-sm text-clay-navy outline-none placeholder:text-[#9A96B0] shadow-clay-sm focus:border-clay-lavender"
-                />
-                <span className="text-sm text-clay-muted" aria-hidden="true">
-                    -
-                </span>
-                <input
-                    inputMode="numeric"
-                    value={max}
-                    placeholder={maxPlaceholder}
-                    aria-label={maxPlaceholder}
-                    onChange={(event) => changeAmount(event.target.value, onMaxChange)}
-                    className="w-28 rounded-full border border-clay-line bg-white px-4 py-2 text-sm text-clay-navy outline-none placeholder:text-[#9A96B0] shadow-clay-sm focus:border-clay-lavender"
-                />
-                <button
-                    type="button"
-                    onClick={onApply}
-                    className="rounded-full bg-[#8454E8] px-4 py-2 text-sm font-semibold text-white shadow-clay-sm"
-                >
+            <p className="text-sm text-muted-foreground">{label}</p>
+            <div className="mt-2 flex flex-col items-start gap-2">
+                <div className="flex w-full items-center gap-2">
+                    <Input
+                        inputMode="numeric"
+                        value={min}
+                        placeholder={minPlaceholder}
+                        aria-label={minPlaceholder}
+                        onChange={(event) => changeAmount(event.target.value, onMinChange)}
+                        className="min-w-0 flex-1"
+                    />
+                    <span className="shrink-0 text-sm text-muted-foreground" aria-hidden="true">
+                        -
+                    </span>
+                    <Input
+                        inputMode="numeric"
+                        value={max}
+                        placeholder={maxPlaceholder}
+                        aria-label={maxPlaceholder}
+                        onChange={(event) => changeAmount(event.target.value, onMaxChange)}
+                        className="min-w-0 flex-1"
+                    />
+                </div>
+                <Button type="button" onClick={onApply}>
                     {actionLabel}
-                </button>
+                </Button>
             </div>
-            {hint ? <p className="mt-2 text-xs text-[#9A96B0]">{hint}</p> : null}
+            {hint ? <p className="mt-2 text-xs text-muted-foreground">{hint}</p> : null}
         </div>
     );
 }

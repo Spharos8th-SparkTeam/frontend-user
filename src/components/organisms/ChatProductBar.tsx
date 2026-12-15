@@ -1,7 +1,7 @@
 "use client";
 
 import NextImage from "next/image";
-import Link from "next/link";
+import Link from "@/components/atoms/AppLink";
 import { useState } from "react";
 import { Badge, type SaleBadgeStatus } from "@/components/atoms/Badge";
 import { Button } from "@/components/atoms/Button";
@@ -60,16 +60,16 @@ export function ChatProductBar({ room, onPurchaseRequest }: ChatProductBarProps)
                             onError={() => setImageFailed(true)}
                         />
                     ) : (
-                        <span className="flex h-full w-full items-center justify-center text-[10px] text-[#6B678A]">
+                        <span className="flex h-full w-full items-center justify-center text-[10px] text-[#6f6a63]">
                             이미지 없음
                         </span>
                     )}
                 </div>
                 <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-[#29264B]">{title}</p>
+                    <p className="truncate text-sm font-semibold text-[#1c1917]">{title}</p>
                     <div className="mt-1 flex flex-wrap items-center gap-2">
                         {room.productPrice != null ? (
-                            <p className="text-sm font-medium text-[#29264B]">
+                            <p className="text-sm font-medium text-[#1c1917]">
                                 {formatUsd(room.productPrice)}
                             </p>
                         ) : null}

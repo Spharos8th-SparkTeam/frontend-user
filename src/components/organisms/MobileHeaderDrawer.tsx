@@ -183,23 +183,25 @@ export function MobileHeaderDrawer({
                                   </div>
                               ) : (
                                   <div className="flex flex-col gap-2">
-                                      <button
-                                          type="button"
-                                          className={`${DRAWER_ROW_CLASS} justify-start gap-3`}
-                                          onClick={() => {
-                                              accountActions.onUserMenuClick?.();
-                                              closeDrawer();
-                                          }}
+                                      <DrawerActionRow
+                                          href={accountActions.menuItems[0]?.href ?? "/mypage"}
                                       >
-                                          <Avatar
-                                              initial={accountActions.userName}
-                                              imageUrl={accountActions.userImageUrl}
-                                              fallbackImageUrl={accountActions.userFallbackImageUrl}
-                                          />
-                                          <span className="min-w-0 truncate">
-                                              {accountActions.userName}
+                                          <span className="flex min-w-0 items-center gap-3">
+                                              <Avatar
+                                                  imageUrl={accountActions.userImageUrl}
+                                                  fallbackImageUrl={
+                                                      accountActions.userFallbackImageUrl
+                                                  }
+                                                  label="프로필"
+                                              />
+                                              <span className="min-w-0 truncate">프로필</span>
                                           </span>
-                                      </button>
+                                      </DrawerActionRow>
+                                      {accountActions.menuItems.map((item) => (
+                                          <DrawerActionRow key={item.href} href={item.href}>
+                                              {item.label}
+                                          </DrawerActionRow>
+                                      ))}
                                       <DrawerActionRow
                                           href={NOTIFICATION_INBOX_HREF}
                                           count={unreadNotificationCount}
@@ -212,11 +214,8 @@ export function MobileHeaderDrawer({
                                       >
                                           {accountActions.chatLabel}
                                       </DrawerActionRow>
-                                      <Button
-                                          href={accountActions.sellHref}
-                                          className="min-h-11 w-full"
-                                      >
-                                          {accountActions.registerProductLabel}
+                                      <Button href="/sell" className="min-h-11 w-full">
+                                          상품 등록
                                       </Button>
                                   </div>
                               )}

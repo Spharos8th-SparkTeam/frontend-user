@@ -40,7 +40,7 @@ export function ProductGallery({ title, images }: ProductGalleryProps) {
                                     onClick={() => setSelectedIndex(index)}
                                     className={`relative h-16 w-16 overflow-hidden rounded-xl bg-clay-peach/30 ${
                                         current
-                                            ? "ring-2 ring-[#8454E8]"
+                                            ? "ring-2 ring-[#8c4a32]"
                                             : "ring-1 ring-clay-line"
                                     }`}
                                 >

@@ -20,12 +20,12 @@ export function Label({
         <label
             htmlFor={htmlFor}
             className={
-                visuallyHidden ? "sr-only" : `text-sm font-semibold text-[#29264B] ${className}`
+                visuallyHidden ? "sr-only" : `text-sm font-medium text-foreground ${className}`
             }
         >
             {children}
             {required ? (
-                <span className="ml-0.5 text-[#8454E8]" aria-hidden="true">
+                <span className="ml-0.5 text-muted-foreground" aria-hidden="true">
                     *
                 </span>
             ) : null}

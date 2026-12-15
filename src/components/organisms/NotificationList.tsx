@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/atoms/AppLink";
 import { Button } from "@/components/atoms/Button";
 import { Text } from "@/components/atoms/Text";
 import {
@@ -41,7 +41,7 @@ export function NotificationList({
     if (items.length === 0) {
         return (
             <div
-                className={`rounded-2xl border border-dashed border-clay-line bg-white text-center text-sm text-[#6B678A] ${
+                className={`rounded-2xl border border-dashed border-clay-line bg-white text-center text-sm text-[#6f6a63] ${
                     dense ? "px-4 py-8" : "px-5 py-10"
                 }`}
             >
@@ -63,18 +63,18 @@ export function NotificationList({
                             <span
                                 className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                                     item.read
-                                        ? "bg-[#F3F0FA] text-[#6B678A]"
-                                        : "bg-[#EFE6FF] text-[#8454E8]"
+                                        ? "bg-[#F3F0FA] text-[#6f6a63]"
+                                        : "bg-[#EFE6FF] text-[#8c4a32]"
                                 }`}
                             >
                                 {item.read ? "읽음" : "안 읽음"} · {kindLabel}
                             </span>
                             {timeLabel ? (
-                                <span className="text-[11px] text-[#6B678A]">{timeLabel}</span>
+                                <span className="text-[11px] text-[#6f6a63]">{timeLabel}</span>
                             ) : null}
                         </div>
                         <p className="mt-2 text-sm font-semibold text-clay-navy">{item.title}</p>
-                        <p className="mt-1 text-sm leading-5 text-[#6B678A]">{item.message}</p>
+                        <p className="mt-1 text-sm leading-5 text-[#6f6a63]">{item.message}</p>
                     </>
                 );
 
@@ -108,7 +108,7 @@ export function NotificationList({
                             <Button
                                 type="button"
                                 variant="ghost"
-                                className="shrink-0 px-2 py-1 text-xs text-[#6B678A]"
+                                className="shrink-0 px-2 py-1 text-xs text-[#6f6a63]"
                                 onClick={() => onDelete(item.id)}
                             >
                                 삭제

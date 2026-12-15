@@ -236,15 +236,15 @@ export function OrdersPage({ tab, filter }: OrdersPageProps) {
                 }
             >
                 {message ? <p className="text-sm text-[#2F7D4A]">{message}</p> : null}
-                {actionError ? <p className="text-sm text-[#8454E8]">{actionError}</p> : null}
-                {loadError ? <p className="text-sm text-[#8454E8]">{loadError}</p> : null}
+                {actionError ? <p className="text-sm text-[#8c4a32]">{actionError}</p> : null}
+                {loadError ? <p className="text-sm text-[#8c4a32]">{loadError}</p> : null}
                 {loading ? (
-                    <p className="rounded-2xl border border-dashed border-clay-line bg-white px-5 py-10 text-center text-sm text-[#6B678A]">
+                    <p className="rounded-2xl border border-dashed border-clay-line bg-white px-5 py-10 text-center text-sm text-[#6f6a63]">
                         거래 내역을 불러오는 중이에요.
                     </p>
                 ) : null}
                 {!loading && !loadError && items.length === 0 ? (
-                    <p className="rounded-2xl border border-dashed border-clay-line bg-white px-5 py-10 text-center text-sm text-[#6B678A]">
+                    <p className="rounded-2xl border border-dashed border-clay-line bg-white px-5 py-10 text-center text-sm text-[#6f6a63]">
                         {filter === ORDER_FILTER.ALL
                             ? "아직 거래 내역이 없어요."
                             : "이 조건에 맞는 거래가 없어요."}
@@ -262,7 +262,7 @@ export function OrdersPage({ tab, filter }: OrdersPageProps) {
                                 />
                             ))}
                         </div>
-                        <p className="text-center text-xs text-[#6B678A]">
+                        <p className="text-center text-xs text-[#6f6a63]">
                             {items.length}/{total}건 · {ORDER_PAGE_SIZE}개씩 더 보기
                         </p>
                         {hasMore ? (

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/atoms/AppLink";
 import NextImage from "next/image";
 import { Button } from "@/components/atoms/Button";
 import { Text } from "@/components/atoms/Text";
@@ -62,20 +62,20 @@ export function OrderCard({ order, listFilter, onAction }: OrderCardProps) {
             <div className="mt-3 flex flex-wrap items-center gap-2">
                 <TradeStatusBadge status={order.status} />
                 {order.tab === ORDER_TAB.SALE ? (
-                    <span className="text-xs text-[#6B678A]">{order.orderedAt}</span>
+                    <span className="text-xs text-[#6f6a63]">{order.orderedAt}</span>
                 ) : null}
             </div>
             <Link href={detailHref} className="mt-2 block">
-                <h3 className="line-clamp-2 text-sm font-semibold tracking-[-0.02em] text-[#29264B]">
+                <h3 className="line-clamp-2 text-sm font-semibold tracking-[-0.02em] text-[#1c1917]">
                     {order.productTitle}
                 </h3>
             </Link>
-            <Text variant="price" className="mt-1 text-[#29264B]">
+            <Text variant="price" className="mt-1 text-[#1c1917]">
                 {formatUsd(order.price)}
             </Text>
-            <p className="mt-2 text-xs leading-5 text-[#6B678A]">{getCounterpartyLabel(order)}</p>
+            <p className="mt-2 text-xs leading-5 text-[#6f6a63]">{getCounterpartyLabel(order)}</p>
             {order.tab === ORDER_TAB.BUY && canConfirmPurchase(order) ? (
-                <p className="mt-2 text-xs leading-5 text-[#6B678A]">
+                <p className="mt-2 text-xs leading-5 text-[#6f6a63]">
                     결제 완료 이후 구매 확정이 가능하고, 배송완료 후 5일이 지나면 자동
                     구매확정됩니다.
                 </p>

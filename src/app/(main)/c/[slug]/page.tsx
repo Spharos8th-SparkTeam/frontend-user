@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { PageSkeleton } from "@/components/organisms/PageSkeleton";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CategoryPage } from "@/components/pages/CategoryPage";
@@ -40,7 +41,7 @@ export async function generateMetadata({ params }: CategoryRouteProps): Promise<
 
 export default function Page({ params, searchParams }: CategoryRouteProps) {
     return (
-        <Suspense>
+        <Suspense fallback={<PageSkeleton label="상품 목록을 불러오는 중" />}>
             <CategoryRoute params={params} searchParams={searchParams} />
         </Suspense>
     );

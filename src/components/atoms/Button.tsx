@@ -1,43 +1,23 @@
-import Link from "next/link";
+import Link from "@/components/atoms/AppLink";
 import type { ReactNode } from "react";
+import { Button as UiButton } from "@/components/ui/button";
 
-const VARIANT_CLASS = {
-    primary: [
-        "bg-[#8454E8] text-white shadow-clay-sm",
-        "hover:bg-[#7040D4]",
-        "active:shadow-clay-pressed active:translate-y-px",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8454E8]",
-        "focus-visible:ring-offset-2 focus-visible:ring-offset-[#FFF8F2]",
-        "transition-[box-shadow,transform,background-color] duration-150",
-        "motion-reduce:transition-none motion-reduce:active:translate-y-0",
-        "motion-reduce:active:shadow-clay-sm clay-motion",
-    ].join(" "),
-    secondary: [
-        "border border-clay-line bg-white/90 text-[#29264B] shadow-clay-sm",
-        "hover:bg-[#FFE4E8]/60",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCCBFF]",
-        "focus-visible:ring-offset-2 focus-visible:ring-offset-[#FFF8F2]",
-    ].join(" "),
-    ghost: "text-[#29264B] hover:bg-white/80",
-    accent: [
-        "bg-[#8454E8] text-white shadow-clay-sm",
-        "hover:bg-[#7040D4]",
-        "active:shadow-clay-pressed",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8454E8]",
-        "focus-visible:ring-offset-2 focus-visible:ring-offset-[#FFF8F2]",
-        "clay-motion",
-    ].join(" "),
-    accentOutline:
-        "border border-[#29264B]/20 bg-white text-[#29264B] hover:bg-[#DCCBFF]/40 shadow-clay-sm",
+const VARIANT = {
+    primary: "default",
+    secondary: "outline",
+    ghost: "ghost",
+    accent: "default",
+    accentOutline: "outline",
 } as const;
 
-const SIZE_CLASS = {
-    md: "min-w-0 px-5 py-2.5 text-sm",
-    icon: "h-10 w-10 min-w-10 p-0 text-sm",
+const SIZE = {
+    md: "default",
+    nav: "default",
+    icon: "icon",
 } as const;
 
-export type ButtonVariant = keyof typeof VARIANT_CLASS;
-export type ButtonSize = keyof typeof SIZE_CLASS;
+export type ButtonVariant = keyof typeof VARIANT;
+export type ButtonSize = keyof typeof SIZE;
 
 type ButtonProps = {
     variant?: ButtonVariant;
@@ -49,6 +29,9 @@ type ButtonProps = {
     disabled?: boolean;
     pressed?: boolean;
     ariaLabel?: string;
+    expanded?: boolean;
+    controls?: string;
+    popup?: "menu";
     ariaExpanded?: boolean;
     ariaControls?: string;
     onClick?: () => void;
@@ -64,32 +47,44 @@ export function Button({
     disabled = false,
     pressed,
     ariaLabel,
+    expanded,
+    controls,
+    popup,
     ariaExpanded,
     ariaControls,
     onClick,
 }: ButtonProps) {
-    const classNames = `inline-flex max-w-full items-center justify-center gap-1 rounded-full font-semibold whitespace-nowrap ${SIZE_CLASS[size]} ${VARIANT_CLASS[variant]} ${className}`;
+    const uiVariant = VARIANT[variant];
+    const uiSize = SIZE[size];
+    const popupProps = {
+        "aria-expanded": expanded ?? ariaExpanded,
+        "aria-controls": controls ?? ariaControls,
+        "aria-haspopup": popup,
+    };
 
     if (href) {
         return (
-            <Link href={href} className={classNames} aria-label={ariaLabel} onClick={onClick}>
-                {children}
-            </Link>
+            <UiButton asChild variant={uiVariant} size={uiSize} className={className}>
+                <Link href={href} aria-label={ariaLabel} onClick={onClick} {...popupProps}>
+                    {children}
+                </Link>
+            </UiButton>
         );
     }
 
     return (
-        <button
+        <UiButton
             type={type}
-            className={classNames}
+            variant={uiVariant}
+            size={uiSize}
+            className={className}
             disabled={disabled}
             aria-pressed={pressed}
             aria-label={ariaLabel}
-            aria-expanded={ariaExpanded}
-            aria-controls={ariaControls}
             onClick={onClick}
+            {...popupProps}
         >
             {children}
-        </button>
+        </UiButton>
     );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/atoms/AppLink";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/atoms/Avatar";
@@ -198,18 +198,18 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                                     fallbackImageUrl={seller.imageUrl}
                                 />
                                 <div>
-                                    <p className="text-sm font-medium text-[#29264B]">
+                                    <p className="text-sm font-medium text-[#1c1917]">
                                         {sellerDisplayName}
                                     </p>
-                                    <p className="text-xs text-[#6B678A]">
+                                    <p className="text-xs text-[#6f6a63]">
                                         평점 {averageReviewRating(detail.reviews)} · 거래{" "}
                                         {formatCount(seller.sales)} · 후기{" "}
                                         {formatCount(detail.reviewCount)}
                                     </p>
                                 </div>
                             </div>
-                            <p className="mt-3 text-sm leading-6 text-[#6B678A]">{seller.bio}</p>
-                            <p className="mt-2 text-xs text-[#6B678A]">프로필 보기</p>
+                            <p className="mt-3 text-sm leading-6 text-[#6f6a63]">{seller.bio}</p>
+                            <p className="mt-2 text-xs text-[#6f6a63]">프로필 보기</p>
                         </Link>
                         {reserved ? (
                             <p className="mt-4 text-sm text-[#7A5C00]">
@@ -217,7 +217,7 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                             </p>
                         ) : null}
                         {sold ? (
-                            <p className="mt-4 text-sm text-[#6B678A]">판매가 완료된 매물이에요.</p>
+                            <p className="mt-4 text-sm text-[#6f6a63]">판매가 완료된 매물이에요.</p>
                         ) : null}
                         <div className="mt-6 flex flex-wrap gap-2">
                             <Button
@@ -335,33 +335,33 @@ export function ProductDetailPage({ detail }: ProductDetailPageProps) {
                             )}
                         </div>
                         {sold ? null : (
-                            <p className="mt-3 text-xs leading-5 text-[#6B678A]">
+                            <p className="mt-3 text-xs leading-5 text-[#6f6a63]">
                                 구매신청은 채팅으로 전달됩니다. 실채팅에서는 구매 신청 후 판매
                                 승인·거절 카드가 이어집니다. 목업 채팅방에서는 승인·결제
                                 프로토타입을 이어서 확인할 수 있어요.
                             </p>
                         )}
                         {actionMessage ? (
-                            <p className="mt-3 text-sm text-[#29264B]">{actionMessage}</p>
+                            <p className="mt-3 text-sm text-[#1c1917]">{actionMessage}</p>
                         ) : null}
                         <div className="mt-3 flex gap-4">
                             <button
                                 type="button"
                                 onClick={() => requireMember(() => toggleProductWish(product.id))}
-                                className="text-sm text-[#6B678A] underline-offset-4 hover:underline"
+                                className="text-sm text-[#6f6a63] underline-offset-4 hover:underline"
                             >
                                 {wished ? "찜 해제" : "찜하기"}
                             </button>
                             <button
                                 type="button"
                                 onClick={() => requireMember(() => setReportOpen(true))}
-                                className="text-sm text-[#6B678A] underline-offset-4 hover:underline"
+                                className="text-sm text-[#6f6a63] underline-offset-4 hover:underline"
                             >
                                 신고
                             </button>
                         </div>
                         {reported ? (
-                            <p className="mt-3 text-sm text-[#29264B]">신고를 접수했습니다.</p>
+                            <p className="mt-3 text-sm text-[#1c1917]">신고를 접수했습니다.</p>
                         ) : null}
                     </>
                 )}

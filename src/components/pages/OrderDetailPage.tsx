@@ -478,7 +478,7 @@ export function OrderDetailPage({
 
     if (loading) {
         return (
-            <p className="mx-auto max-w-4xl pt-10 text-sm text-[#6B678A]">
+            <p className="mx-auto max-w-4xl pt-10 text-sm text-[#6f6a63]">
                 거래 상세를 불러오는 중이에요.
             </p>
         );
@@ -486,7 +486,7 @@ export function OrderDetailPage({
 
     if (!order) {
         return (
-            <p className="mx-auto max-w-4xl pt-10 text-sm text-[#8454E8]">
+            <p className="mx-auto max-w-4xl pt-10 text-sm text-[#8c4a32]">
                 {loadError || "거래를 찾을 수 없어요."}
             </p>
         );
@@ -542,10 +542,10 @@ export function OrderDetailPage({
                     <>
                         {message ? <p className="text-sm text-[#2F7D4A]">{message}</p> : null}
                         {actionError ? (
-                            <p className="text-sm text-[#8454E8]">{actionError}</p>
+                            <p className="text-sm text-[#8c4a32]">{actionError}</p>
                         ) : null}
                         {refundError ? (
-                            <p className="text-sm text-[#8454E8]">{refundError}</p>
+                            <p className="text-sm text-[#8c4a32]">{refundError}</p>
                         ) : null}
                         <div className="flex flex-wrap gap-2">
                             <Button variant="secondary" onClick={() => setTrackOpen(true)}>
@@ -611,31 +611,31 @@ export function OrderDetailPage({
                             ) : null}
                         </div>
                         {showConfirm ? (
-                            <p className="text-sm leading-6 text-[#6B678A]">
+                            <p className="text-sm leading-6 text-[#6f6a63]">
                                 결제 완료 이후 구매 확정이 가능하고, 배송완료 후 5일이 지나면
                                 자동으로 구매 확정됩니다. 구매 확정 이후에는 거래 취소할 수 없어요.
                             </p>
                         ) : null}
                         {showCancel && !showConfirm ? (
-                            <p className="text-sm leading-6 text-[#6B678A]">
+                            <p className="text-sm leading-6 text-[#6f6a63]">
                                 결제 완료 이전은 바로 취소되고, 결제 이후는 관리자 확인 후
                                 처리됩니다.
                             </p>
                         ) : null}
                         {showRefund ? (
-                            <p className="text-sm leading-6 text-[#6B678A]">
+                            <p className="text-sm leading-6 text-[#6f6a63]">
                                 결제 완료 건은 전액 환불을 요청할 수 있어요. 구매 서비스의 거래 상태
                                 검증은 후속입니다.
                             </p>
                         ) : null}
                         {showReadyRetry ? (
-                            <p className="text-sm leading-6 text-[#6B678A]">
+                            <p className="text-sm leading-6 text-[#6f6a63]">
                                 이전 환불 요청이 준비 상태로 남아 있어요. 같은 키와 사유로 다시
                                 시도할 수 있어요.
                             </p>
                         ) : null}
                         {showRefundHold ? (
-                            <p className="text-sm leading-6 text-[#6B678A]">
+                            <p className="text-sm leading-6 text-[#6f6a63]">
                                 구매·배송 상태 검증이 맞춰지기 전까지 환불 요청은 운영에서 막아
                                 두었어요.
                             </p>
@@ -644,12 +644,12 @@ export function OrderDetailPage({
                         (order.paymentStatusCode === "SUCCEEDED" ||
                             order.paymentStatusCode === "REFUNDED") &&
                         refundLookup === "pending" ? (
-                            <p className="text-sm leading-6 text-[#6B678A]">
+                            <p className="text-sm leading-6 text-[#6f6a63]">
                                 환불 상태를 확인하는 중이에요.
                             </p>
                         ) : null}
                         {refund && isOpenRefundStatus(refund.refundStatus) ? (
-                            <p className="text-sm leading-6 text-[#6B678A]">
+                            <p className="text-sm leading-6 text-[#6f6a63]">
                                 환불이 진행 중이에요. 완료되면 결제 상태가 환불 완료로 바뀝니다.
                             </p>
                         ) : null}
