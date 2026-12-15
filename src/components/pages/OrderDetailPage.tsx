@@ -355,34 +355,13 @@ export function OrderDetailPage({
 
                 if (paymentRefreshRefundUuidRef.current !== result.detail.refundUuid) {
                     paymentRefreshRefundUuidRef.current = result.detail.refundUuid;
-                    // order 갱신이 이 Effect를 다시 시작해도 거래 동기화 재조회는 먼저 예약한다.
-                    setReloadKey((key) => key + 1);
 
                     if (orderRef.current) {
                         rememberOrder(applyRefundedPaymentStatus(orderRef.current));
                     }
 
-                    try {
-                        const nextOrder = await getOrderById(order.id, order.tab);
-
-                        if (!cancelled && nextOrder) {
-                            rememberOrder(
-                                applyRefundedPaymentStatus(
-                                    keepConfirmedRefundedPayment(orderRef.current, nextOrder),
-                                ),
-                            );
-                        }
-                    } catch (error) {
-                        const detail =
-                            error instanceof Error
-                                ? error.message
-                                : "거래 상세를 불러오지 못했습니다.";
-
-                        if (isLoginExpiredMessage(detail)) {
-                            expireSession(detail);
-                            return;
-                        }
-                    }
+                    // 환불 완료 표시만 먼저 반영하고, 상세 재조회는 기존 조회 Effect가 담당한다.
+                    setReloadKey((key) => key + 1);
                 }
             }
 
@@ -546,32 +525,10 @@ export function OrderDetailPage({
 
         if (result.refund.refundStatus === "SUCCEEDED") {
             clearRefundIdempotencyKey(order.paymentUuid);
+            paymentRefreshRefundUuidRef.current = result.refund.refundUuid;
 
-            try {
-                const nextOrder = await getOrderById(order.id, order.tab);
-
-                if (nextOrder) {
-                    paymentRefreshRefundUuidRef.current = result.refund.refundUuid;
-                    rememberOrder(
-                        applyRefundedPaymentStatus(
-                            keepConfirmedRefundedPayment(orderRef.current, nextOrder),
-                        ),
-                    );
-                } else if (orderRef.current) {
-                    rememberOrder(applyRefundedPaymentStatus(orderRef.current));
-                }
-            } catch (error) {
-                const detail =
-                    error instanceof Error ? error.message : "거래 상세를 불러오지 못했습니다.";
-
-                if (isLoginExpiredMessage(detail)) {
-                    handleExpired(detail);
-                    return;
-                }
-
-                if (orderRef.current) {
-                    rememberOrder(applyRefundedPaymentStatus(orderRef.current));
-                }
+            if (orderRef.current) {
+                rememberOrder(applyRefundedPaymentStatus(orderRef.current));
             }
         }
 
@@ -634,7 +591,9 @@ export function OrderDetailPage({
     const showChat = order.tab === ORDER_TAB.BUY;
     const showCancel = canCancelTrade(order);
     const refundBlocksFulfillment = Boolean(
-        isRefundedTradePayment(order) || (refund && isOpenRefundStatus(refund.refundStatus)),
+        isRefundedTradePayment(order) ||
+            order.tradePaymentStatus === "REFUND_PENDING" ||
+            (refund && isOpenRefundStatus(refund.refundStatus)),
     );
     const showConfirm = canConfirmPurchase(order) && !refundBlocksFulfillment;
     const showReview = canWriteReview(order);
@@ -687,6 +646,12 @@ export function OrderDetailPage({
                         {isRefundedTradePayment(order) ? (
                             <p className="text-sm leading-6 text-[#6B678A]">
                                 환불이 완료된 거래예요. 구매 확정과 운송장 등록은 할 수 없어요.
+                            </p>
+                        ) : null}
+                        {order.tradePaymentStatus === "REFUND_PENDING" &&
+                        !isRefundedTradePayment(order) ? (
+                            <p className="text-sm leading-6 text-[#6B678A]">
+                                환불이 진행 중인 거래예요. 구매 확정과 운송장 등록은 할 수 없어요.
                             </p>
                         ) : null}
                         {refundTradePending ? (

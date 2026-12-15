@@ -265,7 +265,7 @@ export function canWriteReview(order: Order): boolean {
 }
 
 export function canRegisterShipment(order: Order): boolean {
-    if (isRefundedTradePayment(order)) {
+    if (isRefundedTradePayment(order) || order.tradePaymentStatus === "REFUND_PENDING") {
         return false;
     }
 
