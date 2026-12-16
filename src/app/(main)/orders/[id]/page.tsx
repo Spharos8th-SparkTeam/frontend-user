@@ -6,7 +6,11 @@ import { parseOrderFilter, parseOrderTab } from "@/features/order/model/Order";
 
 type OrderDetailRouteProps = {
     params: Promise<{ id: string }>;
-    searchParams: Promise<{ tab?: string | string[]; filter?: string | string[] }>;
+    searchParams: Promise<{
+        tab?: string | string[];
+        filter?: string | string[];
+        paymentUuid?: string | string[];
+    }>;
 };
 
 function readParam(value: string | string[] | undefined): string | undefined {
@@ -35,6 +39,9 @@ async function OrderDetailRoute({ params, searchParams }: OrderDetailRouteProps)
     const query = await searchParams;
     const tab = parseOrderTab(readParam(query.tab));
     const listFilter = parseOrderFilter(readParam(query.filter));
+    const paymentUuid = readParam(query.paymentUuid)?.trim() || undefined;
 
-    return <OrderDetailPage orderId={id} tab={tab} listFilter={listFilter} />;
+    return (
+        <OrderDetailPage orderId={id} tab={tab} listFilter={listFilter} paymentUuid={paymentUuid} />
+    );
 }

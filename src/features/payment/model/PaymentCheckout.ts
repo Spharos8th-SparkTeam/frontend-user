@@ -53,6 +53,8 @@ export type PaymentCheckout = {
     lockShippingToOrder?: boolean;
     orderShippingRecipientName?: string;
     orderShippingAddress?: string;
+    // 거래에 결제 UUID가 있으면 배송지를 다시 저장하지 않는다.
+    paymentUuid?: string;
 };
 
 export type PaymentAgreementId = "safetyPay" | "privacy" | "escrow";

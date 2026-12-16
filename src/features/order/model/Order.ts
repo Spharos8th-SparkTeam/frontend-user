@@ -154,6 +154,32 @@ export function matchesOrderFilter(order: Order, filter: OrderFilter): boolean {
     return SALE_COMPLETED.has(order.status);
 }
 
+// 결제 원장 보강이 일시 실패해도 이미 확인한 승인 상태를 유지한다.
+export function keepConfirmedSucceededPayment(previous: Order | null, next: Order): Order {
+    if (!previous || previous.id !== next.id) {
+        return next;
+    }
+
+    if (previous.paymentStatusCode !== "SUCCEEDED") {
+        return next;
+    }
+
+    if (next.paymentStatusCode) {
+        return next;
+    }
+
+    return {
+        ...next,
+        paymentUuid: next.paymentUuid ?? previous.paymentUuid,
+        paymentMethod: next.paymentMethod ?? previous.paymentMethod,
+        paymentStatus: previous.paymentStatus ?? next.paymentStatus,
+        paymentStatusCode: previous.paymentStatusCode,
+        paymentAmount: next.paymentAmount ?? previous.paymentAmount,
+        paymentCurrencyCode: next.paymentCurrencyCode ?? previous.paymentCurrencyCode,
+        paidAt: next.paidAt ?? previous.paidAt,
+    };
+}
+
 export function canConfirmPurchase(order: Order): boolean {
     if (order.tab !== ORDER_TAB.BUY) {
         return false;
@@ -202,6 +228,39 @@ export function canRegisterShipment(order: Order): boolean {
     return order.tab === ORDER_TAB.SALE && order.phase === "PAID" && !order.trackingNumber;
 }
 
+export function isPaidTradePhase(phase?: string): boolean {
+    return (
+        phase === "PAID" ||
+        phase === "SHIPPING" ||
+        phase === "DELIVERED" ||
+        phase === "CONFIRMED" ||
+        phase === "CANCEL_REQUESTED"
+    );
+}
+
+export function getTradePhaseLabel(phase?: string): string {
+    switch (phase) {
+        case "REQUESTED":
+            return "구매 요청";
+        case "AWAITING_PAYMENT":
+            return "결제 대기";
+        case "PAID":
+            return "결제 완료";
+        case "SHIPPING":
+            return "배송중";
+        case "DELIVERED":
+            return "배송 완료";
+        case "CONFIRMED":
+            return "구매확정";
+        case "CANCEL_REQUESTED":
+            return "취소 요청 중";
+        case "CANCELED":
+            return "거래 취소";
+        default:
+            return phase?.trim() || "-";
+    }
+}
+
 export function parseOrderTab(value: string | null | undefined): OrderTab {
     return value === ORDER_TAB.SALE ? ORDER_TAB.SALE : ORDER_TAB.BUY;
 }
@@ -231,7 +290,7 @@ export function getOrdersHref(tab: OrderTab, filter: OrderFilter = ORDER_FILTER.
 
 export function getOrderDetailHref(
     orderId: string,
-    options?: { tab?: OrderTab; filter?: OrderFilter },
+    options?: { tab?: OrderTab; filter?: OrderFilter; paymentUuid?: string },
 ): string {
     const params = new URLSearchParams();
 
@@ -241,6 +300,12 @@ export function getOrderDetailHref(
 
     if (options?.filter && options.filter !== ORDER_FILTER.ALL) {
         params.set("filter", options.filter);
+    }
+
+    const paymentUuid = options?.paymentUuid?.trim() ?? "";
+
+    if (paymentUuid !== "") {
+        params.set("paymentUuid", paymentUuid);
     }
 
     const query = params.toString();

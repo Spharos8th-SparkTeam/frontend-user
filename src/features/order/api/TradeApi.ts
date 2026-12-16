@@ -98,6 +98,21 @@ function toPaymentStatusLabel(value: string | undefined): string | undefined {
     return PAYMENT_STATUS_LABEL[value] ?? value;
 }
 
+function readPaymentUuid(value: unknown): string | undefined {
+    const text = readString(value)?.trim();
+
+    if (!text) {
+        return undefined;
+    }
+
+    // 결제 API와 같이 UUID 형식만 본다. RFC version/variant는 시드 값에서 빠질 수 있다.
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text)) {
+        return undefined;
+    }
+
+    return text;
+}
+
 async function readErrorMessage(response: Response): Promise<string | undefined> {
     try {
         const body: unknown = await response.json();
@@ -525,10 +540,8 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
     const buyerNickname = readString(value.buyerNickname) ?? "구매자";
     const paidAtRaw = readString(value.paidAt);
     const paidAt = formatDateTime(paidAtRaw ?? null);
-    // 계약: 거래 상세는 해당 주문의 결제 UUID를 paymentUuid(또는 paymentId)로 내려준다.
-    // 선행 backend-purchase-delivery#34. develop에 없으면 결제 상세 보강이 건너뛰어질 수 있다.
-    const paymentUuid =
-        readString(value.paymentUuid)?.trim() || readString(value.paymentId)?.trim() || undefined;
+    // 구매/배송 develop 거래 상세는 paymentUuid를 내려준다. paymentId는 이전 응답 호환이다.
+    const paymentUuid = readPaymentUuid(value.paymentUuid) ?? readPaymentUuid(value.paymentId);
     const paymentMethod = readString(value.paymentMethod);
     const paymentStatus = toPaymentStatusLabel(readString(value.paymentStatus));
     const settlementAmount = readNumber(value.settlementAmount);
@@ -580,13 +593,7 @@ function parseDetail(value: unknown, preferredTab: OrderTab, memberId: string): 
         productDescription: "",
         quantity: 1,
         price,
-        paymentUuid:
-            paymentUuid &&
-            /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-                paymentUuid,
-            )
-                ? paymentUuid
-                : undefined,
+        paymentUuid,
         paymentMethod,
         paymentStatus,
         paidAt,

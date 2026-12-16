@@ -10,6 +10,13 @@ import { OrderRefundDialog } from "@/components/organisms/OrderRefundDialog";
 import { PaymentCheckoutTemplate } from "@/components/templates/PaymentCheckoutTemplate";
 import { AUTH_SESSION_EXPIRED_MESSAGE } from "@/features/auth/model/AuthSession";
 import { useMemberSession } from "@/features/auth/model/MemberSession";
+import { getTradeOrderById } from "@/features/order/api/GetOrderList";
+import {
+    ORDER_TAB,
+    getOrderDetailHref,
+    getTradePhaseLabel,
+    isPaidTradePhase,
+} from "@/features/order/model/Order";
 import {
     cancelPayment,
     createPayment,
@@ -50,6 +57,7 @@ type PaymentResultPageProps = {
 };
 
 const PAYMENT_POLL_MAX = 8;
+const TRADE_POLL_MAX = 8;
 const PAYMENT_POLL_INTERVAL_MS = 2500;
 
 export function PaymentResultPage({ kind }: PaymentResultPageProps) {
@@ -68,8 +76,17 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
     const [refundOpen, setRefundOpen] = useState(false);
     const [refundReloadKey, setRefundReloadKey] = useState(0);
     const [refundLookup, setRefundLookup] = useState<RefundLookupState>("pending");
+    const [tradePhase, setTradePhase] = useState<string | undefined>();
+    const [tradeSyncPending, setTradeSyncPending] = useState(false);
+    const [tradeSyncTimedOut, setTradeSyncTimedOut] = useState(false);
     const refundStatusRef = useRef("");
     const paymentRefreshRefundUuidRef = useRef("");
+    const detailRef = useRef<PaymentDetail | null>(null);
+
+    function rememberDetail(next: PaymentDetail | null) {
+        detailRef.current = next;
+        setDetail(next);
+    }
 
     const title = kind === "success" ? "결제 결과 확인" : "결제 취소·중단";
     const description =
@@ -79,17 +96,120 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
 
     useEffect(() => {
         let cancelled = false;
-        let attempts = 0;
+        let paymentAttempts = 0;
+        let tradeAttempts = 0;
         let timer: number | undefined;
 
         function scheduleNext(run: () => void) {
             timer = window.setTimeout(run, PAYMENT_POLL_INTERVAL_MS);
         }
 
+        async function syncTradePhase(tradeUuid: string): Promise<boolean> {
+            try {
+                const order = await getTradeOrderById(tradeUuid, ORDER_TAB.BUY);
+
+                if (cancelled) {
+                    return true;
+                }
+
+                if (!order) {
+                    throw new Error("거래 상태를 확인하지 못했어요.");
+                }
+
+                const nextPhase = order.phase;
+                setTradePhase(nextPhase);
+
+                if (isPaidTradePhase(nextPhase) || nextPhase === "CANCELED") {
+                    setTradeSyncPending(false);
+                    setTradeSyncTimedOut(false);
+                    return true;
+                }
+
+                // 결제 승인 동기화는 아직 결제 대기인 거래만 기다린다.
+                if (nextPhase !== "AWAITING_PAYMENT") {
+                    setTradeSyncPending(false);
+                    setTradeSyncTimedOut(false);
+                    return true;
+                }
+
+                tradeAttempts += 1;
+
+                if (tradeAttempts < TRADE_POLL_MAX) {
+                    setTradeSyncPending(true);
+                    setTradeSyncTimedOut(false);
+                    return false;
+                }
+
+                setTradeSyncPending(false);
+                setTradeSyncTimedOut(true);
+                return true;
+            } catch (error) {
+                if (cancelled) {
+                    return true;
+                }
+
+                const message =
+                    error instanceof Error ? error.message : "거래 상태를 확인하지 못했어요.";
+
+                if (message === AUTH_SESSION_EXPIRED_MESSAGE || message.includes("로그인")) {
+                    clearDisplayMember();
+                    setLoginOpen(true);
+                    setError(message);
+                    setTradeSyncPending(false);
+                    return true;
+                }
+
+                tradeAttempts += 1;
+
+                if (tradeAttempts < TRADE_POLL_MAX) {
+                    setTradeSyncPending(true);
+                    return false;
+                }
+
+                setTradeSyncPending(false);
+                setTradeSyncTimedOut(true);
+                return true;
+            }
+        }
+
+        async function keepApprovedPaymentAfterLookupFailure(message: string): Promise<boolean> {
+            const confirmed = detailRef.current;
+
+            if (kind !== "success" || confirmed?.status !== "SUCCEEDED") {
+                return false;
+            }
+
+            rememberDetail(confirmed);
+            setLoading(false);
+
+            if (confirmed.tradeUuid) {
+                const tradeSettled = await syncTradePhase(confirmed.tradeUuid);
+
+                if (cancelled) {
+                    return true;
+                }
+
+                if (!tradeSettled) {
+                    setError(message);
+                    scheduleNext(() => {
+                        void loadDetail();
+                    });
+                    return true;
+                }
+            }
+
+            // 승인은 유지하고, 결제 원장 재조회 실패만 별도로 알린다.
+            setError(message);
+            return true;
+        }
+
         async function loadDetail() {
             if (!member) {
-                setDetail(null);
+                rememberDetail(null);
                 setNotice("");
+                setTradePhase(undefined);
+                setTradeSyncPending(false);
+                setTradeSyncTimedOut(false);
                 setLoading(false);
                 setError("로그인이 필요합니다.");
                 setLoginOpen(true);
@@ -100,15 +220,25 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
             setLoginOpen(false);
 
             if (!paymentUuid) {
-                setDetail(null);
+                rememberDetail(null);
                 setNotice("");
+                setTradePhase(undefined);
+                setTradeSyncPending(false);
+                setTradeSyncTimedOut(false);
                 setLoading(false);
                 setError("paymentUuid가 없어 결제 상태를 확인할 수 없어요.");
                 return;
             }
 
-            if (attempts === 0) {
-                setDetail(null);
+            if (paymentAttempts === 0 && tradeAttempts === 0) {
+                // 이미 확인한 승인 정보는 재조회 시작 때 비우지 않는다.
+                if (detailRef.current?.status !== "SUCCEEDED") {
+                    rememberDetail(null);
+                    setTradePhase(undefined);
+                    setTradeSyncPending(false);
+                    setTradeSyncTimedOut(false);
+                }
+
                 setNotice("");
                 setLoading(true);
                 setError("");
@@ -121,7 +251,7 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                 return;
             }
 
-            attempts += 1;
+            paymentAttempts += 1;
 
             if (!result.ok) {
                 if (
@@ -130,15 +260,19 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                 ) {
                     clearDisplayMember();
                     setLoginOpen(true);
-                    setDetail(null);
+                    rememberDetail(null);
                     setNotice("");
                     setError(result.message);
                     setLoading(false);
                     return;
                 }
 
+                if (await keepApprovedPaymentAfterLookupFailure(result.message)) {
+                    return;
+                }
+
                 // 조회 실패도 횟수에 포함한다. 한도를 넘기면 폴링을 멈춘다.
-                if (kind === "success" && attempts < PAYMENT_POLL_MAX) {
+                if (kind === "success" && paymentAttempts < PAYMENT_POLL_MAX) {
                     setError(result.message);
                     setLoading(false);
                     scheduleNext(() => {
@@ -147,14 +281,20 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                     return;
                 }
 
-                setDetail(null);
+                rememberDetail(null);
                 setError(result.message);
                 setLoading(false);
                 return;
             }
 
-            setDetail(result.detail);
+            const alreadyApproved = detailRef.current?.status === "SUCCEEDED";
+            rememberDetail(result.detail);
             setError("");
+
+            if (kind === "success" && result.detail.status === "SUCCEEDED" && !alreadyApproved) {
+                // PROCESSING 단계 재시도는 승인 이후 조회 한도에 넣지 않는다.
+                paymentAttempts = 0;
+            }
 
             if (isTerminalPaymentStatus(result.detail.status) && result.detail.tradeUuid) {
                 clearPaymentIdempotencyKeyIfCurrent(
@@ -165,15 +305,60 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
 
             setLoading(false);
 
+            if (kind === "cancel" && result.detail.tradeUuid) {
+                try {
+                    const order = await getTradeOrderById(result.detail.tradeUuid, ORDER_TAB.BUY);
+
+                    if (!cancelled) {
+                        setTradePhase(order?.phase);
+                    }
+                } catch {
+                    if (!cancelled) {
+                        setTradePhase(undefined);
+                    }
+                }
+            }
+
             // PROCESSING이면 웹훅 반영을 기다리며 이전 조회가 끝난 뒤에만 다음 요청을 예약한다.
             if (
                 kind === "success" &&
                 result.detail.status === "PROCESSING" &&
-                attempts < PAYMENT_POLL_MAX
+                paymentAttempts < PAYMENT_POLL_MAX
             ) {
                 scheduleNext(() => {
                     void loadDetail();
                 });
+                return;
+            }
+
+            if (kind === "success" && result.detail.tradeUuid) {
+                if (result.detail.status === "SUCCEEDED") {
+                    const tradeSettled = await syncTradePhase(result.detail.tradeUuid);
+
+                    if (!cancelled && !tradeSettled) {
+                        scheduleNext(() => {
+                            void loadDetail();
+                        });
+                    }
+                } else if (result.detail.status === "REFUNDED") {
+                    setTradeSyncPending(false);
+                    setTradeSyncTimedOut(false);
+
+                    try {
+                        const order = await getTradeOrderById(
+                            result.detail.tradeUuid,
+                            ORDER_TAB.BUY,
+                        );
+
+                        if (!cancelled) {
+                            setTradePhase(order?.phase);
+                        }
+                    } catch {
+                        if (!cancelled) {
+                            setTradePhase(undefined);
+                        }
+                    }
+                }
             }
         }
 
@@ -278,6 +463,12 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                 setLoginOpen(true);
             }
 
+            const refreshed = await getPaymentDetail(detail.paymentUuid);
+
+            if (refreshed.ok) {
+                rememberDetail(refreshed.detail);
+            }
+
             setError(canceled.message);
             setActing(false);
             return;
@@ -290,9 +481,9 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
         const refreshed = await getPaymentDetail(detail.paymentUuid);
 
         if (refreshed.ok) {
-            setDetail(refreshed.detail);
+            rememberDetail(refreshed.detail);
         } else {
-            setDetail({
+            rememberDetail({
                 ...detail,
                 status: canceled.status,
                 statusLabel: "결제 취소",
@@ -385,7 +576,12 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
 
                     if (!cancelled && payment.ok) {
                         paymentRefreshRefundUuidRef.current = result.detail.refundUuid;
-                        setDetail(payment.detail);
+                        rememberDetail(payment.detail);
+
+                        if (payment.detail.status === "REFUNDED") {
+                            setTradeSyncPending(false);
+                            setTradeSyncTimedOut(false);
+                        }
                     }
                 }
             }
@@ -486,7 +682,12 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
 
             if (payment.ok) {
                 paymentRefreshRefundUuidRef.current = result.refund.refundUuid;
-                setDetail(payment.detail);
+                rememberDetail(payment.detail);
+
+                if (payment.detail.status === "REFUNDED") {
+                    setTradeSyncPending(false);
+                    setTradeSyncTimedOut(false);
+                }
             }
         }
 
@@ -601,6 +802,12 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                                     <dd>{detail.approvedAt}</dd>
                                 </div>
                             ) : null}
+                            {tradePhase ? (
+                                <div className="flex justify-between gap-4">
+                                    <dt className="text-clay-muted">거래 상태</dt>
+                                    <dd>{getTradePhaseLabel(tradePhase)}</dd>
+                                </div>
+                            ) : null}
                             {refund ? (
                                 <>
                                     <div className="flex justify-between gap-4">
@@ -636,6 +843,36 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                             {kind === "success" && detail.status === "PROCESSING" ? (
                                 <p className="mt-2 text-xs text-clay-muted">
                                     결제가 처리 중이에요. 잠시 후 주문 상세에서도 확인할 수 있어요.
+                                </p>
+                            ) : null}
+                            {kind === "success" && detail.status === "REFUNDED" ? (
+                                <p className="mt-2 text-xs text-clay-muted">
+                                    환불이 완료됐어요. 아래 환불 상태를 확인해 주세요.
+                                </p>
+                            ) : null}
+                            {kind === "success" &&
+                            detail.status === "SUCCEEDED" &&
+                            tradePhase === "AWAITING_PAYMENT" &&
+                            tradeSyncPending ? (
+                                <p className="mt-2 text-xs text-clay-muted">
+                                    결제는 승인됐어요. 거래 상태가 결제 완료로 바뀌는지 확인하고
+                                    있어요.
+                                </p>
+                            ) : null}
+                            {kind === "success" &&
+                            detail.status === "SUCCEEDED" &&
+                            isPaidTradePhase(tradePhase) ? (
+                                <p className="mt-2 text-xs text-clay-muted">
+                                    결제가 승인됐고 거래도 결제 완료로 반영됐어요.
+                                </p>
+                            ) : null}
+                            {kind === "success" &&
+                            detail.status === "SUCCEEDED" &&
+                            tradeSyncTimedOut &&
+                            (tradePhase === "AWAITING_PAYMENT" || !tradePhase) ? (
+                                <p className="mt-2 text-xs text-clay-muted">
+                                    결제는 승인됐어요. 거래 상태를 확인하지 못했거나 아직 결제
+                                    대기예요. 주문 상세에서 다시 확인해 주세요.
                                 </p>
                             ) : null}
                             {showRefund ? (
@@ -722,6 +959,21 @@ export function PaymentResultPage({ kind }: PaymentResultPageProps) {
                             </Button>
                         ) : null}
                         {showRefundHold ? <Button disabled>결제 환불</Button> : null}
+                        {detail?.tradeUuid ? (
+                            <Button
+                                variant="secondary"
+                                onClick={() => {
+                                    router.push(
+                                        getOrderDetailHref(detail.tradeUuid, {
+                                            tab: ORDER_TAB.BUY,
+                                            paymentUuid: detail.paymentUuid,
+                                        }),
+                                    );
+                                }}
+                            >
+                                주문 상세
+                            </Button>
+                        ) : null}
                         <Button variant="secondary" onClick={() => router.push("/orders?tab=buy")}>
                             구매 내역
                         </Button>

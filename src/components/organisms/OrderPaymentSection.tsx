@@ -1,7 +1,12 @@
 import Link from "@/components/atoms/AppLink";
 import type { ReactNode } from "react";
 import { Avatar } from "@/components/atoms/Avatar";
-import { ORDER_TAB, TRADE_STATUS, type Order } from "@/features/order/model/Order";
+import {
+    ORDER_TAB,
+    TRADE_STATUS,
+    getTradePhaseLabel,
+    type Order,
+} from "@/features/order/model/Order";
 import type { RefundDetail } from "@/features/payment/model/PaymentRefund";
 import { formatUsd } from "@/features/product/model/Product";
 
@@ -83,6 +88,9 @@ function BuySections({ order, refund }: { order: Order; refund?: RefundDetail | 
             </Section>
             <Section title="결제 정보">
                 <InfoRow label="상품 금액" value={formatUsd(order.price)} />
+                {order.phase ? (
+                    <InfoRow label="거래 상태" value={getTradePhaseLabel(order.phase)} />
+                ) : null}
                 {order.paymentAmount !== undefined ? (
                     <InfoRow
                         label="결제 금액"
@@ -185,6 +193,9 @@ function SaleSections({ order }: { order: Order }) {
                 <InfoRow label="배송지" value={order.shippingAddress} />
             </Section>
             <Section title="거래 정보">
+                {order.phase ? (
+                    <InfoRow label="거래 상태" value={getTradePhaseLabel(order.phase)} />
+                ) : null}
                 {order.paymentMethod ? (
                     <InfoRow label="결제 수단" value={order.paymentMethod} />
                 ) : null}

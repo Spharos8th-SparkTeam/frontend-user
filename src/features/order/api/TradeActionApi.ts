@@ -192,6 +192,26 @@ function hasStoredBuyerAddress(address: string | undefined): boolean {
     return trimmed !== "" && trimmed !== "-";
 }
 
+function isBuyerAddressNotUpdatable(message: string): boolean {
+    return (
+        message.includes("현재 단계에서는 구매자 배송지를 저장할 수 없습니다") ||
+        message.includes("TRADE_BUYER_ADDRESS_NOT_UPDATABLE")
+    );
+}
+
+function storedBuyerAddressResult(
+    order: Order,
+    selected: ShippingAddress,
+): BuyerShippingSaveResult | null {
+    if (!hasStoredBuyerAddress(order.shippingAddress)) {
+        return null;
+    }
+
+    return matchesSelectedBuyerAddress(order, selected)
+        ? { ok: true }
+        : buyerAddressMismatchResult();
+}
+
 function normalizeAddressPart(value: string | undefined): string {
     return value?.trim().replace(/\s+/g, " ") ?? "";
 }
@@ -276,21 +296,39 @@ export async function saveOrderBuyerShippingAddress(input: {
             };
         }
 
-        if (hasStoredBuyerAddress(current.shippingAddress)) {
-            return matchesSelectedBuyerAddress(current, selected)
-                ? { ok: true }
-                : buyerAddressMismatchResult();
+        const storedResult = storedBuyerAddressResult(current, selected);
+
+        if (storedResult) {
+            return storedResult;
+        }
+
+        // Checkout이 연결된 뒤에는 배송지 POST가 4910으로 거절된다. 저장 호출 전에 멈춘다.
+        if (current.paymentUuid) {
+            return {
+                ok: false,
+                message: "결제가 연결된 거래는 저장된 구매자 배송지로만 결제할 수 있어요.",
+                expired: false,
+            };
         }
 
         try {
             await saveTradeBuyerAddress(input.tradeId, selected.id);
         } catch (error) {
+            const failMessage =
+                error instanceof Error && error.message.trim() !== "" ? error.message.trim() : "";
             const confirmedAfterFail = await fetchTradeDetail(input.tradeId, ORDER_TAB.BUY);
+            const confirmedResult = storedBuyerAddressResult(confirmedAfterFail, selected);
 
-            if (hasStoredBuyerAddress(confirmedAfterFail.shippingAddress)) {
-                return matchesSelectedBuyerAddress(confirmedAfterFail, selected)
-                    ? { ok: true }
-                    : buyerAddressMismatchResult();
+            if (confirmedResult) {
+                return confirmedResult;
+            }
+
+            if (isBuyerAddressNotUpdatable(failMessage) || confirmedAfterFail.paymentUuid) {
+                return {
+                    ok: false,
+                    message: "결제가 연결된 거래는 저장된 구매자 배송지로만 결제할 수 있어요.",
+                    expired: false,
+                };
             }
 
             throw error;
